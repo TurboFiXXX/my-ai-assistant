@@ -1,0 +1,62 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+
+# Build artifacts
+build/
+dist/
+release/
+*.spec.bak
+
+# User data and personal settings
+assistant_memory.db
+*.db
+voice_settings.json
+personality_settings.json
+theme_settings.json
+Backups/
+Files/*
+!Files/.gitkeep
+
+# Backups and archives
+*.zip
+*.bak
+*.old
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+secrets.json
+credentials.json
+config.local.*
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Rollback copies
+Rollback_4.9.0/
+
+# Old development versions
+my_ai_assistant_v*.py
+my_ai_assistant.py
+
+# Speech recognition model
+vosk-model-*/
+
+# Temporary test files
+test_*.txt
+*.txt.bak
+
+# User-specific data
+personality_settings.json
+theme_settings.json
+voice_settings.json
+
+!my_ai_assistant_v5_0_backup_update.py
