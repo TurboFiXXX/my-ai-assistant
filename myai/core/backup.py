@@ -148,34 +148,55 @@ def validate_backup_archive(archive_path):
 
 
 def restore_data_backup(archive_path):
-    """Безопасно восстанавливает архив: сначала готовит файлы, затем применяет их с откатом."""
+    """Безопасно восстанавливает архив: подготовка, атомарная замена и откат."""
     names = validate_backup_archive(archive_path)
     staged = []
     committed = []
+    rollback_failures = []
 
     def make_temp(parent, prefix):
         fd, raw_path = tempfile.mkstemp(prefix=prefix, dir=str(parent))
         os.close(fd)
         return Path(raw_path)
 
+    def ensure_safe_target(root, relative):
+        root = Path(root).absolute()
+        current = root
+        # Не позволяем существующим symlink/junction-компонентам вывести запись
+        # за пределы каталога назначения.
+        for part in relative.parts[:-1]:
+            current = current / part
+            if current.is_symlink():
+                raise ValueError(f"В пути восстановления обнаружена символическая ссылка: {current}")
+            if current.exists() and not current.is_dir():
+                raise ValueError(f"Компонент пути не является каталогом: {current}")
+        target = root.joinpath(*relative.parts)
+        if target.is_symlink():
+            raise ValueError(f"Нельзя восстановить файл поверх символической ссылки: {target}")
+        return target
+
     try:
-        # Сначала полностью распаковываем содержимое во временные файлы рядом
-        # с целевыми: это позволяет затем использовать атомарный os.replace.
         with zipfile.ZipFile(archive_path, "r") as archive:
             for name in names:
                 if name in ALLOWED_DATA_FILES:
-                    target = DATA_DIR / name
+                    target = ensure_safe_target(DATA_DIR, Path(name))
                 elif name.startswith("Files/"):
-                    rel = Path(name).relative_to("Files")
+                    rel = Path(*PurePosixPath(name).parts[1:])
                     if not rel.parts or ".." in rel.parts:
                         raise ValueError("Архив содержит недопустимые пути.")
-                    target = USER_FILES_DIR / rel
+                    target = ensure_safe_target(USER_FILES_DIR, rel)
                 else:
                     continue
 
                 target.parent.mkdir(parents=True, exist_ok=True)
-                if target.is_symlink():
-                    raise ValueError(f"Нельзя восстановить файл поверх символической ссылки: {target}")
+                # Повторная проверка после создания каталогов.
+                if target.is_symlink() or any(
+                    part.is_symlink()
+                    for part in [target.parent, *target.parent.parents]
+                    if part == Path(DATA_DIR).absolute() or Path(DATA_DIR).absolute() in part.parents
+                    or part == Path(USER_FILES_DIR).absolute() or Path(USER_FILES_DIR).absolute() in part.parents
+                ):
+                    raise ValueError(f"Путь назначения содержит символическую ссылку: {target}")
 
                 staged_path = make_temp(target.parent, f".{target.name}.restore-")
                 rollback_path = None
@@ -191,25 +212,18 @@ def restore_data_backup(archive_path):
                         rollback_path = make_temp(target.parent, f".{target.name}.rollback-")
                         shutil.copy2(target, rollback_path)
 
-                    staged.append({
-                        "target": target,
-                        "staged": staged_path,
-                        "rollback": rollback_path,
-                    })
+                    staged.append({"target": target, "staged": staged_path, "rollback": rollback_path})
                 except Exception:
                     staged_path.unlink(missing_ok=True)
                     if rollback_path is not None:
                         rollback_path.unlink(missing_ok=True)
                     raise
 
-        # Все записи подготовлены до первого изменения пользовательских файлов.
         for item in staged:
             os.replace(item["staged"], item["target"])
             committed.append(item)
 
     except Exception:
-        # Если замена одного из файлов не удалась, возвращаем уже заменённые.
-        rollback_errors = []
         for item in reversed(committed):
             try:
                 if item["rollback"] is not None and item["rollback"].exists():
@@ -217,21 +231,30 @@ def restore_data_backup(archive_path):
                 else:
                     item["target"].unlink(missing_ok=True)
             except Exception as rollback_exc:
-                rollback_errors.append(f"{item['target']}: {rollback_exc}")
+                rollback_failures.append((item["target"], item["rollback"], rollback_exc))
 
-        if rollback_errors:
+        if rollback_failures:
+            details = "; ".join(
+                f"{target} (резервная копия: {backup_path}): {error}"
+                for target, backup_path, error in rollback_failures
+            )
             raise RuntimeError(
-                "Восстановление прервано, и автоматический откат завершился не полностью: "
-                + "; ".join(rollback_errors)
+                "Восстановление прервано. Не удалось автоматически вернуть некоторые файлы; "
+                "сохранённые rollback-копии не удалены: " + details
             )
         raise
     finally:
-        # Удаляем все оставшиеся временные файлы независимо от результата.
         for item in staged:
-            for key in ("staged", "rollback"):
-                path = item[key]
-                if path is not None:
-                    try:
-                        path.unlink(missing_ok=True)
-                    except OSError:
-                        pass
+            try:
+                item["staged"].unlink(missing_ok=True)
+            except OSError:
+                pass
+            # При неудачном rollback сохраняем копию для ручного восстановления.
+            rollback_path = item["rollback"]
+            if rollback_path is not None and not any(
+                failed_backup == rollback_path for _, failed_backup, _ in rollback_failures
+            ):
+                try:
+                    rollback_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
