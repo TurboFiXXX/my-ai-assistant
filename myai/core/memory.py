@@ -75,14 +75,20 @@ def history_context(db, user_text, exclude_conversation_id=None):
 
 
 MAX_RECENT_HISTORY_CHARS = 24000
+MAX_TOTAL_REQUEST_CHARS = 80000
 
 
-def limit_chat_messages(messages, max_history_chars=MAX_RECENT_HISTORY_CHARS):
-    """Ограничивает только старую историю для Ollama, не меняя сохранённый чат.
+def limit_chat_messages(
+    messages,
+    max_history_chars=MAX_RECENT_HISTORY_CHARS,
+    max_total_chars=MAX_TOTAL_REQUEST_CHARS,
+):
+    """Ограничивает историю с учётом полного системного и текущего сообщений.
 
-    Системное сообщение и последнее сообщение (текущий запрос) сохраняются
-    полностью. Предыдущие сообщения добавляются от новых к старым в пределах
-    бюджета; неполный старый ответ не обрезается, чтобы не искажать контекст.
+    Системный промпт и последний запрос сохраняются без изменений. Бюджет
+    предыдущей истории уменьшается на их фактический размер, поэтому добавленная
+    память и контекст найденных чатов тоже учитываются. Старые сообщения не
+    обрезаются по середине; сохранённая история не мутирует.
     """
     if not messages:
         return []
@@ -94,7 +100,12 @@ def limit_chat_messages(messages, max_history_chars=MAX_RECENT_HISTORY_CHARS):
         return copied
 
     latest = body[-1]
-    budget = max(0, int(max_history_chars))
+    fixed_chars = sum(
+        len(str(message.get("content", "")))
+        for message in ([system] if system else []) + [latest]
+    )
+    total_budget = max(0, int(max_total_chars) - fixed_chars)
+    budget = min(max(0, int(max_history_chars)), total_budget)
     selected = []
     used = 0
     for message in reversed(body[:-1]):
@@ -109,8 +120,7 @@ def limit_chat_messages(messages, max_history_chars=MAX_RECENT_HISTORY_CHARS):
     while selected and selected[0].get("role") == "assistant":
         selected.pop(0)
 
-    result = ([system] if system else []) + selected + [latest]
-    return result
+    return ([system] if system else []) + selected + [latest]
 
 def maybe_remember_explicitly(db, text):
     """Обрабатывает явные команды «запомни» и очевидные устойчивые сведения."""
