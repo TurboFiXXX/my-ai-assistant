@@ -240,9 +240,11 @@ class MainWindow(QMainWindow):
         HistorySearchDialog(self, theme=self.theme).exec()
 
     def open_memory_manager(self):
-        dialog = MemoryDialog(self, self.database.get_memory_rows(), theme=self.theme)
+        snapshot = self.database.get_memory_rows()
+        original_ids = [row["id"] for row in snapshot]
+        dialog = MemoryDialog(self, snapshot, theme=self.theme)
         if dialog.exec() == QDialog.Accepted:
-            self.database.save_memory_rows(dialog.rows)
+            self.database.save_memory_rows(dialog.rows, original_ids=original_ids)
             self.update_memory_label()
             self.status.setText("Долговременная память сохранена")
 
