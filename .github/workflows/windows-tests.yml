@@ -74,6 +74,17 @@ jobs:
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
 
+      - name: Stage packaged application for installer
+        shell: pwsh
+        run: |
+          $source = "dist_ci/MyAIAssistant"
+          $destination = "dist_5_2_0_alpha1/MyAIAssistant"
+          if (!(Test-Path "$source/MyAIAssistant.exe")) { throw "Packaged executable missing: $source" }
+          New-Item -ItemType Directory -Force -Path $destination | Out-Null
+          Copy-Item -Path "$source/*" -Destination $destination -Recurse -Force
+          if (!(Test-Path "$destination/MyAIAssistant.exe")) { throw "Staged executable missing: $destination" }
+          Write-Host "Staged PyInstaller output for the existing installer script."
+
       - name: Compile Windows installer
         shell: pwsh
         run: |
