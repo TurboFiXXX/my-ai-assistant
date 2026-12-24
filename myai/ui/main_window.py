@@ -1026,6 +1026,13 @@ class MainWindow(QMainWindow):
         self.scroll_to_bottom()
 
     def on_finished(self, answer):
+        cancelled = bool(self.worker and self.worker.was_cancelled)
+        if cancelled:
+            self.pending_file_operation = None
+            if self.current_assistant_card:
+                self.current_assistant_card.set_content("_Генерация остановлена. Частичный ответ не сохранён; файлы не изменены._")
+            self.finish_generation()
+            return
         if self.current_assistant_card:
             if not answer:
                 self.pending_file_operation = None
@@ -1103,32 +1110,46 @@ class MainWindow(QMainWindow):
             except Exception as exc:
                 QMessageBox.warning(self, "Настройки голоса", f"Не удалось сохранить настройки: {exc}")
 
+    def _retry_close_after_worker(self):
+        QTimer.singleShot(0, self.close)
+
     def closeEvent(self, event):
-        if self.auto_memory_worker is not None:
-            self._closing = True
-            while True:
-                try:
-                    self.auto_memory_queue.get_nowait()
-                except queue.Empty:
-                    break
-            # Отменяем текущий запрос, чтобы закрытие не зависло до таймаута Ollama.
-            self.auto_memory_worker.stop()
-            event.ignore()
-            return
         self._closing = True
-        for worker, wait_ms in (
-            (self.update_check_worker, 500),
-            (self.update_download_worker, 500),
-            (self.model_worker, 6000),
-            (self.auto_memory_worker, 10000),
-            (self.voice_input_worker, 1500),
-            (self.voice_worker, 1000),
-            (self.worker, 1500),
-        ):
+        while True:
+            try:
+                self.auto_memory_queue.get_nowait()
+            except queue.Empty:
+                break
+
+        workers = (
+            self.update_check_worker,
+            self.update_download_worker,
+            self.model_worker,
+            self.auto_memory_worker,
+            self.voice_input_worker,
+            self.voice_worker,
+            self.worker,
+        )
+        running = []
+        for worker in workers:
             if worker and worker.isRunning():
                 if hasattr(worker, "stop"):
                     worker.stop()
-                worker.wait(wait_ms)
+                running.append(worker)
+
+        # Не уничтожаем окно и QThread, пока хотя бы один поток ещё выполняется.
+        pending = []
+        for worker in running:
+            if not worker.wait(250):
+                pending.append(worker)
+
+        if pending:
+            for worker in pending:
+                if not getattr(worker, "_close_retry_connected", False):
+                    worker._close_retry_connected = True
+                    worker.finished.connect(self._retry_close_after_worker)
+            event.ignore()
+            return
         event.accept()
 
 
