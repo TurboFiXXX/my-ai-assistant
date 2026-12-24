@@ -18,6 +18,43 @@ TEXT_EXTENSIONS = {
 DOCUMENT_EXTENSIONS = TEXT_EXTENSIONS | {".pdf", ".docx", ".xlsx"}
 
 
+
+ATTACHED_DOCUMENT_CONTEXT_MAX_CHARS = 40_000
+
+
+def build_attached_document_context(items, max_chars=ATTACHED_DOCUMENT_CONTEXT_MAX_CHARS):
+    """Формирует ограниченный по размеру контекст вложений с явной пометкой сокращений."""
+    if not items:
+        return "", []
+
+    budget = max(0, int(max_chars))
+    names = [Path(str(item.get("name", "Документ"))).name or "Документ" for item in items]
+    wrappers = [f"\n\n--- НАЧАЛО ДОКУМЕНТА: {name} ---\n" for name in names]
+    endings = ["\n--- КОНЕЦ ДОКУМЕНТА ---" for _ in items]
+    overhead = sum(len(a) + len(b) for a, b in zip(wrappers, endings))
+    if overhead >= budget:
+        compact = "\n".join(f"[{name}: текст не включён — превышен общий лимит вложений]" for name in names)
+        return compact[:budget], names
+
+    per_document = max(0, (budget - overhead) // len(items))
+    blocks = []
+    truncated = []
+    for item, name, start, end in zip(items, names, wrappers, endings):
+        content = str(item.get("text", ""))
+        marker = "\n[СОДЕРЖИМОЕ СОКРАЩЕНО: достигнут общий лимит контекста вложений]\n"
+        if len(content) > per_document:
+            available = max(0, per_document - len(marker))
+            content = content[:available] + marker[:per_document - available]
+            truncated.append(name)
+        blocks.append(start + content + end)
+
+    result = "".join(blocks)
+    if len(result) > budget:
+        result = result[:budget]
+        if not truncated:
+            truncated = names
+    return result, truncated
+
 def extract_document_text(file_path):
     """Извлекает текст из поддерживаемых документов. Исходный файл не изменяется."""
     path = Path(file_path)
