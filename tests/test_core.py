@@ -121,6 +121,29 @@ class DocumentTests(unittest.TestCase):
             documents.update_text_file_with_backup(target, "версия 3")
 
 
+class AttachedDocumentContextTests(unittest.TestCase):
+    def test_total_context_is_bounded_and_truncation_is_reported(self):
+        items = [
+            {"name": "first.txt", "text": "A" * 500},
+            {"name": "second.txt", "text": "B" * 500},
+        ]
+        context, truncated = documents.build_attached_document_context(items, max_chars=300)
+        self.assertLessEqual(len(context), 300)
+        self.assertEqual(truncated, ["first.txt", "second.txt"])
+        self.assertIn("СОДЕРЖИМОЕ СОКРАЩЕНО", context)
+        self.assertIn("first.txt", context)
+        self.assertIn("second.txt", context)
+
+    def test_small_documents_are_preserved_exactly(self):
+        items = [{"name": "note.txt", "text": "Важный текст"}]
+        context, truncated = documents.build_attached_document_context(items, max_chars=500)
+        self.assertIn("Важный текст", context)
+        self.assertEqual(truncated, [])
+
+    def test_empty_attachments(self):
+        self.assertEqual(documents.build_attached_document_context([]), ("", []))
+
+
 class FileCommandTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
