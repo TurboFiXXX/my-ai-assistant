@@ -287,6 +287,44 @@ class ChatContextTests(unittest.TestCase):
         self.assertEqual([m["role"] for m in limited], ["system", "user"])
         self.assertEqual(limited[-1]["content"], "next")
 
+    def test_total_budget_counts_system_and_current_request(self):
+        messages = [
+            {"role": "system", "content": "S" * 40},
+            {"role": "user", "content": "old question"},
+            {"role": "assistant", "content": "old answer"},
+            {"role": "user", "content": "C" * 50},
+        ]
+        limited = memory.limit_chat_messages(
+            messages, max_history_chars=1000, max_total_chars=100
+        )
+        self.assertEqual(limited[0]["content"], "S" * 40)
+        self.assertEqual(limited[-1]["content"], "C" * 50)
+        self.assertEqual(len(limited), 2)
+        self.assertLessEqual(
+            sum(len(str(item.get("content", ""))) for item in limited), 100
+        )
+
+    def test_system_and_latest_can_consume_entire_history_budget(self):
+        messages = [
+            {"role": "system", "content": "S" * 60},
+            {"role": "user", "content": "old question"},
+            {"role": "assistant", "content": "old answer"},
+            {"role": "user", "content": "C" * 40},
+        ]
+        limited = memory.limit_chat_messages(messages, max_total_chars=100)
+        self.assertEqual([item["content"] for item in limited], ["S" * 60, "C" * 40])
+
+    def test_total_budget_does_not_mutate_source_messages(self):
+        messages = [
+            {"role": "system", "content": "system plus retrieved memory"},
+            {"role": "user", "content": "old" * 30},
+            {"role": "assistant", "content": "reply" * 30},
+            {"role": "user", "content": "current request"},
+        ]
+        original = [dict(item) for item in messages]
+        memory.limit_chat_messages(messages, max_total_chars=40)
+        self.assertEqual(messages, original)
+
     def test_empty_and_single_message_inputs(self):
         self.assertEqual(memory.limit_chat_messages([]), [])
         only_system = [{"role": "system", "content": "system"}]
