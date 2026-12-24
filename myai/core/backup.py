@@ -28,8 +28,11 @@ def _validate_archive_name(name):
     """Проверяет имя ZIP-элемента независимо от ОС."""
     if not name or "\\" in name or "\x00" in name or ":" in name:
         return False
+    raw_parts = name.split("/")
+    if any(part in ("", ".", "..") for part in raw_parts):
+        return False
     path = PurePosixPath(name)
-    if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+    if path.is_absolute():
         return False
     if name in ALLOWED_DATA_FILES:
         return True
@@ -103,9 +106,11 @@ def validate_backup_archive(archive_path):
                 raise ValueError("Архив содержит недопустимые пути.")
             if info.is_dir():
                 raise ValueError("Архив содержит неожиданные записи каталогов.")
-            if name in seen:
+            # Windows обычно использует регистронезависимые имена файлов.
+            normalized_name = "/".join(PurePosixPath(name).parts).casefold()
+            if normalized_name in seen:
                 raise ValueError("Архив содержит повторяющиеся имена файлов.")
-            seen.add(name)
+            seen.add(normalized_name)
 
             mode = (info.external_attr >> 16) & 0xFFFF
             if stat.S_ISLNK(mode):
