@@ -70,3 +70,22 @@ jobs:
           if (!(Test-Path $exe)) { throw "PyInstaller executable missing: $exe" }
           if (!(Test-Path $icon)) { throw "Packaged application icon missing: $icon" }
           Write-Host "Verified packaged executable and icon."
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+
+      - name: Compile Windows installer
+        shell: pwsh
+        run: |
+          $iscc = Get-ChildItem -Path @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe",
+            "${env:ProgramFiles}\Inno Setup 6\ISCC.exe",
+            "${env:ProgramFiles}\Inno Setup 7\ISCC.exe"
+          ) -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (!$iscc) { throw "Inno Setup compiler (ISCC.exe) was not found." }
+          & $iscc.FullName "installer\MyAIAssistant.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed with exit code $LASTEXITCODE." }
+          $setup = "release_5_2_0_alpha1\MyAIAssistant_Setup_5.2.0-alpha1.exe"
+          if (!(Test-Path $setup)) { throw "Installer output missing: $setup" }
+          Write-Host "Verified installer: $setup"
