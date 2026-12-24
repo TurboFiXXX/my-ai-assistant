@@ -30,22 +30,15 @@ class VersionTests(unittest.TestCase):
         self.assertLess(version_tuple("5.2.0-beta1"), version_tuple("5.2.0-rc1"))
 
     def test_prerelease_stages_follow_release_order(self):
-        versions = [
-            "5.2.0-dev1",
-            "5.2.0-pre1",
-            "5.2.0-alpha1",
-            "5.2.0-beta1",
-            "5.2.0-rc1",
-            "5.2.0",
-        ]
+        versions = ["5.2.0-dev1", "5.2.0-pre1", "5.2.0-alpha1", "5.2.0-beta1", "5.2.0-rc1", "5.2.0"]
         parsed = [version_tuple(value) for value in versions]
         self.assertEqual(parsed, sorted(parsed))
 
     def test_build_metadata_does_not_change_precedence(self):
-        self.assertEqual(
-            version_tuple("5.2.0-alpha1+build.7"),
-            version_tuple("5.2.0-alpha1"),
-        )
+        self.assertEqual(version_tuple("5.2.0-alpha1+build.7"), version_tuple("5.2.0-alpha1"))
+
+    def test_installer_filename_is_accepted(self):
+        self.assertEqual(version_tuple("MyAIAssistant_Setup_5.2.0.exe"), version_tuple("5.2.0"))
 
     def test_unsupported_version_suffix_is_rejected(self):
         with self.assertRaises(ValueError):
@@ -207,12 +200,57 @@ class DatabaseAndMemoryTests(unittest.TestCase):
         self.assertEqual(self.db.get_conversations()[0][1], "Привет, это тест ESP32")
         self.db.save_message(conv_id, "assistant", "Здравствуйте!")
         self.assertEqual(len(self.db.get_messages(conv_id)), 2)
+        # Оба сообщения совпадают по названию чата, содержащему «ESP32».
         self.assertEqual(len(self.db.search_history("ESP32")), 2)
         self.assertEqual({row[0] for row in self.db.search_history("ESP32")}, {conv_id})
         self.db.rename_conversation(conv_id, "Проект")
         self.assertEqual(self.db.get_conversation_title(conv_id), "Проект")
         self.db.delete_conversation(conv_id)
         self.assertEqual(self.db.get_conversations(), [])
+
+    def test_memory_rows_and_auto_upsert(self):
+        self.db.insert_memory_ignore("Обо мне", "Меня зовут Миша", "explicit")
+        self.db.insert_memory_ignore("Обо мне", "Меня зовут Миша", "explicit")
+        self.assertEqual(len(self.db.get_memory_rows()), 1)
+        added, refreshed = self.db.upsert_auto_memories([
+            {"category": "Проекты", "content": "Проект: умный дом"},
+            {"category": "Проекты", "content": "меня зовут, миша!"},
+        ])
+        self.assertEqual((added, refreshed), (1, 1))
+        self.assertEqual(len(self.db.get_memory_rows()), 2)
+
+        rows = self.db.get_memory_rows()
+        rows[0]["content"] = "Обновлённый факт"
+        self.db.save_memory_rows(rows)
+        self.assertEqual(len(self.db.get_memory_rows()), 2)
+        self.assertIn("Обновлённый факт", [r["content"] for r in self.db.get_memory_rows()])
+
+    def test_memory_context_and_dedupe(self):
+        rows = [
+            {"category": "Проекты", "content": "ESP32", "updated_at": "2026-01-01T00:00:00"},
+            {"category": "Проекты", "content": "ESP32!", "updated_at": "2026-01-02T00:00:00"},
+            {"category": "Обо мне", "content": "Люблю чай", "updated_at": "2026-01-01T00:00:00"},
+        ]
+        ctx = memory.memory_context(rows, "как подключить esp32?")
+        self.assertIn("ESP32", ctx)
+        self.assertNotIn(r"\n", ctx)
+        deduped, removed = memory.dedupe_memory_rows(rows)
+        self.assertEqual(removed, 1)
+        self.assertEqual(len(deduped), 2)
+        self.assertEqual(deduped[0]["content"], "ESP32!")
+
+    def test_explicit_remember(self):
+        fact = memory.maybe_remember_explicitly(self.db, "запомни: сервер находится в гараже")
+        self.assertEqual(fact, "сервер находится в гараже")
+        self.assertEqual(len(self.db.get_memory_rows()), 1)
+
+    def test_history_context_real_newlines(self):
+        conv_id = self.db.create_conversation()
+        self.db.save_message(conv_id, "user", "Настраиваю MQTT на ESP32")
+        ctx = memory.history_context(self.db, "как настроить mqtt?")
+        self.assertIn("ESP32", ctx)
+        self.assertNotIn(r"\n", ctx)
+        self.assertIn("\n", ctx)
 
 
 class OllamaTests(unittest.TestCase):
@@ -271,6 +309,7 @@ class BackupTests(unittest.TestCase):
         self.assertIn("Files/note.txt", names)
         with zipfile.ZipFile(archive) as zf:
             db_bytes = zf.read("assistant_memory.db")
+        # Архив обязан быть в rollback-режиме, иначе deserialize() в 5.1.1 упадёт.
         self.assertEqual(db_bytes[18:20], b"\x01\x01")
         (self.root / "Files" / "note.txt").write_text("изменено", encoding="utf-8")
         backup.restore_data_backup(archive)
