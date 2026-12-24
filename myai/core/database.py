@@ -166,11 +166,21 @@ class Database:
             for r in rows
         ]
 
-    def save_memory_rows(self, rows):
-        """Сохраняет редактор памяти без потери записей при конфликте UNIQUE."""
+    def save_memory_rows(self, rows, original_ids=None):
+        """Сохраняет редактор памяти, удаляя только записи из открытого снимка.
+
+        original_ids позволяет не затронуть факты, добавленные авто-памятью,
+        пока пользователь держал редактор открытым. Без аргумента сохраняется
+        прежнее поведение полного набора строк.
+        """
         now = self.now()
-        keep_ids = []
+        keep_ids = set()
         with self.connect() as db:
+            if original_ids is None:
+                original_ids = [r[0] for r in db.execute(
+                    "SELECT id FROM long_term_memory"
+                ).fetchall()]
+            original_ids = {int(row_id) for row_id in original_ids}
             for row in rows:
                 content = " ".join(str(row.get("content", "")).split()).strip()
                 if not content:
@@ -180,12 +190,13 @@ class Database:
                 row_id = row.get("id")
                 if row_id:
                     try:
-                        db.execute(
+                        cursor = db.execute(
                             "UPDATE long_term_memory SET category=?, content=?, source=?, updated_at=? WHERE id=?",
                             (category, content, source, now, row_id)
                         )
-                        keep_ids.append(int(row_id))
-                        continue
+                        if cursor.rowcount:
+                            keep_ids.add(int(row_id))
+                            continue
                     except sqlite3.IntegrityError:
                         # Такое содержание уже есть у другой записи — сохраняем существующую.
                         pass
@@ -198,7 +209,7 @@ class Database:
                         "UPDATE long_term_memory SET category=?, source=?, updated_at=? WHERE id=?",
                         (category, source, now, existing[0])
                     )
-                    keep_ids.append(int(existing[0]))
+                    keep_ids.add(int(existing[0]))
                 else:
                     try:
                         cur = db.execute(
@@ -206,15 +217,19 @@ class Database:
                             "VALUES (?, ?, ?, ?, ?)",
                             (category, content, source, now, now)
                         )
-                        keep_ids.append(int(cur.lastrowid))
+                        keep_ids.add(int(cur.lastrowid))
                     except sqlite3.IntegrityError:
                         found = db.execute("SELECT id FROM long_term_memory WHERE content=?", (content,)).fetchone()
                         if found:
-                            keep_ids.append(int(found[0]))
-            existing_ids = [r[0] for r in db.execute("SELECT id FROM long_term_memory").fetchall()]
-            remove_ids = [rid for rid in existing_ids if rid not in set(keep_ids)]
+                            keep_ids.add(int(found[0]))
+            # Удаляем только элементы, существовавшие при открытии редактора.
+            # Новые записи, добавленные фоновым извлечением памяти, остаются.
+            remove_ids = original_ids - keep_ids
             if remove_ids:
-                db.executemany("DELETE FROM long_term_memory WHERE id=?", [(rid,) for rid in remove_ids])
+                db.executemany(
+                    "DELETE FROM long_term_memory WHERE id=?",
+                    [(rid,) for rid in remove_ids]
+                )
 
     def insert_memory_ignore(self, category, content, source):
         now = self.now()

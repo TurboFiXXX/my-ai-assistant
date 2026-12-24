@@ -206,6 +206,22 @@ class DatabaseAndMemoryTests(unittest.TestCase):
         self.assertEqual(len(self.db.get_memory_rows()), 2)
         self.assertIn("Обновлённый факт", [r["content"] for r in self.db.get_memory_rows()])
 
+    def test_memory_editor_save_preserves_auto_memory_added_after_open(self):
+        self.db.insert_memory_ignore("Проекты", "Старый факт", "manual")
+        snapshot = self.db.get_memory_rows()
+        original_ids = [row["id"] for row in snapshot]
+
+        # Пока окно редактора открыто, фоновый worker добавляет новую запись.
+        self.db.upsert_auto_memories([
+            {"category": "Проекты", "content": "Новый факт из авто-памяти"}
+        ])
+
+        # Пользователь удалил старую запись из своего снимка и нажал «Сохранить».
+        self.db.save_memory_rows([], original_ids=original_ids)
+        contents = [row["content"] for row in self.db.get_memory_rows()]
+        self.assertNotIn("Старый факт", contents)
+        self.assertIn("Новый факт из авто-памяти", contents)
+
     def test_memory_context_and_dedupe(self):
         rows = [
             {"category": "Проекты", "content": "ESP32", "updated_at": "2026-01-01T00:00:00"},
