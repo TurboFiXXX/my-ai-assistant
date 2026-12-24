@@ -148,20 +148,90 @@ def validate_backup_archive(archive_path):
 
 
 def restore_data_backup(archive_path):
-    """Записывает данные из архива; предварительный бэкап создаёт вызывающая сторона."""
+    """Безопасно восстанавливает архив: сначала готовит файлы, затем применяет их с откатом."""
     names = validate_backup_archive(archive_path)
-    with zipfile.ZipFile(archive_path, "r") as archive:
-        for name in names:
-            if name in ALLOWED_DATA_FILES:
-                target = DATA_DIR / name
-            elif name.startswith("Files/"):
-                rel = Path(name).relative_to("Files")
-                if not rel.parts or ".." in rel.parts:
-                    raise ValueError("Архив содержит недопустимые пути.")
-                target = USER_FILES_DIR / rel
-            else:
-                continue
-            target.parent.mkdir(parents=True, exist_ok=True)
-            temp = target.with_name(target.name + ".restore_tmp")
-            temp.write_bytes(archive.read(name))
-            os.replace(temp, target)
+    staged = []
+    committed = []
+
+    def make_temp(parent, prefix):
+        fd, raw_path = tempfile.mkstemp(prefix=prefix, dir=str(parent))
+        os.close(fd)
+        return Path(raw_path)
+
+    try:
+        # Сначала полностью распаковываем содержимое во временные файлы рядом
+        # с целевыми: это позволяет затем использовать атомарный os.replace.
+        with zipfile.ZipFile(archive_path, "r") as archive:
+            for name in names:
+                if name in ALLOWED_DATA_FILES:
+                    target = DATA_DIR / name
+                elif name.startswith("Files/"):
+                    rel = Path(name).relative_to("Files")
+                    if not rel.parts or ".." in rel.parts:
+                        raise ValueError("Архив содержит недопустимые пути.")
+                    target = USER_FILES_DIR / rel
+                else:
+                    continue
+
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if target.is_symlink():
+                    raise ValueError(f"Нельзя восстановить файл поверх символической ссылки: {target}")
+
+                staged_path = make_temp(target.parent, f".{target.name}.restore-")
+                rollback_path = None
+                try:
+                    with archive.open(name, "r") as source, staged_path.open("wb") as output:
+                        shutil.copyfileobj(source, output, length=1024 * 1024)
+                        output.flush()
+                        os.fsync(output.fileno())
+
+                    if target.exists():
+                        if not target.is_file():
+                            raise ValueError(f"Целевой путь не является обычным файлом: {target}")
+                        rollback_path = make_temp(target.parent, f".{target.name}.rollback-")
+                        shutil.copy2(target, rollback_path)
+
+                    staged.append({
+                        "target": target,
+                        "staged": staged_path,
+                        "rollback": rollback_path,
+                    })
+                except Exception:
+                    staged_path.unlink(missing_ok=True)
+                    if rollback_path is not None:
+                        rollback_path.unlink(missing_ok=True)
+                    raise
+
+        # Все записи подготовлены до первого изменения пользовательских файлов.
+        for item in staged:
+            os.replace(item["staged"], item["target"])
+            committed.append(item)
+
+    except Exception:
+        # Если замена одного из файлов не удалась, возвращаем уже заменённые.
+        rollback_errors = []
+        for item in reversed(committed):
+            try:
+                if item["rollback"] is not None and item["rollback"].exists():
+                    os.replace(item["rollback"], item["target"])
+                else:
+                    item["target"].unlink(missing_ok=True)
+            except Exception as rollback_exc:
+                rollback_errors.append(f"{item['target']}: {rollback_exc}")
+
+        if rollback_errors:
+            raise RuntimeError(
+                "Восстановление прервано, и автоматический откат завершился не полностью: "
+                + "; ".join(rollback_errors)
+            )
+        raise
+    finally:
+        # Удаляем все оставшиеся временные файлы независимо от результата.
+        for item in staged:
+            for key in ("staged", "rollback"):
+                path = item[key]
+                if path is not None:
+                    try:
+                        path.unlink(missing_ok=True)
+                    except OSError:
+                        pass
