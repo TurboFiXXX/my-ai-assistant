@@ -45,8 +45,8 @@ class ChatWorkerTests(unittest.TestCase):
 
     def test_stream_emits_pieces_and_combined_answer(self):
         response = FakeResponse([
-            b'{"message":{"content":"Hello "}}\\n',
-            b'{"message":{"content":"world"}}\\n',
+            b'{"message":{"content":"Hello "}}',
+            b'{"message":{"content":"world"}}',
         ])
         pieces, finished, failed = self.run_worker(ChatWorker("qwen3:8b", []), response)
         self.assertEqual(pieces, ["Hello ", "world"])
@@ -65,13 +65,13 @@ class ChatWorkerTests(unittest.TestCase):
     def test_total_stream_limit_is_rejected(self):
         worker = ChatWorker("qwen3:8b", [])
         worker.MAX_RESPONSE_BYTES = 5
-        response = FakeResponse([b'{"message":{"content":"a"}}\\n'])
+        response = FakeResponse([b'{"message":{"content":"a"}}'])
         _pieces, finished, failed = self.run_worker(worker, response)
         self.assertEqual(finished, [])
         self.assertEqual(len(failed), 1)
 
     def test_ollama_error_event_is_not_reported_as_success(self):
-        response = FakeResponse([b'{"error":"model not found"}\\n'])
+        response = FakeResponse([b'{"error":"model not found"}'])
         _pieces, finished, failed = self.run_worker(ChatWorker("missing", []), response)
         self.assertEqual(finished, [])
         self.assertEqual(len(failed), 1)
@@ -81,8 +81,8 @@ class ChatWorkerTests(unittest.TestCase):
         worker = ChatWorker("qwen3:8b", [])
         response = FakeResponse(
             [
-                b'{"message":{"content":"partial"}}\\n',
-                b'{"message":{"content":"ignored"}}\\n',
+                b'{"message":{"content":"partial"}}',
+                b'{"message":{"content":"ignored"}}',
             ],
             on_read=worker.stop,
         )
