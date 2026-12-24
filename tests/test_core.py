@@ -346,6 +346,8 @@ class UpdaterTests(unittest.TestCase):
             checksum.write_text("0" * 64, encoding="utf-8")
             with self.assertRaises(ValueError):
                 download_release(release, None, update_dir=root / "updates")
+            self.assertFalse((root / "updates" / "setup.exe").exists())
+            self.assertFalse((root / "updates" / "setup.exe.sha256").exists())
 
 
 class StyleTests(unittest.TestCase):

@@ -105,8 +105,9 @@ def download_release(release, progress_cb=None, update_dir=None):
             progress_cb(100)
         return installer_path
     except Exception:
-        try:
-            installer_path.unlink(missing_ok=True)
-        except Exception:
-            pass
+        for partial_path in (installer_path, checksum_path):
+            try:
+                partial_path.unlink(missing_ok=True)
+            except OSError:
+                pass
         raise
