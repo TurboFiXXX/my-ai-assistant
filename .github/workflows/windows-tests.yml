@@ -100,3 +100,51 @@ jobs:
           $setup = "release_5_2_0_alpha1\MyAIAssistant_Setup_5.2.0-alpha1.exe"
           if (!(Test-Path $setup)) { throw "Installer output missing: $setup" }
           Write-Host "Verified installer: $setup"
+
+      - name: Verify upgrade preserves existing user data
+        shell: pwsh
+        run: |
+          $legacyInstaller = Join-Path $env:TEMP "MyAIAssistant_Setup_5.1.1.exe"
+          $legacyChecksum = "$legacyInstaller.sha256"
+          $legacyUrl = "https://github.com/TurboFiXXX/my-ai-assistant/releases/download/v5.1.1/MyAIAssistant_Setup_5.1.1.exe"
+          Invoke-WebRequest -Uri $legacyUrl -OutFile $legacyInstaller
+          Invoke-WebRequest -Uri "$legacyUrl.sha256" -OutFile $legacyChecksum
+          $expected = [regex]::Match((Get-Content $legacyChecksum -Raw), "[0-9a-fA-F]{64}").Value
+          if (!$expected) { throw "Stable installer checksum is missing or malformed." }
+          $actual = (Get-FileHash -Path $legacyInstaller -Algorithm SHA256).Hash
+          if ($actual -ne $expected.ToUpperInvariant()) { throw "Stable 5.1.1 installer SHA-256 mismatch." }
+
+          $silentArgs = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-")
+          $oldInstall = Start-Process -FilePath $legacyInstaller -ArgumentList $silentArgs -Wait -PassThru
+          if ($oldInstall.ExitCode -ne 0) { throw "Stable 5.1.1 installer failed: $($oldInstall.ExitCode)" }
+
+          $dataDir = Join-Path $env:APPDATA "MyAIAssistant"
+          $filesDir = Join-Path $dataDir "Files"
+          New-Item -ItemType Directory -Force -Path $filesDir | Out-Null
+          python -c "import os,sqlite3; p=os.path.join(os.environ['APPDATA'],'MyAIAssistant','assistant_memory.db'); c=sqlite3.connect(p); c.execute('CREATE TABLE IF NOT EXISTS upgrade_probe (value TEXT)'); c.execute('DELETE FROM upgrade_probe'); c.execute('INSERT INTO upgrade_probe VALUES (?)', ('keep-db-511',)); c.commit(); c.close()"
+          [System.IO.File]::WriteAllText((Join-Path $dataDir "voice_settings.json"), '{"voice":"upgrade-probe","rate":2,"volume":91}', [System.Text.Encoding]::UTF8)
+          [System.IO.File]::WriteAllText((Join-Path $dataDir "personality_settings.json"), '{"name":"Alex upgrade probe"}', [System.Text.Encoding]::UTF8)
+          [System.IO.File]::WriteAllText((Join-Path $dataDir "theme_settings.json"), '{"theme":"light"}', [System.Text.Encoding]::UTF8)
+          [System.IO.File]::WriteAllText((Join-Path $filesDir "keep.txt"), "user-file-must-survive", [System.Text.Encoding]::UTF8)
+
+          $protected = @(
+            (Join-Path $dataDir "assistant_memory.db"),
+            (Join-Path $dataDir "voice_settings.json"),
+            (Join-Path $dataDir "personality_settings.json"),
+            (Join-Path $dataDir "theme_settings.json"),
+            (Join-Path $filesDir "keep.txt")
+          )
+          $before = @{}
+          foreach ($path in $protected) { $before[$path] = (Get-FileHash -Path $path -Algorithm SHA256).Hash }
+
+          $newSetup = "release_5_2_0_alpha1/MyAIAssistant_Setup_5.2.0-alpha1.exe"
+          $newInstall = Start-Process -FilePath (Resolve-Path $newSetup) -ArgumentList $silentArgs -Wait -PassThru
+          if ($newInstall.ExitCode -ne 0) { throw "5.2.0-alpha1 installer failed: $($newInstall.ExitCode)" }
+          foreach ($path in $protected) {
+            if (!(Test-Path $path)) { throw "User data disappeared during upgrade: $path" }
+            $after = (Get-FileHash -Path $path -Algorithm SHA256).Hash
+            if ($after -ne $before[$path]) { throw "User data changed during upgrade: $path" }
+          }
+          $dbBackup = Get-ChildItem -Path (Join-Path $dataDir "Backups") -Filter "assistant_memory.db.*.bak" -ErrorAction SilentlyContinue
+          if (!$dbBackup) { throw "Installer did not create its pre-upgrade database backup." }
+          Write-Host "Verified in-place upgrade and preservation of database, settings, and Files/ content."
