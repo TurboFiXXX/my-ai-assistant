@@ -2,7 +2,7 @@ name: Windows tests
 
 on:
   push:
-    branches: [main, "automation/**", "fix/**"]
+    branches: [main, "automation/**", "fix/**", "test/**"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -49,3 +49,8 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: python -m unittest discover -s tests -p "test_ui_memory_dialog.py" -v
+
+      - name: Run Ollama worker regression tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -p "test_ollama_workers.py" -v
