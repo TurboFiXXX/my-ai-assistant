@@ -283,6 +283,29 @@ class BackupTests(unittest.TestCase):
             p.stop()
         self.tmp.cleanup()
 
+    def test_rejects_traversal_and_windows_absolute_paths(self):
+        for bad_name in ("../escape.txt", "Files/../../escape.txt", "Files\\\\..\\\\escape.txt", "C:/Windows/system.ini"):
+            archive = self.root / "malicious.zip"
+            with zipfile.ZipFile(archive, "w") as zf:
+                zf.writestr(bad_name, "payload")
+            with self.subTest(name=bad_name), self.assertRaises(ValueError):
+                backup.validate_backup_archive(archive)
+
+    def test_rejects_duplicate_entries(self):
+        archive = self.root / "duplicate.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("Files/note.txt", "one")
+            zf.writestr("Files/note.txt", "two")
+        with self.assertRaises(ValueError):
+            backup.validate_backup_archive(archive)
+
+    def test_rejects_unknown_root_entries(self):
+        archive = self.root / "unknown.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("startup.bat", "dangerous")
+        with self.assertRaises(ValueError):
+            backup.validate_backup_archive(archive)
+
     def test_create_validate_and_restore(self):
         archive = backup.create_data_backup(self.root / "backup.zip")
         names = backup.validate_backup_archive(archive)
