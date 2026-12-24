@@ -3,8 +3,10 @@
 import os
 import shutil
 import sqlite3
+import stat
 import tempfile
 import zipfile
+from pathlib import PurePosixPath
 from datetime import datetime
 from pathlib import Path
 
@@ -14,6 +16,24 @@ ALLOWED_DATA_FILES = {
     "assistant_memory.db", "voice_settings.json",
     "personality_settings.json", "theme_settings.json",
 }
+
+# Проверяем архив до восстановления, чтобы ограничить расход диска и памяти.
+MAX_BACKUP_ENTRIES = 10_000
+MAX_BACKUP_ENTRY_BYTES = 256 * 1024 * 1024
+MAX_BACKUP_TOTAL_BYTES = 1024 * 1024 * 1024
+MAX_COMPRESSION_RATIO = 1_000
+
+
+def _validate_archive_name(name):
+    """Проверяет имя ZIP-элемента независимо от ОС."""
+    if not name or "\\" in name or "\x00" in name or ":" in name:
+        return False
+    path = PurePosixPath(name)
+    if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+        return False
+    if name in ALLOWED_DATA_FILES:
+        return True
+    return len(path.parts) >= 2 and path.parts[0] == "Files"
 
 
 def create_data_backup(destination=None):
@@ -68,19 +88,50 @@ def create_data_backup(destination=None):
 
 
 def validate_backup_archive(archive_path):
-    """Проверяет пути в архиве и целостность SQLite-базы. Возвращает список имён."""
+    """Проверяет состав, размер, пути и целостность SQLite в архиве."""
     with zipfile.ZipFile(archive_path, "r") as archive:
-        names = archive.namelist()
-        if not names or any(Path(n).is_absolute() or ".." in Path(n).parts for n in names):
-            raise ValueError("Архив содержит недопустимые пути.")
+        infos = archive.infolist()
+        if not infos or len(infos) > MAX_BACKUP_ENTRIES:
+            raise ValueError("Архив пуст или содержит слишком много элементов.")
+
+        names = []
+        seen = set()
+        total_size = 0
+        for info in infos:
+            name = info.filename
+            if not _validate_archive_name(name):
+                raise ValueError("Архив содержит недопустимые пути.")
+            if info.is_dir():
+                raise ValueError("Архив содержит неожиданные записи каталогов.")
+            if name in seen:
+                raise ValueError("Архив содержит повторяющиеся имена файлов.")
+            seen.add(name)
+
+            mode = (info.external_attr >> 16) & 0xFFFF
+            if stat.S_ISLNK(mode):
+                raise ValueError("Архив содержит символическую ссылку.")
+            if info.flag_bits & 0x1:
+                raise ValueError("Зашифрованные архивы не поддерживаются.")
+            if info.file_size < 0 or info.file_size > MAX_BACKUP_ENTRY_BYTES:
+                raise ValueError("Один из файлов архива превышает допустимый размер.")
+            total_size += info.file_size
+            if total_size > MAX_BACKUP_TOTAL_BYTES:
+                raise ValueError("Общий размер данных в архиве превышает допустимый предел.")
+            if info.file_size > 1_000_000 and info.compress_size == 0:
+                raise ValueError("Архив имеет подозрительный коэффициент сжатия.")
+            if info.compress_size and info.file_size / info.compress_size > MAX_COMPRESSION_RATIO:
+                raise ValueError("Архив имеет подозрительный коэффициент сжатия.")
+            names.append(name)
+
         if not any(n in ALLOWED_DATA_FILES or n.startswith("Files/") for n in names):
             raise ValueError("В архиве не найдены данные My AI Assistant.")
+
         if "assistant_memory.db" in names:
-            # Проверяем файлом, а не deserialize(): старые архивы 5.1.1 могут
-            # содержать WAL-БД, которую deserialize() не открывает.
+            # Потоковая запись не загружает всю базу в оперативную память.
             with tempfile.TemporaryDirectory() as probe_dir:
                 probe_path = Path(probe_dir) / "assistant_memory.db"
-                probe_path.write_bytes(archive.read("assistant_memory.db"))
+                with archive.open("assistant_memory.db", "r") as source, probe_path.open("wb") as target:
+                    shutil.copyfileobj(source, target)
                 probe = sqlite3.connect(str(probe_path))
                 try:
                     result = probe.execute("PRAGMA quick_check").fetchone()
