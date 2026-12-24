@@ -350,6 +350,33 @@ class BackupTests(unittest.TestCase):
         ]
         self.assertEqual(leftovers, [])
 
+    def test_preserves_rollback_copy_when_rollback_itself_fails(self):
+        archive = self.root / "rollback-failure.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("Files/note.txt", "новое содержимое")
+            zf.writestr("voice_settings.json", '{"voice": "new"}')
+
+        original_replace = backup.os.replace
+        calls = {"count": 0}
+
+        def fail_apply_and_rollback(source, target):
+            calls["count"] += 1
+            if calls["count"] in (2, 3):
+                raise OSError("имитация отказа замены/отката")
+            return original_replace(source, target)
+
+        with patch.object(backup.os, "replace", side_effect=fail_apply_and_rollback):
+            with self.assertRaisesRegex(RuntimeError, "rollback-копии не удалены"):
+                backup.restore_data_backup(archive)
+
+        self.assertEqual(
+            (self.root / "Files" / "note.txt").read_text(encoding="utf-8"),
+            "новое содержимое",
+        )
+        rollback_files = list(self.root.rglob("*.rollback-*"))
+        self.assertEqual(len(rollback_files), 1)
+        self.assertEqual(rollback_files[0].read_text(encoding="utf-8"), "тест")
+
 
 class UpdaterTests(unittest.TestCase):
     def test_check_release(self):
