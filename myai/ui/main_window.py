@@ -1008,14 +1008,15 @@ class MainWindow(QMainWindow):
         memory = memory_context(self.database.get_memory_rows(), prompt)
         past_context = history_context(self.database, prompt, self.conversation_id)
         extra_context = "\n\n".join(part for part in (memory, past_context) if part)
+        request_source = [dict(message) for message in self.messages]
         if extra_context:
-            self.messages[0] = {
+            request_source[0] = {
                 "role": "system",
                 "content": build_system_prompt(self.personality) + "\n\n" + extra_context,
             }
         # Общий лимит учитывает системный промпт, память, найденные фрагменты,
         # текущий запрос и вложения; полный текущий запрос не обрезается.
-        request_messages = limit_chat_messages(self.messages)
+        request_messages = limit_chat_messages(request_source)
         self.worker = ChatWorker(model, request_messages)
         self.worker.piece.connect(self.on_piece)
         self.worker.finished_text.connect(self.on_finished)
