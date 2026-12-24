@@ -11,6 +11,18 @@ from PySide6.QtCore import QThread, Signal
 from ..core.voice import installed_windows_voices, prepare_speech
 
 
+AUDIO_QUEUE_MAX_CHUNKS = 32
+
+
+def enqueue_audio_chunk(audio_queue, chunk):
+    """Добавляет аудиоблок без блокировки callback микрофона."""
+    try:
+        audio_queue.put_nowait(chunk)
+        return True
+    except queue.Full:
+        return False
+
+
 class VoicesFetchWorker(QThread):
     ready = Signal(list)
 
@@ -80,11 +92,11 @@ class VoiceInputWorker(QThread):
 
             model = Model(str(self.model_path))
             recognizer = KaldiRecognizer(model, 16000)
-            audio_queue = queue.Queue()
+            audio_queue = queue.Queue(maxsize=AUDIO_QUEUE_MAX_CHUNKS)
 
             def callback(indata, frames, time_info, status):
                 if not self._stop_event.is_set():
-                    audio_queue.put(bytes(indata))
+                    enqueue_audio_chunk(audio_queue, bytes(indata))
 
             self.listening.emit(True)
             with sd.RawInputStream(
