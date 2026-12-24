@@ -320,6 +320,37 @@ class BackupTests(unittest.TestCase):
         self.assertEqual((self.root / "Files" / "note.txt").read_text(encoding="utf-8"), "тест")
 
 
+    def test_restore_rolls_back_already_replaced_files_on_failure(self):
+        archive = self.root / "restore-failure.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("Files/note.txt", "новое содержимое")
+            zf.writestr("voice_settings.json", '{"voice": "new"}')
+
+        original_replace = backup.os.replace
+        calls = {"count": 0}
+
+        def fail_second_replace(source, target):
+            calls["count"] += 1
+            if calls["count"] == 2:
+                raise OSError("имитация ошибки диска")
+            return original_replace(source, target)
+
+        with patch.object(backup.os, "replace", side_effect=fail_second_replace):
+            with self.assertRaisesRegex(OSError, "имитация ошибки диска"):
+                backup.restore_data_backup(archive)
+
+        self.assertEqual(
+            (self.root / "Files" / "note.txt").read_text(encoding="utf-8"),
+            "тест",
+        )
+        self.assertFalse((self.root / "voice_settings.json").exists())
+        leftovers = [
+            p.name for p in self.root.rglob("*")
+            if ".restore-" in p.name or ".rollback-" in p.name
+        ]
+        self.assertEqual(leftovers, [])
+
+
 class UpdaterTests(unittest.TestCase):
     def test_check_release(self):
         payload = json.dumps({
