@@ -81,15 +81,16 @@ class ChatWorker(QThread):
             self.finished_text.emit("".join(answer_parts))
         except urllib.error.HTTPError as exc:
             if self._stop_event.is_set():
-                self.finished_text.emit(answer)
+                self.finished_text.emit("".join(answer_parts))
             else:
                 self.failed.emit("Не удалось получить ответ от Ollama:\n" + read_error_message(exc))
         except Exception as exc:
             if self._stop_event.is_set():
-                self.finished_text.emit(answer)
+                self.finished_text.emit("".join(answer_parts))
             else:
                 self.failed.emit("Не удалось получить ответ от Ollama:\n" + str(exc))
-
+        finally:
+            self._request = None
 
 class AutoMemoryWorker(QThread):
     """Извлекает устойчивые, несекретные факты из сообщения пользователя локальной моделью."""
