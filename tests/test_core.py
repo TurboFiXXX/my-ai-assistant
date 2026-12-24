@@ -1,0 +1,361 @@
+"""Базовые тесты чистых модулей My AI Assistant (без зависимости от Qt)."""
+
+import hashlib
+import json
+import os
+import sqlite3
+import tempfile
+import unittest
+import zipfile
+import urllib.error
+from pathlib import Path
+from unittest.mock import patch
+
+from myai import capabilities, config
+from myai.core import backup, database, documents, file_commands, memory, ollama, text_utils
+from myai.core.updater import check_latest_release, download_release
+from myai.ui.styles import markdown_stylesheet, palette
+from myai.version import version_tuple
+
+
+class VersionTests(unittest.TestCase):
+    def test_prerelease_older_than_stable_same_number(self):
+        self.assertLess(version_tuple("5.2.0-alpha1"), version_tuple("5.2.0"))
+
+    def test_alpha_newer_than_previous_stable(self):
+        self.assertGreater(version_tuple("5.2.0-alpha1"), version_tuple("5.1.1"))
+
+    def test_invalid_version(self):
+        with self.assertRaises(ValueError):
+            version_tuple("неверсия")
+
+
+class CapabilityTests(unittest.TestCase):
+    def test_summary_instead_of_full_profile(self):
+        answer = capabilities.capability_question_response("что ты умеешь?")
+        self.assertIsNotNone(answer)
+        self.assertLess(len(answer), 800)
+        self.assertIn("Возможности", answer)
+
+    def test_home_assistant_unavailable(self):
+        answer = capabilities.capability_question_response("умеешь ли ты работать с home assistant?")
+        self.assertIn("нет подключения", answer)
+
+    def test_run_commands_unavailable(self):
+        answer = capabilities.capability_question_response("умеешь ли ты запускать программы?")
+        self.assertIn("Не", answer)
+
+    def test_create_file_available_with_confirmation(self):
+        answer = capabilities.capability_question_response("можешь ли ты создать файл?")
+        self.assertIn("окне проверки", answer)
+
+    def test_ordinary_message_returns_none(self):
+        self.assertIsNone(capabilities.capability_question_response("объясни квантовые вычисления"))
+
+
+class PromptTests(unittest.TestCase):
+    def test_no_literal_backslash_n(self):
+        prompt = config.build_system_prompt(config.DEFAULT_PERSONALITY)
+        self.assertNotIn(r"\n", prompt)
+        self.assertIn("\n\n", prompt)
+        self.assertIn(config.DEFAULT_PERSONALITY["name"], prompt)
+        self.assertIn(capabilities.CAPABILITY_PROFILE.strip(), prompt)
+
+
+class TextUtilsTests(unittest.TestCase):
+    def test_normalize_and_similarity(self):
+        self.assertEqual(text_utils.normalize_memory_text("  Меня зовут, Миша! "), "меня зовут миша")
+        self.assertEqual(text_utils.memory_similarity("привет мир", "привет мир!"), 1.0)
+        self.assertEqual(text_utils.memory_similarity("привет", ""), 0.0)
+
+    def test_code_blocks(self):
+        text = "Вот код:\n```python\nprint(1)\n```\nи ещё:\n```\nhello\n```"
+        blocks = text_utils.extract_code_blocks(text)
+        self.assertEqual(len(blocks), 2)
+        self.assertEqual(blocks[0], ("python", "print(1)\n"))
+        self.assertEqual(text_utils.strip_outer_code_fence("```python\nprint(1)\n```"), "print(1)")
+        self.assertEqual(text_utils.strip_outer_code_fence("преамбула\n```py\nx=1\n```"), "преамбула\n```py\nx=1\n```")
+
+
+class DocumentTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_extract_text_and_csv(self):
+        txt = self.dir / "note.txt"
+        txt.write_text("Привет, мир!", encoding="utf-8")
+        self.assertEqual(documents.extract_document_text(txt), "Привет, мир!")
+
+        csv_path = self.dir / "table.csv"
+        csv_path.write_bytes("\ufeffИмя,Возраст\nАня,30\n".encode("utf-8"))
+        self.assertIn("Имя | Возраст", documents.extract_document_text(csv_path))
+        self.assertIn("Аня | 30", documents.extract_document_text(csv_path))
+
+    def test_unsupported_format(self):
+        bad = self.dir / "image.png"
+        bad.write_bytes(b"\x89PNG")
+        with self.assertRaises(ValueError):
+            documents.extract_document_text(bad)
+
+    def test_list_directory_filters_before_limit(self):
+        for i in range(25):
+            (self.dir / f"file_{i:02d}.txt").write_text("x", encoding="utf-8")
+        found = documents.list_directory(self.dir, max_entries=3, name_filter="file_2")
+        self.assertEqual([p.name for p in found], ["file_20.txt", "file_21.txt", "file_22.txt"])
+
+    def test_write_new_and_backup(self):
+        target = self.dir / "data.txt"
+        documents.write_new_text_file(target, "версия 1")
+        self.assertEqual(target.read_text(encoding="utf-8"), "версия 1")
+        with self.assertRaises(FileExistsError):
+            documents.write_new_text_file(target, "другая")
+
+        backup_path = documents.update_text_file_with_backup(target, "версия 2")
+        self.assertEqual(backup_path.read_text(encoding="utf-8"), "версия 1")
+        self.assertEqual(target.read_text(encoding="utf-8"), "версия 2")
+        with self.assertRaises(FileExistsError):
+            documents.update_text_file_with_backup(target, "версия 3")
+
+
+class FileCommandTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_create_with_filename_containing_letter_s(self):
+        # В старомregex буква 's' была ошибочно исключена из имени файла.
+        result = file_commands.parse_chat_file_command(
+            "создай файл: подготовь notes_for_system.txt", self.dir
+        )
+        self.assertEqual(result["action"], "create")
+        self.assertEqual(result["path"], self.dir / "notes_for_system.txt")
+
+    def test_edit_command(self):
+        target = self.dir / "notes.txt"
+        target.write_text("исходник", encoding="utf-8")
+        result = file_commands.parse_chat_file_command(
+            f"измени файл: {target} | замени слово", self.dir
+        )
+        self.assertEqual(result["action"], "edit")
+        self.assertEqual(result["original"], "исходник")
+        self.assertEqual(result["instruction"], "замени слово")
+
+    def test_read_command(self):
+        target = self.dir / "notes.md"
+        target.write_text("# Заголовок", encoding="utf-8")
+        result = file_commands.parse_chat_file_command(f"прочитай файл: {target}", self.dir)
+        self.assertEqual(result["action"], "read")
+        self.assertEqual(result["content"], "# Заголовок")
+
+    def test_invalid_edit_format_and_ordinary_message(self):
+        self.assertEqual(
+            file_commands.parse_chat_file_command("измени файл: без разделителя", self.dir)["action"],
+            "error",
+        )
+        self.assertIsNone(file_commands.parse_chat_file_command("расскажи о Python", self.dir))
+
+
+class DatabaseAndMemoryTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = database.Database(Path(self.tmp.name) / "test.db")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_keeps_rollback_journal_mode_for_511_compatibility(self):
+        with self.db.connect() as con:
+            mode = con.execute("PRAGMA journal_mode").fetchone()[0]
+        self.assertEqual(str(mode).casefold(), "delete")
+
+    def test_conversations_and_messages(self):
+        conv_id = self.db.create_conversation()
+        self.db.save_message(conv_id, "user", "Привет, это тест ESP32")
+        self.assertEqual(self.db.get_conversations()[0][1], "Привет, это тест ESP32")
+        self.db.save_message(conv_id, "assistant", "Здравствуйте!")
+        self.assertEqual(len(self.db.get_messages(conv_id)), 2)
+        # Оба сообщения совпадают по названию чата, содержащему «ESP32».
+        self.assertEqual(len(self.db.search_history("ESP32")), 2)
+        self.assertEqual({row[0] for row in self.db.search_history("ESP32")}, {conv_id})
+        self.db.rename_conversation(conv_id, "Проект")
+        self.assertEqual(self.db.get_conversation_title(conv_id), "Проект")
+        self.db.delete_conversation(conv_id)
+        self.assertEqual(self.db.get_conversations(), [])
+
+    def test_memory_rows_and_auto_upsert(self):
+        self.db.insert_memory_ignore("Обо мне", "Меня зовут Миша", "explicit")
+        self.db.insert_memory_ignore("Обо мне", "Меня зовут Миша", "explicit")
+        self.assertEqual(len(self.db.get_memory_rows()), 1)
+        added, refreshed = self.db.upsert_auto_memories([
+            {"category": "Проекты", "content": "Проект: умный дом"},
+            {"category": "Проекты", "content": "меня зовут, миша!"},
+        ])
+        self.assertEqual((added, refreshed), (1, 1))
+        self.assertEqual(len(self.db.get_memory_rows()), 2)
+
+        rows = self.db.get_memory_rows()
+        rows[0]["content"] = "Обновлённый факт"
+        self.db.save_memory_rows(rows)
+        self.assertEqual(len(self.db.get_memory_rows()), 2)
+        self.assertIn("Обновлённый факт", [r["content"] for r in self.db.get_memory_rows()])
+
+    def test_memory_context_and_dedupe(self):
+        rows = [
+            {"category": "Проекты", "content": "ESP32", "updated_at": "2026-01-01T00:00:00"},
+            {"category": "Проекты", "content": "ESP32!", "updated_at": "2026-01-02T00:00:00"},
+            {"category": "Обо мне", "content": "Люблю чай", "updated_at": "2026-01-01T00:00:00"},
+        ]
+        ctx = memory.memory_context(rows, "как подключить esp32?")
+        self.assertIn("ESP32", ctx)
+        self.assertNotIn(r"\n", ctx)
+        deduped, removed = memory.dedupe_memory_rows(rows)
+        self.assertEqual(removed, 1)
+        self.assertEqual(len(deduped), 2)
+        self.assertEqual(deduped[0]["content"], "ESP32!")
+
+    def test_explicit_remember(self):
+        fact = memory.maybe_remember_explicitly(self.db, "запомни: сервер находится в гараже")
+        self.assertEqual(fact, "сервер находится в гараже")
+        self.assertEqual(len(self.db.get_memory_rows()), 1)
+
+    def test_history_context_real_newlines(self):
+        conv_id = self.db.create_conversation()
+        self.db.save_message(conv_id, "user", "Настраиваю MQTT на ESP32")
+        ctx = memory.history_context(self.db, "как настроить mqtt?")
+        self.assertIn("ESP32", ctx)
+        self.assertNotIn(r"\n", ctx)
+        self.assertIn("\n", ctx)
+
+
+class OllamaTests(unittest.TestCase):
+    def test_parse_auto_memory_response(self):
+        raw = json.dumps({"memories": [
+            {"category": "Проекты", "content": "  Делаю робота  "},
+            {"category": "Выдуманная", "content": "Факт"},
+            {"category": "Общее", "content": "x" * 300},
+        ]})
+        result = ollama.parse_auto_memory_response(raw)
+        self.assertEqual(result, [
+            {"category": "Проекты", "content": "Делаю робота"},
+            {"category": "Общее", "content": "Факт"},
+        ])
+
+    def test_read_ollama_error_body(self):
+        err = urllib.error.HTTPError(
+            "http://localhost:11434/api/chat", 404, "Not Found", {},
+            __import__("io").BytesIO(b'{"error":"model not found"}'),
+        )
+        self.assertEqual(ollama.read_error_message(err), "model not found")
+
+
+class BackupTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "Files").mkdir()
+        (self.root / "Files" / "note.txt").write_text("тест", encoding="utf-8")
+        con = sqlite3.connect(self.root / "assistant_memory.db")
+        con.execute("PRAGMA journal_mode = WAL")
+        con.execute("CREATE TABLE long_term_memory (id INTEGER PRIMARY KEY, content TEXT)")
+        con.execute("INSERT INTO long_term_memory (content) VALUES ('факт')")
+        con.commit()
+        con.close()
+        self.patches = [
+            patch.object(backup, "DATA_DIR", self.root),
+            patch.object(backup, "USER_FILES_DIR", self.root / "Files"),
+            patch.object(backup, "DB_PATH", self.root / "assistant_memory.db"),
+            patch.object(backup, "VOICE_SETTINGS_PATH", self.root / "voice_settings.json"),
+            patch.object(backup, "PERSONALITY_SETTINGS_PATH", self.root / "personality_settings.json"),
+            patch.object(backup, "THEME_SETTINGS_PATH", self.root / "theme_settings.json"),
+        ]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.tmp.cleanup()
+
+    def test_create_validate_and_restore(self):
+        archive = backup.create_data_backup(self.root / "backup.zip")
+        names = backup.validate_backup_archive(archive)
+        self.assertIn("assistant_memory.db", names)
+        self.assertIn("Files/note.txt", names)
+        with zipfile.ZipFile(archive) as zf:
+            db_bytes = zf.read("assistant_memory.db")
+        # Архив обязан быть в rollback-режиме, иначе deserialize() в 5.1.1 упадёт.
+        self.assertEqual(db_bytes[18:20], b"\x01\x01")
+        (self.root / "Files" / "note.txt").write_text("изменено", encoding="utf-8")
+        backup.restore_data_backup(archive)
+        self.assertEqual((self.root / "Files" / "note.txt").read_text(encoding="utf-8"), "тест")
+
+
+class UpdaterTests(unittest.TestCase):
+    def test_check_release(self):
+        payload = json.dumps({
+            "tag_name": "5.2.0",
+            "name": "Release 5.2.0",
+            "html_url": "https://github.com/example/release",
+            "draft": False,
+            "prerelease": False,
+            "assets": [
+                {"name": "MyAIAssistant_Setup_5.2.0.exe", "browser_download_url": "https://example.com/setup.exe", "size": 123},
+                {"name": "MyAIAssistant_Setup_5.2.0.exe.sha256", "browser_download_url": "https://example.com/setup.exe.sha256", "size": 64},
+            ],
+        }).encode("utf-8")
+
+        class FakeResponse:
+            def read(self):
+                return payload
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+
+        with patch("myai.core.updater.urllib.request.urlopen", return_value=FakeResponse()):
+            release = check_latest_release()
+        self.assertEqual(release["tag"], "5.2.0")
+        self.assertEqual(release["installer_name"], "MyAIAssistant_Setup_5.2.0.exe")
+
+    def test_download_checks_sha256(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            installer = root / "source.exe"
+            installer.write_bytes(b"installer-content")
+            digest = hashlib.sha256(b"installer-content").hexdigest()
+            checksum = root / "source.sha256"
+            checksum.write_text(digest, encoding="utf-8")
+            release = {
+                "installer_name": "setup.exe",
+                "checksum_name": "setup.exe.sha256",
+                "installer_url": installer.as_uri(),
+                "checksum_url": checksum.as_uri(),
+            }
+            progress = []
+            result = download_release(release, progress.append, update_dir=root / "updates")
+            self.assertEqual(result.name, "setup.exe")
+            self.assertEqual(progress[-1], 100)
+
+            checksum.write_text("0" * 64, encoding="utf-8")
+            with self.assertRaises(ValueError):
+                download_release(release, None, update_dir=root / "updates")
+
+
+class StyleTests(unittest.TestCase):
+    def test_themes_have_distinct_markdown_colors(self):
+        dark = markdown_stylesheet("dark")
+        light = markdown_stylesheet("light")
+        self.assertNotEqual(dark, light)
+        self.assertIn(palette("light")["text"], light)
+        self.assertIn(palette("dark")["code_bg"], dark)
+
+
+if __name__ == "__main__":
+    unittest.main()

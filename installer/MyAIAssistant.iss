@@ -1,5 +1,5 @@
 ﻿#define MyAppName "My AI Assistant"
-#define MyAppVersion "5.0.0"
+#define MyAppVersion "5.2.0-alpha1"
 #define MyAppPublisher "MyAI"
 #define MyAppExeName "MyAIAssistant.exe"
 
@@ -12,8 +12,8 @@ DefaultDirName={localappdata}\Programs\MyAIAssistant
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-OutputDir=..\release
-OutputBaseFilename=MyAIAssistant_Setup_5.0.0
+OutputDir=..\release_5_2_0_alpha1
+OutputBaseFilename=MyAIAssistant_Setup_5.2.0-alpha1
 SetupIconFile=..\assets\alex.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 ArchitecturesInstallIn64BitMode=x64
@@ -31,14 +31,14 @@ Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "desktopicon"; Description: "Создать ярлык на рабочем столе"; GroupDescription: "Дополнительные значки:"; Flags: unchecked
 
 [Files]
-Source: "..\dist\MyAIAssistant\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist_5_2_0_alpha1\MyAIAssistant\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\My AI Assistant"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\assets\alex.ico"
 Name: "{autodesktop}\My AI Assistant"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\assets\alex.ico"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Р—Р°РїСѓСЃС‚РёС‚СЊ My AI Assistant"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "Запустить My AI Assistant"; Flags: postinstall nowait skipifsilent
 
 [Code]
 function GetDataDir(): String;

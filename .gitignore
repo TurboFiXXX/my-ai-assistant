@@ -60,3 +60,26 @@ theme_settings.json
 voice_settings.json
 
 !my_ai_assistant_v5_0_backup_update.py
+
+# My AI Assistant development artifacts
+Backup_*/
+Checkpoint_*/
+Rollback_*/
+build_*/
+dist_*/
+__pycache__/
+*.log
+.pytest_cache/
+
+# My AI Assistant 5.2.0 modular entry point
+!my_ai_assistant_v5_2_0_modular.py
+
+# Release installers are uploaded as GitHub Release assets
+/release_5_2_0_alpha1/
+/release_5_2_0_alpha1_test/
+
+# Orphaned root-level experimental code (modular code is in myai/core)
+/core/
+
+# Local installer test script
+/installer/MyAIAssistant_Test.iss
