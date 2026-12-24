@@ -1,6 +1,5 @@
 """Регрессионные тесты потокового воркера Ollama без запуска локального сервера."""
 
-import json
 import unittest
 from unittest.mock import patch
 
@@ -20,12 +19,12 @@ class FakeResponse:
         self.close()
 
     def readline(self, limit=-1):
-        if self.on_read:
-            callback, self.on_read = self.on_read, None
-            callback()
         if not self.lines:
             return b""
         line = self.lines.pop(0)
+        if self.on_read:
+            callback, self.on_read = self.on_read, None
+            callback()
         return line[:limit] if limit >= 0 else line
 
     def close(self):
@@ -66,9 +65,7 @@ class ChatWorkerTests(unittest.TestCase):
     def test_total_stream_limit_is_rejected(self):
         worker = ChatWorker("qwen3:8b", [])
         worker.MAX_RESPONSE_BYTES = 5
-        response = FakeResponse([
-            b'{"message":{"content":"a"}}\\n',
-        ])
+        response = FakeResponse([b'{"message":{"content":"a"}}\\n'])
         _pieces, finished, failed = self.run_worker(worker, response)
         self.assertEqual(finished, [])
         self.assertEqual(len(failed), 1)
@@ -80,15 +77,19 @@ class ChatWorkerTests(unittest.TestCase):
         self.assertEqual(len(failed), 1)
         self.assertIn("model not found", failed[0])
 
-    def test_cancelled_stream_returns_partial_text_for_ui_to_discard(self):
+    def test_cancelled_stream_keeps_received_text_for_ui_to_discard(self):
         worker = ChatWorker("qwen3:8b", [])
         response = FakeResponse(
-            [b'{"message":{"content":"partial"}}\\n'],
+            [
+                b'{"message":{"content":"partial"}}\\n',
+                b'{"message":{"content":"ignored"}}\\n',
+            ],
             on_read=worker.stop,
         )
-        _pieces, finished, failed = self.run_worker(worker, response)
+        pieces, finished, failed = self.run_worker(worker, response)
         self.assertTrue(worker.was_cancelled)
-        self.assertEqual(finished, [""])
+        self.assertEqual(pieces, ["partial"])
+        self.assertEqual(finished, ["partial"])
         self.assertEqual(failed, [])
 
 
