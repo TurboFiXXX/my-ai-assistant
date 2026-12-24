@@ -1007,7 +1007,7 @@ class MainWindow(QMainWindow):
         self.stop_button.setVisible(True)
         self.status.setText(f"{model} генерирует ответ…")
 
-        request_messages = list(self.messages)
+        request_messages = memory.limit_chat_messages(self.messages)
         memory = memory_context(self.database.get_memory_rows(), prompt)
         past_context = history_context(self.database, prompt, self.conversation_id)
         extra_context = "\n\n".join(part for part in (memory, past_context) if part)
