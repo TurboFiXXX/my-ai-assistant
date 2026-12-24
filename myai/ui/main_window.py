@@ -1005,12 +1005,17 @@ class MainWindow(QMainWindow):
         self.stop_button.setVisible(True)
         self.status.setText(f"{model} генерирует ответ…")
 
-        request_messages = limit_chat_messages(self.messages)
         memory = memory_context(self.database.get_memory_rows(), prompt)
         past_context = history_context(self.database, prompt, self.conversation_id)
         extra_context = "\n\n".join(part for part in (memory, past_context) if part)
         if extra_context:
-            request_messages[0] = {"role": "system", "content": build_system_prompt(self.personality) + "\n\n" + extra_context}
+            self.messages[0] = {
+                "role": "system",
+                "content": build_system_prompt(self.personality) + "\n\n" + extra_context,
+            }
+        # Общий лимит учитывает системный промпт, память, найденные фрагменты,
+        # текущий запрос и вложения; полный текущий запрос не обрезается.
+        request_messages = limit_chat_messages(self.messages)
         self.worker = ChatWorker(model, request_messages)
         self.worker.piece.connect(self.on_piece)
         self.worker.finished_text.connect(self.on_finished)
