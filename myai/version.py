@@ -39,6 +39,8 @@ def version_tuple(value):
 
     major, minor, patch = (int(part) for part in match.groups()[:3])
     suffix = match.group(4).strip()
+    if suffix.casefold() == ".exe":
+        suffix = ""
     if not suffix:
         return major, minor, patch, 5, 0
 
