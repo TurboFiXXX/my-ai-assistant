@@ -1,0 +1,70 @@
+"""Хранение API-ключей с шифрованием Windows DPAPI (привязка к профилю пользователя)."""
+
+import ctypes
+import os
+from ctypes import wintypes
+from pathlib import Path
+
+from ..config import DATA_DIR
+
+_KEY_FILE = DATA_DIR / "cloud_api_key.dpapi"
+_CRYPTPROTECT_UI_FORBIDDEN = 0x1
+
+
+class _DATA_BLOB(ctypes.Structure):
+    _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_byte))]
+
+
+def _blob(raw: bytes):
+    buffer = ctypes.create_string_buffer(raw)
+    return _DATA_BLOB(len(raw), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_byte))), buffer
+
+
+def _dpapi_transform(raw: bytes, protect: bool) -> bytes:
+    if os.name != "nt":
+        raise RuntimeError("Безопасное хранилище API-ключей доступно в Windows.")
+    crypt = ctypes.windll.crypt32
+    kernel = ctypes.windll.kernel32
+    source, source_buffer = _blob(raw)
+    target = _DATA_BLOB()
+    if protect:
+        ok = crypt.CryptProtectData(
+            ctypes.byref(source), "My AI Assistant cloud API key", None, None, None,
+            _CRYPTPROTECT_UI_FORBIDDEN, ctypes.byref(target)
+        )
+    else:
+        ok = crypt.CryptUnprotectData(
+            ctypes.byref(source), None, None, None, None,
+            _CRYPTPROTECT_UI_FORBIDDEN, ctypes.byref(target)
+        )
+    if not ok:
+        raise ctypes.WinError()
+    try:
+        return ctypes.string_at(target.pbData, target.cbData)
+    finally:
+        kernel.LocalFree(target.pbData)
+
+
+def save_api_key(api_key: str) -> None:
+    key = api_key.strip()
+    if not key:
+        delete_api_key()
+        return
+    encrypted = _dpapi_transform(key.encode("utf-8"), True)
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    temporary = _KEY_FILE.with_suffix(".tmp")
+    temporary.write_bytes(encrypted)
+    os.replace(temporary, _KEY_FILE)
+
+
+def load_api_key() -> str:
+    if not _KEY_FILE.exists():
+        return ""
+    return _dpapi_transform(_KEY_FILE.read_bytes(), False).decode("utf-8")
+
+
+def delete_api_key() -> None:
+    try:
+        _KEY_FILE.unlink(missing_ok=True)
+    except OSError:
+        pass
