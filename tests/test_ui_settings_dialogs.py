@@ -28,9 +28,11 @@ class SettingsDialogTests(unittest.TestCase):
         self.assertIn("assistant_memory.db", dialog.database_path.text())
         dialog.close()
 
-    @patch("myai.ui.model_settings_dialog.fetch_models", return_value=["qwen3:8b", "llama3.2:3b"])
+    @patch("myai.workers.ollama_workers.fetch_models", return_value=["qwen3:8b", "llama3.2:3b"])
     def test_model_settings_lists_installed_local_models(self, _fetch):
         dialog = ModelSettingsDialog(theme="dark")
+        dialog._model_fetch_worker.wait(2000)
+        self.app.processEvents()
         self.assertEqual(
             [dialog.local_model_combo.itemText(i) for i in range(dialog.local_model_combo.count())],
             ["qwen3:8b", "llama3.2:3b"],
