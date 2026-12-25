@@ -129,6 +129,7 @@ class SettingsDialogTests(unittest.TestCase):
         if dialog._model_fetch_worker is not None:
             self.assertTrue(dialog._model_fetch_worker.wait(7000))
             self.app.processEvents()
+        dialog.provider_combo.setCurrentIndex(0)
         dialog.local_model_combo.setCurrentText("qwen3:8b")
         dialog.save()
         critical.assert_called_once()
