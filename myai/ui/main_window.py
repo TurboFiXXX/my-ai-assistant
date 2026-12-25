@@ -26,6 +26,7 @@ from ..core.backup import create_data_backup, restore_data_backup, validate_back
 from ..core.database import Database
 from ..core.documents import build_attached_document_context, extract_document_text
 from ..core.file_commands import parse_chat_file_command
+from ..core.chat_export import format_conversation_markdown
 from ..core.memory import (
     history_context, limit_chat_messages, maybe_remember_explicitly,
     memory_context, context_char_budget, MAX_TOTAL_REQUEST_CHARS,
@@ -947,6 +948,7 @@ class MainWindow(QMainWindow):
     def show_chat_menu(self, button, pos, conv_id):
         menu = QMenu(self)
         rename_action = menu.addAction("Переименовать")
+        export_action = menu.addAction("Экспортировать в Markdown")
         delete_action = menu.addAction("Удалить")
         chosen = menu.exec(button.mapToGlobal(pos))
         if chosen == rename_action:
@@ -959,6 +961,8 @@ class MainWindow(QMainWindow):
                 self.load_chat_list()
                 if conv_id == self.conversation_id:
                     self.chat_title.setText(text.strip())
+        elif chosen == export_action:
+            self.export_conversation(conv_id)
         elif chosen == delete_action:
             answer = QMessageBox.question(self, "Удалить чат", "Удалить этот разговор и его сообщения?")
             if answer == QMessageBox.Yes:
@@ -966,6 +970,37 @@ class MainWindow(QMainWindow):
                 if conv_id == self.conversation_id:
                     self.new_chat()
                 self.load_chat_list()
+
+    def export_conversation(self, conv_id):
+        """Export any saved conversation as a portable Markdown file."""
+        rows = self.database.get_messages(conv_id)
+        if not rows:
+            QMessageBox.information(
+                self, "Экспорт разговора", "В этом чате пока нет сообщений для экспорта."
+            )
+            return
+        title = self.database.get_conversation_title(conv_id) or "Разговор"
+        safe_name = "".join(
+            char if char.isalnum() or char in " -_." else "_"
+            for char in title
+        ).strip(" .") or "conversation"
+        destination, _ = QFileDialog.getSaveFileName(
+            self, "Экспортировать разговор", str(Path.home() / f"{safe_name}.md"),
+            "Markdown (*.md);;Все файлы (*.*)",
+        )
+        if not destination:
+            return
+        try:
+            content = format_conversation_markdown(title, rows)
+            Path(destination).write_text(content, encoding="utf-8")
+        except Exception as exc:
+            QMessageBox.critical(
+                self, "Ошибка экспорта", f"Не удалось сохранить разговор.\\n\\n{exc}"
+            )
+            return
+        QMessageBox.information(
+            self, "Экспорт завершён", f"Разговор сохранён в файл:\\n{destination}"
+        )
 
     def open_conversation(self, conv_id, title="Чат"):
         self.conversation_id = conv_id

@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from myai import capabilities, config
-from myai.core import backup, database, documents, file_commands, memory, ollama, text_utils
+from myai.core import backup, database, documents, file_commands, memory, ollama, text_utils, chat_export
 from myai.core.updater import check_latest_release, download_release
 from myai.ui.styles import markdown_stylesheet, palette
 from myai.version import version_tuple
@@ -433,6 +433,33 @@ class BackupTests(unittest.TestCase):
         (self.root / "Files" / "note.txt").write_text("изменено", encoding="utf-8")
         backup.restore_data_backup(archive)
         self.assertEqual((self.root / "Files" / "note.txt").read_text(encoding="utf-8"), "тест")
+
+
+class ChatExportTests(unittest.TestCase):
+    def test_markdown_export_preserves_messages_and_uses_readable_speakers(self):
+        exported = chat_export.format_conversation_markdown(
+            "Проект Алекс",
+            [
+                ("user", "Привет, **Алекс**!"),
+                ("assistant", "Здравствуйте.\\n\\nГотов помочь."),
+            ],
+            exported_at="2026-12-26 14:00",
+        )
+        self.assertIn("# Проект Алекс", exported)
+        self.assertIn("Экспортировано: 2026-12-26 14:00", exported)
+        self.assertIn("### Пользователь", exported)
+        self.assertIn("Привет, **Алекс**!", exported)
+        self.assertIn("### Алекс", exported)
+        self.assertIn("Готов помочь.", exported)
+
+    def test_markdown_export_handles_unknown_roles_and_empty_content(self):
+        exported = chat_export.format_conversation_markdown(
+            "Тест", [("tool", "Результат"), ("assistant", "")],
+            exported_at="сейчас",
+        )
+        self.assertIn("### tool", exported)
+        self.assertIn("Результат", exported)
+        self.assertNotIn("### Алекс\\n\\n\\n", exported)
 
 
 class UpdaterTests(unittest.TestCase):
