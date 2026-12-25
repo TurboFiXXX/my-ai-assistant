@@ -76,7 +76,7 @@ CLOUD_SETTINGS_PATH = DATA_DIR / "cloud_settings.json"
 
 
 def load_cloud_settings():
-    defaults = {"provider": "openai_compatible", "base_url": "https://api.openai.com/v1", "model": "gpt-4.1-mini"}
+    defaults = {"provider": "openai_compatible", "service": "openai", "base_url": "https://api.openai.com/v1", "model": "gpt-4.1-mini"}
     try:
         if CLOUD_SETTINGS_PATH.exists():
             data = json.loads(CLOUD_SETTINGS_PATH.read_text(encoding="utf-8"))
@@ -92,6 +92,7 @@ def load_cloud_settings():
 def save_cloud_settings(settings):
     safe = {
         "provider": "openai_compatible",
+        "service": str(settings.get("service", "openai")),
         "base_url": str(settings.get("base_url", "https://api.openai.com/v1")).strip().rstrip("/"),
         "model": str(settings.get("model", "gpt-4.1-mini")).strip(),
     }
