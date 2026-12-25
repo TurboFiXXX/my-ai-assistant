@@ -341,7 +341,7 @@ class ModelSettingsDialog(QDialog):
                 return
         else:
             base_url = self.base_url.text().strip()
-            model = self.cloud_model.text().strip()
+            model = self.cloud_model.currentText().strip()
             if not base_url or not model:
                 QMessageBox.warning(self, "Настройки моделей", "Укажи API endpoint и название модели.")
                 return
