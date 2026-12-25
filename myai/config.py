@@ -71,6 +71,31 @@ DB_PATH = DATA_DIR / "assistant_memory.db"
 VOICE_SETTINGS_PATH = DATA_DIR / "voice_settings.json"
 PERSONALITY_SETTINGS_PATH = DATA_DIR / "personality_settings.json"
 THEME_SETTINGS_PATH = DATA_DIR / "theme_settings.json"
+MODEL_SETTINGS_PATH = DATA_DIR / "model_settings.json"
+
+
+def load_model_settings():
+    """Загружает выбор модели отдельно от базы долговременной памяти."""
+    try:
+        if MODEL_SETTINGS_PATH.exists():
+            data = json.loads(MODEL_SETTINGS_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return {"provider": "ollama", "local_model": str(data.get("local_model", DEFAULT_MODEL))}
+    except Exception:
+        pass
+    return {"provider": "ollama", "local_model": DEFAULT_MODEL}
+
+
+def save_model_settings(settings):
+    """Сохраняет только несекретные параметры выбора модели."""
+    safe = {
+        "provider": "ollama",
+        "local_model": str(settings.get("local_model") or DEFAULT_MODEL),
+    }
+    MODEL_SETTINGS_PATH.write_text(
+        json.dumps(safe, ensure_ascii=False, indent=2),
+        encoding="utf-8"
+    )
 
 
 def vosk_model_candidates():
@@ -209,10 +234,10 @@ def save_voice_settings(settings):
 __all__ = [
     "APP_VERSION", "OLLAMA_URL", "DEFAULT_MODEL", "VOSK_MODEL_DIR",
     "SYSTEM_PROMPT", "APP_DIR", "DATA_DIR", "USER_FILES_DIR", "DB_PATH",
-    "VOICE_SETTINGS_PATH", "PERSONALITY_SETTINGS_PATH", "THEME_SETTINGS_PATH",
+    "VOICE_SETTINGS_PATH", "PERSONALITY_SETTINGS_PATH", "THEME_SETTINGS_PATH", "MODEL_SETTINGS_PATH",
     "MIGRATED_FILES", "DEFAULT_PERSONALITY",
     "legacy_directories", "migrate_legacy_user_data", "vosk_model_candidates",
-    "load_theme_setting", "save_theme_setting",
+    "load_theme_setting", "save_theme_setting", "load_model_settings", "save_model_settings",
     "load_personality_settings", "save_personality_settings", "build_system_prompt",
     "load_voice_settings", "save_voice_settings",
 ]
