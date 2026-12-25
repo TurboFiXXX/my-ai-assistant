@@ -59,6 +59,11 @@ class ChatWorker(QThread):
         self._stop_requested = False
         self._request = None
 
+    @property
+    def was_cancelled(self):
+        """Whether the current generation was explicitly cancelled by the user."""
+        return self._stop_requested
+
     def stop(self):
         self._stop_requested = True
         if self._request:

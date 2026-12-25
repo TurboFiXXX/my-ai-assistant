@@ -14,9 +14,16 @@ from myai.core.model_providers import (
     normalize_api_base_url, open_cloud_request,
 )
 from myai.core import secrets_store
+from myai.workers.ollama_workers import ChatWorker
 
 
 class CloudProviderTests(unittest.TestCase):
+    def test_chat_worker_exposes_cancellation_state(self):
+        worker = ChatWorker("qwen3:8b", [{"role": "user", "content": "hello"}])
+        self.assertFalse(worker.was_cancelled)
+        worker.stop()
+        self.assertTrue(worker.was_cancelled)
+
     def test_build_request_uses_openai_compatible_endpoint(self):
         request = build_cloud_request(
             {"base_url": "https://api.example.test/v1/", "model": "demo-model"},
