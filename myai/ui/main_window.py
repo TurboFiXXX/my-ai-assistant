@@ -32,6 +32,7 @@ from ..workers.ollama_workers import AutoMemoryWorker, ChatWorker, ModelFetchWor
 from ..workers.diagnostics_worker import DiagnosticsWorker
 from ..workers.updater_workers import ReleaseCheckWorker, UpdateDownloadWorker
 from ..workers.voice_workers import VoiceInputWorker, VoiceWorker
+from .app_settings_dialog import AppSettingsDialog
 from .capabilities import CapabilitiesDialog
 from .diagnostics_dialog import DiagnosticsDialog
 from .file_dialogs import ComputerToolsDialog, FileChangeReviewDialog
@@ -398,6 +399,11 @@ class MainWindow(QMainWindow):
         self.tools_button.setObjectName("newChatButton")
         self.tools_button.clicked.connect(self.open_computer_tools)
         side.addWidget(self.tools_button)
+        self.app_settings_button = QPushButton("⚙  Настройки приложения")
+        self.app_settings_button.setObjectName("newChatButton")
+        self.app_settings_button.setToolTip("Общие настройки интерфейса и приложения")
+        self.app_settings_button.clicked.connect(self.open_app_settings)
+        side.addWidget(self.app_settings_button)
         self.diagnostics_button = QPushButton("🩺  Самодиагностика")
         self.diagnostics_button.setObjectName("newChatButton")
         self.diagnostics_button.setToolTip("Проверить Ollama, модель, SQLite, каталоги, компоненты и свободное место")
@@ -1128,6 +1134,19 @@ class MainWindow(QMainWindow):
             self.worker.stop()
 
     # --- Настройки ---
+
+    def open_app_settings(self):
+        dialog = AppSettingsDialog(self, theme=self.theme)
+        if dialog.exec() == QDialog.Accepted:
+            selected_theme = dialog.selected_theme()
+            if selected_theme != self.theme:
+                self.theme = selected_theme
+                save_theme_setting(self.theme)
+                self.theme_button.setText("☀ Светлая" if self.theme == "dark" else "☾ Тёмная")
+                self.apply_styles()
+                for card in self.chat_cards:
+                    card.apply_theme(self.theme)
+            self.status.setText("Настройки приложения сохранены")
 
     def open_capabilities(self):
         CapabilitiesDialog(self, theme=self.theme).exec()
