@@ -8,13 +8,23 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication, QGraphicsDropShadowEffect, QWidget
 
 from myai.ui.message_card import MessageCard
-from myai.ui.styles import apply_frosted_shadow, refresh_frosted_shadows
+from myai.ui.styles import (
+    apply_frosted_shadow, refresh_frosted_shadows, main_window_stylesheet,
+)
 
 
 class FrostedSurfaceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+
+    def test_message_action_controls_have_consistent_interaction_states(self):
+        for theme in ("light", "dark"):
+            stylesheet = main_window_stylesheet(theme)
+            self.assertIn("#copyButton, #speakButton", stylesheet)
+            self.assertIn("#copyButton:hover, #speakButton:hover", stylesheet)
+            self.assertIn("#copyButton:pressed, #speakButton:pressed", stylesheet)
+            self.assertIn("border-radius: 9px", stylesheet)
 
     def test_shadow_is_attached_and_refreshed_for_theme(self):
         widget = QWidget()
