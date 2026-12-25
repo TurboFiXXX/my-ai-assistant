@@ -12,6 +12,7 @@ from myai.ui.model_settings_dialog import ModelSettingsDialog
 from myai.ui.personality_dialog import PersonalitySettingsDialog
 from myai.ui.memory_dialog import MemoryDialog
 from myai.ui.diagnostics_dialog import DiagnosticsDialog
+from myai.ui.voice_dialog import VoiceSettingsDialog
 from myai.config import DEFAULT_PERSONALITY
 from myai.ui.main_window import header_visibility_for_width
 
@@ -33,6 +34,24 @@ class SettingsDialogTests(unittest.TestCase):
             personality.close()
             memory.close()
             diagnostics.close()
+
+    def test_voice_dialog_uses_shared_title_and_description_styles(self):
+        with patch("myai.ui.voice_dialog.VoicesFetchWorker") as worker_class:
+            worker = worker_class.return_value
+            worker.isRunning.return_value = False
+            dialog = VoiceSettingsDialog(
+                None, {"voice": "", "rate": 0, "volume": 100}, theme="dark"
+            )
+            try:
+                self.assertEqual(
+                    dialog.findChild(QLabel, "dialogTitle").text(),
+                    "Голос и озвучивание",
+                )
+                self.assertIsNotNone(
+                    dialog.findChild(QLabel, "dialogDescription")
+                )
+            finally:
+                dialog.close()
 
     def test_header_visibility_adapts_to_available_width(self):
         wide = header_visibility_for_width(1500)
