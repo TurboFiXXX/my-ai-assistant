@@ -13,6 +13,7 @@ from myai.ui.personality_dialog import PersonalitySettingsDialog
 from myai.ui.memory_dialog import MemoryDialog
 from myai.ui.diagnostics_dialog import DiagnosticsDialog
 from myai.ui.voice_dialog import VoiceSettingsDialog
+from myai.ui.history_dialog import HistorySearchDialog
 from myai.config import DEFAULT_PERSONALITY
 from myai.ui.main_window import header_visibility_for_width
 
@@ -26,14 +27,23 @@ class SettingsDialogTests(unittest.TestCase):
         personality = PersonalitySettingsDialog(dict(DEFAULT_PERSONALITY), theme="light")
         memory = MemoryDialog(None, [], theme="dark")
         diagnostics = DiagnosticsDialog(theme="light")
+        history = HistorySearchDialog(None, theme="dark")
         try:
-            self.assertIsNotNone(personality.findChild(QLabel, "dialogDescription"))
-            self.assertIsNotNone(memory.findChild(QLabel, "dialogDescription"))
-            self.assertEqual(diagnostics.summary_label.objectName(), "dialogDescription")
+            for dialog, expected_title in (
+                (personality, "Характер ассистента"),
+                (memory, "Долговременная память"),
+                (diagnostics, "Самодиагностика"),
+                (history, "Поиск по истории"),
+            ):
+                title = dialog.findChild(QLabel, "dialogTitle")
+                self.assertIsNotNone(title)
+                self.assertEqual(title.text(), expected_title)
+                self.assertIsNotNone(dialog.findChild(QLabel, "dialogDescription"))
         finally:
             personality.close()
             memory.close()
             diagnostics.close()
+            history.close()
 
     def test_voice_dialog_uses_shared_title_and_description_styles(self):
         with patch("myai.ui.voice_dialog.VoicesFetchWorker") as worker_class:
