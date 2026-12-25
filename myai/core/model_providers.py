@@ -1,0 +1,84 @@
+"""Транспорт облачных моделей с OpenAI-compatible Chat Completions API."""
+
+import json
+import urllib.request
+import urllib.error
+
+
+def build_cloud_request(settings, api_key, messages, stream=True):
+    base_url = (settings.get("base_url") or "https://api.openai.com/v1").strip().rstrip("/")
+    model = (settings.get("model") or "").strip()
+    if not base_url.startswith("https://") and not base_url.startswith("http://localhost") and not base_url.startswith("http://127.0.0.1"):
+        raise ValueError("Адрес API должен использовать HTTPS (кроме локального сервера).")
+    if not model:
+        raise ValueError("Укажи название облачной модели.")
+    if not api_key:
+        raise ValueError("API-ключ не сохранён. Открой настройки моделей.")
+    payload = {
+        "model": model,
+        "messages": messages,
+        "stream": bool(stream),
+        "temperature": 0.7,
+    }
+    request = urllib.request.Request(
+        base_url + "/chat/completions",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + api_key,
+        },
+        method="POST",
+    )
+    return request
+
+
+def parse_cloud_error(exc):
+    try:
+        body = exc.read().decode("utf-8", errors="replace")
+        data = json.loads(body)
+        error = data.get("error", {})
+        if isinstance(error, dict):
+            return str(error.get("message") or error.get("code") or body)
+        return str(error or body)
+    except Exception:
+        return str(exc)
+
+
+def cloud_stream_content(raw_line):
+    line = raw_line.decode("utf-8", errors="replace").strip()
+    if not line or line.startswith(":") or not line.startswith("data:"):
+        return "", False
+    data = line[5:].strip()
+    if data == "[DONE]":
+        return "", True
+    try:
+        event = json.loads(data)
+        choices = event.get("choices") or []
+        if not choices:
+            return "", False
+        delta = choices[0].get("delta") or {}
+        content = delta.get("content", "")
+        if isinstance(content, list):
+            content = "".join(
+                part.get("text", "") for part in content if isinstance(part, dict)
+            )
+        return str(content or ""), False
+    except (ValueError, TypeError):
+        return "", False
+
+
+def verify_cloud_connection(settings, api_key, timeout=20):
+    request = build_cloud_request(
+        settings, api_key,
+        [{"role": "user", "content": "Reply with OK."}],
+        stream=False,
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            result = json.loads(response.read().decode("utf-8"))
+        choices = result.get("choices") or []
+        if not choices:
+            raise RuntimeError("API ответил, но не вернул ни одного варианта ответа.")
+        return True
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(parse_cloud_error(exc)) from exc
