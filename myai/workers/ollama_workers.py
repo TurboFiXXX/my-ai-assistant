@@ -88,12 +88,12 @@ class ChatWorker(QThread):
             if self._stop_requested:
                 self.finished_text.emit(answer)
             else:
-                self.failed.emit("Не удалось получить ответ от Ollama:\n" + read_error_message(exc))
+                self.failed.emit(("Не удалось получить ответ от облачной модели:\n" + parse_cloud_error(exc)) if self.provider_settings.get("provider") == "openai_compatible" else ("Не удалось получить ответ от Ollama:\n" + read_error_message(exc)))
         except Exception as exc:
             if self._stop_requested:
                 self.finished_text.emit(answer)
             else:
-                self.failed.emit("Не удалось получить ответ от Ollama:\n" + str(exc))
+                self.failed.emit(("Не удалось получить ответ от облачной модели:\n" + str(exc)) if self.provider_settings.get("provider") == "openai_compatible" else ("Не удалось получить ответ от Ollama:\n" + str(exc)))
 
 
 class AutoMemoryWorker(QThread):
