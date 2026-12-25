@@ -10,7 +10,7 @@ from ..config import (
     DEFAULT_MODEL, load_model_settings, save_model_settings,
     load_cloud_settings, save_cloud_settings,
 )
-from ..core.ollama import fetch_models
+from ..workers.ollama_workers import ModelFetchWorker
 from ..core.model_providers import verify_cloud_connection
 from ..core.secrets_store import load_api_key, save_api_key
 from .styles import dialog_stylesheet
@@ -24,6 +24,7 @@ class ModelSettingsDialog(QDialog):
         self.resize(680, 500)
         self._model_settings = load_model_settings()
         self._cloud_settings = load_cloud_settings()
+        self._model_fetch_worker = None
 
         root = QVBoxLayout(self)
         root.setContentsMargins(22, 20, 22, 20)
@@ -58,9 +59,9 @@ class ModelSettingsDialog(QDialog):
         self.local_status.setWordWrap(True)
         local_form.addRow("Установленные модели", self.local_model_combo)
         local_form.addRow("", self.local_status)
-        local_refresh = QPushButton("Обновить список")
-        local_refresh.clicked.connect(self.refresh_local_models)
-        local_form.addRow("", local_refresh)
+        self.local_refresh_button = QPushButton("Обновить список")
+        self.local_refresh_button.clicked.connect(self.refresh_local_models)
+        local_form.addRow("", self.local_refresh_button)
         self.pages.addWidget(local_page)
 
         cloud_page = QWidget()
@@ -115,21 +116,33 @@ class ModelSettingsDialog(QDialog):
             self.base_url.setText("https://api.openai.com/v1")
 
     def refresh_local_models(self):
-        try:
-            names = fetch_models()
-            self.local_model_combo.clear()
+        if self._model_fetch_worker is not None and self._model_fetch_worker.isRunning():
+            return
+        self.local_refresh_button.setEnabled(False)
+        self.local_status.setText("Получаю список моделей Ollama в фоновом режиме…")
+        self._model_fetch_worker = ModelFetchWorker(self)
+        self._model_fetch_worker.ready.connect(self._on_local_models_loaded)
+        self._model_fetch_worker.finished.connect(
+            lambda: self.local_refresh_button.setEnabled(True)
+        )
+        self._model_fetch_worker.start()
+
+    def _on_local_models_loaded(self, names, error):
+        self.local_model_combo.clear()
+        if names:
             self.local_model_combo.addItems(names)
             saved = self._model_settings.get("local_model", DEFAULT_MODEL)
             if saved in names:
                 self.local_model_combo.setCurrentText(saved)
             elif DEFAULT_MODEL in names:
                 self.local_model_combo.setCurrentText(DEFAULT_MODEL)
+            self.local_status.setText(f"Найдено локальных моделей: {len(names)}")
+        elif error:
+            self.local_status.setText("Не удалось получить список Ollama: " + error)
+        else:
             self.local_status.setText(
-                f"Найдено локальных моделей: {len(names)}" if names
-                else "Ollama доступна, но установленные модели не найдены."
+                "Ollama доступна, но установленные модели не найдены."
             )
-        except Exception as exc:
-            self.local_status.setText("Не удалось получить список Ollama: " + str(exc))
 
     def verify_connection(self):
         key = self.api_key.text().strip()
