@@ -25,6 +25,19 @@ def _dpapi_transform(raw: bytes, protect: bool) -> bytes:
         raise RuntimeError("Безопасное хранилище API-ключей доступно в Windows.")
     crypt = ctypes.windll.crypt32
     kernel = ctypes.windll.kernel32
+    crypt.CryptProtectData.argtypes = [
+        ctypes.POINTER(_DATA_BLOB), wintypes.LPCWSTR, ctypes.c_void_p,
+        ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(_DATA_BLOB)
+    ]
+    crypt.CryptProtectData.restype = wintypes.BOOL
+    crypt.CryptUnprotectData.argtypes = [
+        ctypes.POINTER(_DATA_BLOB), ctypes.POINTER(wintypes.LPWSTR),
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD,
+        ctypes.POINTER(_DATA_BLOB)
+    ]
+    crypt.CryptUnprotectData.restype = wintypes.BOOL
+    kernel.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel.LocalFree.restype = ctypes.c_void_p
     source, source_buffer = _blob(raw)
     target = _DATA_BLOB()
     if protect:
