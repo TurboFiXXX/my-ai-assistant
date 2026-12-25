@@ -17,6 +17,8 @@ PALETTES = {
         "code_keyword": "#725ca8", "code_string": "#397b68",
         "code_comment": "#7d8c9a", "code_number": "#b47748",
         "code_function": "#416f9f", "code_type": "#9b6849",
+        "success": "#287a59", "warning": "#94651b",
+        "error": "#bd4650", "neutral": "#7b8b9b",
     },
     "dark": {
         "sidebar": "rgba(31, 43, 58, 232)", "main": "#182433",
@@ -31,6 +33,8 @@ PALETTES = {
         "code_keyword": "#c5a9ed", "code_string": "#b7dcae",
         "code_comment": "#91a4b5", "code_number": "#e8ad83",
         "code_function": "#9dc8f0", "code_type": "#e5c28e",
+        "success": "#79c7a6", "warning": "#e6bd72",
+        "error": "#ef9298", "neutral": "#a5b6c7",
     },
 }
 
@@ -336,7 +340,7 @@ def main_window_stylesheet(theme="dark"):
             background: {c['surface2']}; color: {c['text']};
             border: 1px solid {c['border']};
         }}
-        #memoryLabel {{ color: #58b995; font-size: 8pt; padding: 9px 4px; }}
+        #memoryLabel {{ color: {c['success']}; font-size: 8pt; padding: 9px 4px; }}
         #modelCombo {{
             background: {c['surface2']}; color: {c['text']};
             border: 1px solid {c['border']}; border-radius: 11px;

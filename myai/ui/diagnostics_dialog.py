@@ -8,19 +8,14 @@ from PySide6.QtWidgets import (
 )
 
 from ..core.diagnostics import format_report
-from .styles import dialog_stylesheet
+from .styles import dialog_stylesheet, palette
 
 
 class DiagnosticsDialog(QDialog):
-    STATUS_COLORS = {
-        "OK": "#238636",
-        "WARNING": "#b78103",
-        "ERROR": "#cf222e",
-    }
-
     def __init__(self, parent=None, theme="dark"):
         super().__init__(parent)
         self.results = []
+        self.status_colors = palette(theme)
         self.setWindowTitle("Самодиагностика My AI Assistant")
         self.resize(900, 560)
         self.setStyleSheet(dialog_stylesheet(theme))
@@ -88,7 +83,8 @@ class DiagnosticsDialog(QDialog):
                 item = QTableWidgetItem(str(value))
                 item.setFlags(item.flags() & ~Qt.ItemIsEditable)
                 if column == 1:
-                    item.setForeground(QColor(self.STATUS_COLORS.get(status, "#808080")))
+                    color_key = {"OK": "success", "WARNING": "warning", "ERROR": "error"}.get(status, "neutral")
+                    item.setForeground(QColor(self.status_colors[color_key]))
                 self.table.setItem(row, column, item)
 
         self.summary_label.setText(

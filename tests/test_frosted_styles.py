@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication, QGraphicsDropShadowEffect, QWidget
 from myai.ui.message_card import MessageCard
 from myai.ui.styles import (
     apply_frosted_shadow, refresh_frosted_shadows, main_window_stylesheet,
-    dialog_stylesheet,
+    dialog_stylesheet, palette,
 )
 
 
@@ -28,6 +28,16 @@ class FrostedSurfaceTests(unittest.TestCase):
             self.assertIn("#copyButton:hover, #speakButton:hover", stylesheet)
             self.assertIn("#copyButton:pressed, #speakButton:pressed", stylesheet)
             self.assertIn("border-radius: 9px", stylesheet)
+
+    def test_semantic_status_colors_follow_both_themes(self):
+        light = palette("light")
+        dark = palette("dark")
+        for key in ("success", "warning", "error", "neutral"):
+            self.assertIn(key, light)
+            self.assertIn(key, dark)
+            self.assertNotEqual(light[key], dark[key])
+        self.assertIn(light["success"], main_window_stylesheet("light"))
+        self.assertIn(dark["success"], main_window_stylesheet("dark"))
 
     def test_dialog_theme_uses_shared_glass_surfaces_and_primary_actions(self):
         for theme in ("light", "dark"):
