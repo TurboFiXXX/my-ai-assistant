@@ -186,7 +186,7 @@ class Compatibility511Tests(unittest.TestCase):
         from myai.version import version_tuple
 
         self.assertLess(version_tuple("5.1.1"), version_tuple("6.0.0-alpha1"))
-        self.assertLess(version_tuple("5.2.0-alpha1"), version_tuple("6.0.0"))
+        self.assertLess(version_tuple("6.0.0-alpha1"), version_tuple("6.0.0"))
         payload = json.dumps({
             "tag_name": "5.1.1",
             "name": "My AI Assistant 5.1.1",
@@ -215,7 +215,7 @@ class Compatibility511Tests(unittest.TestCase):
         spec = (ROOT / "MyAIAssistant_v5_2_0_modular.spec").read_text(encoding="utf-8")
         self.assertIn('#define MyAppExeName "MyAIAssistant.exe"', iss)
         self.assertIn('{{B1A74F2C-9C3E-4E4C-9C1D-4C4E4C9A4900}', iss)
-        self.assertIn(r"..\dist_5_2_0_alpha1\MyAIAssistant\*", iss)
+        self.assertIn(r"..\dist_6_0_0_alpha1\MyAIAssistant\*", iss)
         self.assertIn("name='MyAIAssistant'", spec)
         self.assertIn("name='MyAIAssistant'", spec.split("coll = COLLECT")[1])
         self.assertIn("assets/alex.ico", spec)
