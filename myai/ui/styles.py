@@ -4,7 +4,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QGraphicsDropShadowEffect, QWidget
 
 # A close Windows-native equivalent to the clean, compact ChatGPT typography.
-UI_FONT_FAMILY = "'Segoe UI Variable', 'Segoe UI', sans-serif"
+UI_FONT_FAMILY = "'Segoe UI Variable'"
 UI_FONT_POINT_SIZE = 10.5  # approximately 14 px at 96 DPI
 
 PALETTES = {

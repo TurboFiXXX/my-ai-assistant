@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication, QGraphicsDropShadowEffect, QWidget
 from myai.ui.message_card import MessageCard
 from myai.ui.styles import (
     apply_frosted_shadow, refresh_frosted_shadows, main_window_stylesheet,
-    dialog_stylesheet, palette, UI_FONT_FAMILY, UI_FONT_POINT_SIZE,
+    dialog_stylesheet, markdown_stylesheet, palette, UI_FONT_FAMILY, UI_FONT_POINT_SIZE,
 )
 
 
@@ -33,7 +33,7 @@ class FrostedSurfaceTests(unittest.TestCase):
         for theme in ("light", "dark"):
             main = main_window_stylesheet(theme)
             dialog = dialog_stylesheet(theme)
-            markdown = __import__("myai.ui.styles", fromlist=["markdown_stylesheet"]).markdown_stylesheet(theme)
+            markdown = markdown_stylesheet(theme)
             self.assertIn(UI_FONT_FAMILY, main)
             self.assertIn(UI_FONT_FAMILY, dialog)
             self.assertIn(UI_FONT_FAMILY, markdown)
