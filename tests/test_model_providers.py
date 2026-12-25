@@ -45,9 +45,9 @@ class CloudProviderTests(unittest.TestCase):
 
     def test_local_chat_worker_streams_and_finishes_on_ollama_done_marker(self):
         payload = (
-            b'{"message":{"content":"Hello "},"done":false}\\n'
-            b'{"message":{"content":"world"},"done":false}\\n'
-            b'{"done":true}\\n'
+            b'{"message":{"content":"Hello "},"done":false}\n'
+            b'{"message":{"content":"world"},"done":false}\n'
+            b'{"done":true}\n'
         )
         pieces, finished, failed = self._run_chat_worker("local", payload)
         self.assertEqual(pieces, ["Hello ", "world"])
@@ -56,9 +56,9 @@ class CloudProviderTests(unittest.TestCase):
 
     def test_cloud_chat_worker_streams_and_finishes_on_done_marker(self):
         payload = (
-            b'data: {"choices":[{"delta":{"content":"Hello "}}]}\\n'
-            b'data: {"choices":[{"delta":{"content":"world"}}]}\\n'
-            b'data: [DONE]\\n'
+            b'data: {"choices":[{"delta":{"content":"Hello "}}]}\n'
+            b'data: {"choices":[{"delta":{"content":"world"}}]}\n'
+            b'data: [DONE]\n'
         )
         pieces, finished, failed = self._run_chat_worker("cloud", payload)
         self.assertEqual(pieces, ["Hello ", "world"])
@@ -66,7 +66,7 @@ class CloudProviderTests(unittest.TestCase):
         self.assertEqual(failed, [])
 
     def test_local_chat_worker_rejects_truncated_stream(self):
-        payload = b'{"message":{"content":"partial"},"done":false}\\n'
+        payload = b'{"message":{"content":"partial"},"done":false}\n'
         pieces, finished, failed = self._run_chat_worker("local", payload)
         self.assertEqual(pieces, ["partial"])
         self.assertEqual(finished, [])
@@ -75,7 +75,7 @@ class CloudProviderTests(unittest.TestCase):
         self.assertIn("Ollama", failed[0])
 
     def test_cloud_chat_worker_rejects_truncated_stream(self):
-        payload = b'data: {"choices":[{"delta":{"content":"partial"}}]}\\n'
+        payload = b'data: {"choices":[{"delta":{"content":"partial"}}]}\n'
         pieces, finished, failed = self._run_chat_worker("cloud", payload)
         self.assertEqual(pieces, ["partial"])
         self.assertEqual(finished, [])
