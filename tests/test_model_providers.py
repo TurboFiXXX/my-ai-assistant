@@ -1,13 +1,17 @@
 """Проверки облачного транспорта и настроек провайдера без сетевых запросов."""
 
 import json
+import threading
 import unittest
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest.mock import patch
 
 from myai import config
 from myai.core.model_providers import (
     _NoRedirectHandler, build_cloud_request, cloud_stream_content,
-    normalize_api_base_url,
+    normalize_api_base_url, open_cloud_request,
 )
 from myai.core import secrets_store
 
@@ -33,6 +37,56 @@ class CloudProviderTests(unittest.TestCase):
                 None, None, 302, "Found", {}, "https://attacker.example/collect"
             )
         )
+
+    def test_cloud_transport_does_not_follow_redirects(self):
+        target_hits = []
+
+        class TargetHandler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                target_hits.append(self.path)
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, *_args):
+                pass
+
+        target = HTTPServer(("127.0.0.1", 0), TargetHandler)
+        target_thread = threading.Thread(target=target.serve_forever, daemon=True)
+        target_thread.start()
+
+        class RedirectHandler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.send_response(302)
+                self.send_header(
+                    "Location",
+                    f"http://127.0.0.1:{target.server_port}/collect",
+                )
+                self.end_headers()
+
+            def log_message(self, *_args):
+                pass
+
+        redirect = HTTPServer(("127.0.0.1", 0), RedirectHandler)
+        redirect_thread = threading.Thread(target=redirect.serve_forever, daemon=True)
+        redirect_thread.start()
+        try:
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{redirect.server_port}/chat/completions",
+                data=b"{}",
+                headers={"Authorization": "Bearer test-secret"},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as raised:
+                open_cloud_request(request, timeout=3)
+            self.assertEqual(raised.exception.code, 302)
+            self.assertEqual(target_hits, [])
+        finally:
+            redirect.shutdown()
+            redirect.server_close()
+            redirect_thread.join(timeout=2)
+            target.shutdown()
+            target.server_close()
+            target_thread.join(timeout=2)
 
     def test_remote_http_endpoint_rejected(self):
         with self.assertRaises(ValueError):
