@@ -112,6 +112,43 @@ def cloud_stream_content(raw_line):
         return "", False
 
 
+
+def fetch_cloud_models(settings, api_key, timeout=20):
+    """Fetch available model IDs from an OpenAI-compatible /models endpoint."""
+    base_url = normalize_api_base_url(settings.get("base_url"))
+    if not api_key:
+        raise ValueError("API-ключ не сохранён. Открой настройки моделей.")
+    request = urllib.request.Request(
+        base_url + "/models",
+        headers={"Authorization": "Bearer " + api_key, "Accept": "application/json"},
+        method="GET",
+    )
+    try:
+        with open_cloud_request(request, timeout=timeout) as response:
+            raw = response.read(2 * 1024 * 1024 + 1)
+        if len(raw) > 2 * 1024 * 1024:
+            raise RuntimeError("Ответ со списком моделей превышает допустимый размер 2 МБ.")
+        payload = json.loads(raw.decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(parse_cloud_error(exc)) from exc
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("API вернул некорректный JSON со списком моделей.") from exc
+    if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
+        raise RuntimeError("API не вернул список моделей в формате OpenAI-compatible.")
+    model_ids = set()
+    for item in payload["data"][:5000]:
+        if not isinstance(item, dict):
+            continue
+        model_id = item.get("id")
+        if isinstance(model_id, str):
+            model_id = model_id.strip()
+            if model_id and len(model_id) <= 200:
+                model_ids.add(model_id)
+    if not model_ids:
+        raise RuntimeError("Провайдер не вернул доступных моделей.")
+    return sorted(model_ids, key=str.casefold)[:1000]
+
+
 def verify_cloud_connection(settings, api_key, timeout=20):
     request = build_cloud_request(
         settings, api_key,

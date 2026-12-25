@@ -12,7 +12,7 @@ from unittest.mock import patch
 from myai import config
 from myai.core.model_providers import (
     _NoRedirectHandler, build_cloud_request, cloud_stream_content,
-    normalize_api_base_url, open_cloud_request,
+    normalize_api_base_url, open_cloud_request, fetch_cloud_models,
 )
 from myai.core import secrets_store
 from myai.workers.ollama_workers import ChatWorker
@@ -252,6 +252,31 @@ class CloudProviderTests(unittest.TestCase):
         ):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 normalize_api_base_url(url)
+
+    def test_fetch_cloud_models_uses_authenticated_models_endpoint(self):
+        response = io.BytesIO(json.dumps({"data": [
+            {"id": "model-z"}, {"id": "model-a"}, {"id": "model-z"},
+            {"id": ""}, {"id": 42}, None,
+        ]}).encode("utf-8"))
+        with patch("myai.core.model_providers.open_cloud_request", return_value=response) as opened:
+            models = fetch_cloud_models(
+                {"base_url": "https://api.example.test/v1"}, "test-secret"
+            )
+        self.assertEqual(models, ["model-a", "model-z"])
+        request = opened.call_args.args[0]
+        self.assertEqual(request.full_url, "https://api.example.test/v1/models")
+        self.assertEqual(request.get_header("Authorization"), "Bearer test-secret")
+        self.assertEqual(request.get_method(), "GET")
+
+    def test_fetch_cloud_models_rejects_missing_key_and_invalid_payload(self):
+        with self.assertRaisesRegex(ValueError, "API-ключ"):
+            fetch_cloud_models({"base_url": "https://api.example.test/v1"}, "")
+        with patch(
+            "myai.core.model_providers.open_cloud_request",
+            return_value=io.BytesIO(b'{"models": []}'),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "формате OpenAI-compatible"):
+                fetch_cloud_models({"base_url": "https://api.example.test/v1"}, "test-secret")
 
     def test_stream_delta_parsed(self):
         content, done = cloud_stream_content(

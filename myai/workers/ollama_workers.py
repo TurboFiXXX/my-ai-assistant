@@ -10,7 +10,7 @@ from ..core.ollama import (
     AUTO_MEMORY_INSTRUCTION, build_chat_request,
     fetch_models, parse_auto_memory_response, read_error_message,
 )
-from ..core.model_providers import build_cloud_request, cloud_stream_content, open_cloud_request, parse_cloud_error, verify_cloud_connection
+from ..core.model_providers import build_cloud_request, cloud_stream_content, fetch_cloud_models, open_cloud_request, parse_cloud_error, verify_cloud_connection
 
 
 
@@ -42,6 +42,21 @@ class CloudVerifyWorker(QThread):
             self.completed_check.emit(True, "")
         except Exception as exc:
             self.completed_check.emit(False, str(exc))
+
+
+class CloudModelsFetchWorker(QThread):
+    completed_models = Signal(list, str)
+
+    def __init__(self, settings, api_key, parent=None):
+        super().__init__(parent)
+        self.settings = dict(settings)
+        self.api_key = api_key
+
+    def run(self):
+        try:
+            self.completed_models.emit(fetch_cloud_models(self.settings, self.api_key), "")
+        except Exception as exc:
+            self.completed_models.emit([], str(exc))
 
 
 class ChatWorker(QThread):

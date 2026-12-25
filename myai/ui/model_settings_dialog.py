@@ -12,7 +12,7 @@ from ..config import (
     load_cloud_settings, save_provider_settings,
     load_generation_settings, save_generation_settings,
 )
-from ..workers.ollama_workers import ModelFetchWorker, CloudVerifyWorker
+from ..workers.ollama_workers import ModelFetchWorker, CloudVerifyWorker, CloudModelsFetchWorker
 from ..core.model_providers import verify_cloud_connection, normalize_api_base_url
 from ..core.secrets_store import load_api_key, save_api_key
 from .styles import dialog_stylesheet
@@ -29,6 +29,7 @@ class ModelSettingsDialog(QDialog):
         self._generation_settings = load_generation_settings()
         self._model_fetch_worker = None
         self._cloud_verify_worker = None
+        self._cloud_models_worker = None
 
         root = QVBoxLayout(self)
         root.setContentsMargins(22, 20, 22, 20)
@@ -84,8 +85,11 @@ class ModelSettingsDialog(QDialog):
         self.service_combo.currentIndexChanged.connect(self._service_changed)
         self.base_url = QLineEdit(self._cloud_settings.get("base_url", "https://api.openai.com/v1"))
         self.base_url.setPlaceholderText("https://api.openai.com/v1")
-        self.cloud_model = QLineEdit(self._cloud_settings.get("model", "gpt-4.1-mini"))
-        self.cloud_model.setPlaceholderText("Например: gpt-4.1-mini")
+        self.cloud_model = QComboBox()
+        self.cloud_model.setEditable(True)
+        self.cloud_model.addItem(self._cloud_settings.get("model", "gpt-4.1-mini"))
+        self.cloud_model.setCurrentText(self._cloud_settings.get("model", "gpt-4.1-mini"))
+        self.cloud_model.setToolTip("Можно выбрать модель из списка API или ввести её идентификатор вручную.")
         self.api_key = QLineEdit()
         self.api_key.setEchoMode(QLineEdit.Password)
         self.api_key.setPlaceholderText("Вставь API-ключ; сохранённый ключ не отображается")
@@ -98,6 +102,9 @@ class ModelSettingsDialog(QDialog):
         cloud_form.addRow("Провайдер", self.service_combo)
         cloud_form.addRow("API endpoint", self.base_url)
         cloud_form.addRow("Название модели", self.cloud_model)
+        self.cloud_models_button = QPushButton("Загрузить доступные модели")
+        self.cloud_models_button.clicked.connect(self.refresh_cloud_models)
+        cloud_form.addRow("", self.cloud_models_button)
         cloud_form.addRow("API-ключ", self.api_key)
         cloud_form.addRow("", self.key_status)
         self.verify_button = QPushButton("Проверить соединение")
@@ -207,6 +214,41 @@ class ModelSettingsDialog(QDialog):
                 "Ollama доступна, но установленные модели не найдены."
             )
 
+    def refresh_cloud_models(self):
+        if self._cloud_models_worker is not None and self._cloud_models_worker.isRunning():
+            return
+        key = self.api_key.text().strip()
+        if not key:
+            try:
+                key = load_api_key()
+            except Exception as exc:
+                self.operation_status.setText("Не удалось прочитать защищённый API-ключ: " + str(exc))
+                return
+        if not key:
+            self.operation_status.setText("Добавь API-ключ, чтобы загрузить список моделей.")
+            return
+        settings = {"base_url": self.base_url.text().strip()}
+        self.cloud_models_button.setEnabled(False)
+        self.cloud_models_button.setText("Загружаю модели…")
+        self.operation_status.setText("Запрашиваю список моделей у API-провайдера…")
+        self._cloud_models_worker = CloudModelsFetchWorker(settings, key, self)
+        self._cloud_models_worker.completed_models.connect(self._on_cloud_models_loaded)
+        self._cloud_models_worker.finished.connect(lambda: self.cloud_models_button.setEnabled(True))
+        self._cloud_models_worker.finished.connect(lambda: self.cloud_models_button.setText("Загрузить доступные модели"))
+        self._cloud_models_worker.finished.connect(self._update_action_buttons)
+        self._update_action_buttons()
+        self._cloud_models_worker.start()
+
+    def _on_cloud_models_loaded(self, names, error):
+        if error:
+            self.operation_status.setText("Не удалось загрузить список моделей: " + error)
+            return
+        selected = self.cloud_model.currentText().strip()
+        self.cloud_model.clear()
+        self.cloud_model.addItems(names)
+        self.cloud_model.setCurrentText(selected if selected else names[0])
+        self.operation_status.setText(f"Загружено моделей: {len(names)}. Можно выбрать модель или ввести ID вручную.")
+
     def verify_connection(self):
         if self._cloud_verify_worker is not None and self._cloud_verify_worker.isRunning():
             return
@@ -224,7 +266,7 @@ class ModelSettingsDialog(QDialog):
             "provider": "openai_compatible",
             "service": self.service_combo.currentData(),
             "base_url": self.base_url.text().strip(),
-            "model": self.cloud_model.text().strip(),
+            "model": self.cloud_model.currentText().strip(),
         }
         self.verify_button.setEnabled(False)
         self.verify_button.setText("Проверяю соединение…")
@@ -243,7 +285,7 @@ class ModelSettingsDialog(QDialog):
     def _workers_running(self):
         return any(
             worker is not None and worker.isRunning()
-            for worker in (self._model_fetch_worker, self._cloud_verify_worker)
+            for worker in (self._model_fetch_worker, self._cloud_verify_worker, self._cloud_models_worker)
         )
 
     def _update_action_buttons(self):
