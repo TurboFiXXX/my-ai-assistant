@@ -1,5 +1,6 @@
 """Проверки облачного транспорта без внешних сетевых запросов."""
 
+import io
 import json
 import threading
 import unittest
@@ -23,6 +24,81 @@ class CloudProviderTests(unittest.TestCase):
         self.assertFalse(worker.was_cancelled)
         worker.stop()
         self.assertTrue(worker.was_cancelled)
+
+    def _run_chat_worker(self, provider, response_bytes, *, error=None):
+        settings = (
+            {"provider": "openai_compatible", "base_url": "https://api.example.test/v1", "model": "demo"}
+            if provider == "cloud" else {"provider": "ollama"}
+        )
+        worker = ChatWorker("qwen3:8b", [{"role": "user", "content": "hello"}],
+                            provider_settings=settings, api_key="test-key")
+        pieces, finished, failed = [], [], []
+        worker.piece.connect(pieces.append)
+        worker.finished_text.connect(finished.append)
+        worker.failed.connect(failed.append)
+        response = io.BytesIO(response_bytes)
+        transport = "myai.workers.ollama_workers.open_cloud_request" if provider == "cloud" else "myai.workers.ollama_workers.urllib.request.urlopen"
+        builder = "myai.workers.ollama_workers.build_cloud_request" if provider == "cloud" else "myai.workers.ollama_workers.build_chat_request"
+        with patch(builder, return_value=object()), patch(transport, side_effect=error or (lambda *args, **kwargs: response)):
+            worker.run()
+        return pieces, finished, failed
+
+    def test_local_chat_worker_streams_and_finishes_on_ollama_done_marker(self):
+        payload = (
+            b'{"message":{"content":"Hello "},"done":false}\\n'
+            b'{"message":{"content":"world"},"done":false}\\n'
+            b'{"done":true}\\n'
+        )
+        pieces, finished, failed = self._run_chat_worker("local", payload)
+        self.assertEqual(pieces, ["Hello ", "world"])
+        self.assertEqual(finished, ["Hello world"])
+        self.assertEqual(failed, [])
+
+    def test_cloud_chat_worker_streams_and_finishes_on_done_marker(self):
+        payload = (
+            b'data: {"choices":[{"delta":{"content":"Hello "}}]}\\n'
+            b'data: {"choices":[{"delta":{"content":"world"}}]}\\n'
+            b'data: [DONE]\\n'
+        )
+        pieces, finished, failed = self._run_chat_worker("cloud", payload)
+        self.assertEqual(pieces, ["Hello ", "world"])
+        self.assertEqual(finished, ["Hello world"])
+        self.assertEqual(failed, [])
+
+    def test_local_chat_worker_rejects_truncated_stream(self):
+        payload = b'{"message":{"content":"partial"},"done":false}\\n'
+        pieces, finished, failed = self._run_chat_worker("local", payload)
+        self.assertEqual(pieces, ["partial"])
+        self.assertEqual(finished, [])
+        self.assertEqual(len(failed), 1)
+        self.assertIn("до маркера окончания", failed[0])
+        self.assertIn("Ollama", failed[0])
+
+    def test_cloud_chat_worker_rejects_truncated_stream(self):
+        payload = b'data: {"choices":[{"delta":{"content":"partial"}}]}\\n'
+        pieces, finished, failed = self._run_chat_worker("cloud", payload)
+        self.assertEqual(pieces, ["partial"])
+        self.assertEqual(finished, [])
+        self.assertEqual(len(failed), 1)
+        self.assertIn("до маркера окончания", failed[0])
+        self.assertIn("облачной модели", failed[0])
+
+    def test_chat_worker_reports_provider_http_errors(self):
+        local_error = urllib.error.HTTPError(
+            "http://localhost:11434/api/chat", 404, "Not Found", {},
+            io.BytesIO(b'{"error":"model not found"}'),
+        )
+        _, local_finished, local_failed = self._run_chat_worker("local", b"", error=local_error)
+        self.assertEqual(local_finished, [])
+        self.assertIn("model not found", local_failed[0])
+
+        cloud_error = urllib.error.HTTPError(
+            "https://api.example.test/v1/chat/completions", 401, "Unauthorized", {},
+            io.BytesIO(b'{"error":{"message":"invalid API key"}}'),
+        )
+        _, cloud_finished, cloud_failed = self._run_chat_worker("cloud", b"", error=cloud_error)
+        self.assertEqual(cloud_finished, [])
+        self.assertIn("invalid API key", cloud_failed[0])
 
     def test_build_request_uses_openai_compatible_endpoint(self):
         request = build_cloud_request(

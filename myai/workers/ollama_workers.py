@@ -75,7 +75,9 @@ class ChatWorker(QThread):
     def run(self):
         answer = ""
         try:
-            if self.provider_settings.get("provider") == "openai_compatible":
+            completed = False
+            is_cloud = self.provider_settings.get("provider") == "openai_compatible"
+            if is_cloud:
                 request = build_cloud_request(
                     self.provider_settings, self.api_key, self.messages, stream=True
                 )
@@ -89,6 +91,7 @@ class ChatWorker(QThread):
                             answer += part
                             self.piece.emit(part)
                         if done:
+                            completed = True
                             break
             else:
                 request = build_chat_request(self.model, self.messages, stream=True)
@@ -104,6 +107,15 @@ class ChatWorker(QThread):
                         if part:
                             answer += part
                             self.piece.emit(part)
+                        if item.get("done") is True:
+                            completed = True
+                            break
+            if not self._stop_requested and not completed:
+                provider_name = "облачной модели" if is_cloud else "Ollama"
+                raise RuntimeError(
+                    f"Поток ответа от {provider_name} завершился до маркера окончания. "
+                    "Частичный ответ не сохранён."
+                )
             self.finished_text.emit(answer)
         except urllib.error.HTTPError as exc:
             if self._stop_requested:
