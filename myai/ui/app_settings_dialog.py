@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..config import APP_VERSION, DATA_DIR, DB_PATH
-from .styles import palette
+from .styles import dialog_stylesheet
 
 
 class AppSettingsDialog(QDialog):
@@ -121,23 +121,7 @@ class AppSettingsDialog(QDialog):
         footer.addWidget(self.save_button)
         root.addLayout(footer)
 
-        colors = palette(theme)
-        self.setStyleSheet(f"""
-            QDialog {{ background: {colors['main']}; color: {colors['text']}; }}
-            QLabel {{ color: {colors['text']}; }}
-            QTabWidget::pane {{ border: 1px solid {colors['border']}; border-radius: 12px; }}
-            QTabBar::tab {{ padding: 9px 14px; color: {colors['muted']}; }}
-            QTabBar::tab:selected {{ color: {colors['text']}; border-bottom: 2px solid {colors['accent']}; }}
-            QLineEdit, QComboBox {{
-                background: {colors['surface2']}; border: 1px solid {colors['border']};
-                border-radius: 8px; padding: 8px; color: {colors['text']};
-            }}
-            QPushButton {{
-                background: {colors['surface2']}; border: 1px solid {colors['border']};
-                border-radius: 9px; padding: 8px 14px; color: {colors['text']};
-            }}
-            QPushButton:hover {{ border-color: {colors['accent']}; }}
-        """)
+        self.setStyleSheet(dialog_stylesheet(theme))
 
     def selected_theme(self):
         return self.theme_combo.currentData()
