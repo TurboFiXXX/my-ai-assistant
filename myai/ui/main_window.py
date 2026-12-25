@@ -45,6 +45,17 @@ from .personality_dialog import PersonalitySettingsDialog
 from .styles import apply_frosted_shadow, refresh_frosted_shadows, main_window_stylesheet
 from .voice_dialog import VoiceSettingsDialog
 
+def header_visibility_for_width(width):
+    """Return responsive header visibility without changing chat/model state."""
+    compact = width < 1320
+    very_compact = width < 980
+    return {
+        "show_secondary_actions": not compact,
+        "show_more_menu": compact,
+        "show_model_selector": not very_compact,
+        "show_model_refresh": not very_compact,
+        "compact_theme_label": very_compact,
+    }
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -343,15 +354,22 @@ class MainWindow(QMainWindow):
         self._update_header_actions_visibility()
 
     def _update_header_actions_visibility(self):
-        compact = self.width() < 1320
+        visibility = header_visibility_for_width(self.width())
         for button in (
             self.personality_button,
             self.capabilities_button,
             self.voice_settings_button,
             self.model_settings_button,
         ):
-            button.setVisible(not compact)
-        self.more_button.setVisible(compact)
+            button.setVisible(visibility["show_secondary_actions"])
+        self.more_button.setVisible(visibility["show_more_menu"])
+        self.model_combo.setVisible(visibility["show_model_selector"])
+        self.refresh_button.setVisible(visibility["show_model_refresh"])
+        self.theme_button.setText(
+            ("☀" if self.theme == "dark" else "☾")
+            if visibility["compact_theme_label"]
+            else ("☀ Светлая" if self.theme == "dark" else "☾ Тёмная")
+        )
 
     def build_ui(self):
         central = QWidget()
