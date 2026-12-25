@@ -27,8 +27,8 @@ class AppSettingsDialog(QDialog):
         title.setStyleSheet("font-size: 19pt; font-weight: 700;")
         root.addWidget(title)
         subtitle = QLabel(
-            "Общие параметры интерфейса и приложения. Настройки моделей "
-            "будут находиться в отдельном разделе."
+            "Общие параметры интерфейса и приложения. Управление локальными "
+            "и облачными моделями доступно в отдельном разделе."
         )
         subtitle.setWordWrap(True)
         root.addWidget(subtitle)
