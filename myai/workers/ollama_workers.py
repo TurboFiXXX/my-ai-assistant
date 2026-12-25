@@ -72,6 +72,10 @@ class ChatWorker(QThread):
                     if not raw_line.strip():
                         continue
                     item = json.loads(raw_line.decode("utf-8"))
+                    # Ollama may return an in-band error in an otherwise valid NDJSON
+                    # event. Treat it as a failed request, never as an empty success.
+                    if item.get("error") is not None:
+                        raise RuntimeError(str(item["error"]))
                     part = item.get("message", {}).get("content", "")
                     if part:
                         answer += part
