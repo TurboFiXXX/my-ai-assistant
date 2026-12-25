@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..config import APP_VERSION, DATA_DIR, DB_PATH
+from .styles import palette
 
 
 class AppSettingsDialog(QDialog):
@@ -120,21 +121,23 @@ class AppSettingsDialog(QDialog):
         footer.addWidget(self.save_button)
         root.addLayout(footer)
 
-        self.setStyleSheet("""
-            QDialog { background: #eaf0f6; color: #243448; }
-            QLabel { color: #243448; }
-            QTabWidget::pane { border: 1px solid rgba(255,255,255,220); border-radius: 12px; }
-            QTabBar::tab { padding: 9px 14px; }
-            QLineEdit, QComboBox {
-                background: rgba(255,255,255,225); border: 1px solid #d3e0eb;
-                border-radius: 8px; padding: 8px; color: #243448;
-            }
-            QPushButton {
-                background: rgba(255,255,255,225); border: 1px solid #d3e0eb;
-                border-radius: 9px; padding: 8px 14px; color: #243448;
-            }
-            QPushButton:hover { border-color: #6d9fc8; }
-        """)
+        colors = palette(theme)
+        self.setStyleSheet(f"""
+            QDialog {{ background: {colors['main']}; color: {colors['text']}; }}
+            QLabel {{ color: {colors['text']}; }}
+            QTabWidget::pane {{ border: 1px solid {colors['border']}; border-radius: 12px; }}
+            QTabBar::tab {{ padding: 9px 14px; color: {colors['muted']}; }}
+            QTabBar::tab:selected {{ color: {colors['text']}; border-bottom: 2px solid {colors['accent']}; }}
+            QLineEdit, QComboBox {{
+                background: {colors['surface2']}; border: 1px solid {colors['border']};
+                border-radius: 8px; padding: 8px; color: {colors['text']};
+            }}
+            QPushButton {{
+                background: {colors['surface2']}; border: 1px solid {colors['border']};
+                border-radius: 9px; padding: 8px 14px; color: {colors['text']};
+            }}
+            QPushButton:hover {{ border-color: {colors['accent']}; }}
+        """))
 
     def selected_theme(self):
         return self.theme_combo.currentData()
