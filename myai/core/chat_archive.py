@@ -72,7 +72,7 @@ def parse_conversation_archive(raw):
             raise ValueError("Обнаружена некорректная запись сообщения.")
         role = row.get("role")
         content = row.get("content")
-        if role not in ALLOWED_ROLES:
+        if not isinstance(role, str) or role not in ALLOWED_ROLES:
             raise ValueError("Архив может содержать только сообщения пользователя и ассистента.")
         if not isinstance(content, str) or not content.strip() or len(content) > MAX_MESSAGE_CHARS:
             raise ValueError("Обнаружено пустое или слишком длинное сообщение.")
