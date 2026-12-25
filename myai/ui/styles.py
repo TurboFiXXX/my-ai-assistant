@@ -1,5 +1,8 @@
 """Premium Frosted Glass theme tokens and Qt styles for My AI Assistant 6.0."""
 
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QGraphicsDropShadowEffect, QWidget
+
 PALETTES = {
     "light": {
         "sidebar": "rgba(235, 242, 249, 224)", "main": "#eaf0f6",
@@ -38,9 +41,6 @@ def palette(theme):
 
 def apply_frosted_shadow(widget, theme="dark", strength="normal"):
     """Добавляет мягкую глубину стеклянной поверхности без тяжёлых эффектов размытия."""
-    from PySide6.QtGui import QColor
-    from PySide6.QtWidgets import QGraphicsDropShadowEffect
-
     effect = QGraphicsDropShadowEffect(widget)
     effect.setBlurRadius(30 if strength == "soft" else 22)
     effect.setOffset(0, 7 if strength == "soft" else 4)
@@ -52,7 +52,7 @@ def apply_frosted_shadow(widget, theme="dark", strength="normal"):
 
 def refresh_frosted_shadows(root, theme="dark"):
     """Обновляет оттенок теней после переключения светлой/тёмной темы."""
-    widgets = [root, *root.findChildren(__import__("PySide6.QtWidgets", fromlist=["QWidget"]).QWidget)]
+    widgets = [root, *root.findChildren(QWidget)]
     for widget in widgets:
         strength = widget.property("frostedShadowStrength")
         if strength:
