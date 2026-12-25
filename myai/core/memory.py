@@ -287,8 +287,8 @@ def parse_memory_backup(raw):
             continue
         if len(content) > 2000 or len(category) > 80:
             raise ValueError(f"Запись памяти №{index} превышает допустимую длину.")
-        if source not in {"explicit", "manual", "auto"}:
-            source = "manual"
+        # Imported JSON is not signed: never let it promote a claim to trusted/explicit memory.
+        source = "auto"
         key = normalize_memory_text(content)
         if key and key not in seen:
             seen.add(key)

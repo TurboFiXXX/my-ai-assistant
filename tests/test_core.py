@@ -292,7 +292,7 @@ class MemoryBackupTests(unittest.TestCase):
         restored = memory.parse_memory_backup(raw)
         self.assertEqual(restored[0]["content"], "Мой проект")
         self.assertIsNone(restored[0]["id"])
-        self.assertEqual(restored[0]["source"], "explicit")
+        self.assertEqual(restored[0]["source"], "auto")
 
     def test_import_rejects_wrong_format_version_and_oversized_data(self):
         with self.assertRaisesRegex(ValueError, "не резервная копия"):
@@ -309,7 +309,7 @@ class MemoryBackupTests(unittest.TestCase):
         raw += '{"category":"Тест","content":"Новая запись","source":"unknown"}]}'
         rows = memory.parse_memory_backup(raw)
         self.assertEqual(len(rows), 2)
-        self.assertEqual(rows[1]["source"], "manual")
+        self.assertEqual(rows[1]["source"], "auto")
 
     def test_merge_adds_missing_records_without_overwriting_existing(self):
         existing = [{"id": 7, "category": "Текущая", "content": "Мой проект", "source": "manual"}]

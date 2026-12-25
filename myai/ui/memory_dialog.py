@@ -43,6 +43,7 @@ class MemoryDialog(QDialog):
 
         intro = QLabel(
             "Записи хранятся только на этом компьютере в базе данных приложения.\n"
+            "Экспорт создаёт JSON-копию; импорт добавляет отсутствующие записи и не перезаписывает существующие.\n"
             "Добавляй факты, которые ассистент должен учитывать в новых чатах. "
             "Проверка дубликатов удаляет только точные повторы; похожие записи не трогает."
         )
@@ -53,16 +54,22 @@ class MemoryDialog(QDialog):
         self.list = QListWidget()
         layout.addWidget(self.list, 1)
 
-        buttons = QHBoxLayout()
+        backup_buttons = QHBoxLayout()
         self.import_btn = QPushButton("Импортировать")
         self.export_btn = QPushButton("Экспортировать")
+        backup_buttons.addWidget(self.import_btn)
+        backup_buttons.addWidget(self.export_btn)
+        backup_buttons.addStretch(1)
+        layout.addLayout(backup_buttons)
+
+        buttons = QHBoxLayout()
         self.add_btn = QPushButton("Добавить")
         self.edit_btn = QPushButton("Изменить")
         self.delete_btn = QPushButton("Удалить")
         self.dedupe_btn = QPushButton("Проверить дубликаты")
         save_btn = QPushButton("Сохранить")
         cancel_btn = QPushButton("Отмена")
-        for b in (self.import_btn, self.export_btn, self.add_btn, self.edit_btn, self.delete_btn, self.dedupe_btn):
+        for b in (self.add_btn, self.edit_btn, self.delete_btn, self.dedupe_btn):
             buttons.addWidget(b)
         buttons.addStretch(1)
         buttons.addWidget(cancel_btn)
@@ -114,7 +121,8 @@ class MemoryDialog(QDialog):
             return
         try:
             from pathlib import Path
-            imported = parse_memory_backup(Path(path).read_bytes())
+            with Path(path).open("rb") as backup_file:
+                imported = parse_memory_backup(backup_file.read(5 * 1024 * 1024 + 1))
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, "Не удалось импортировать память", str(exc))
             return
