@@ -67,6 +67,11 @@ class ModelSettingsDialog(QDialog):
         cloud_page = QWidget()
         cloud_form = QFormLayout(cloud_page)
         cloud_form.setContentsMargins(12, 16, 12, 16)
+        self.service_combo = QComboBox()
+        self.service_combo.addItem("OpenAI", "openai")
+        self.service_combo.addItem("Другой OpenAI-compatible API", "custom")
+        self.service_combo.setCurrentIndex(0 if self._cloud_settings.get("service", "openai") == "openai" else 1)
+        self.service_combo.currentIndexChanged.connect(self._service_changed)
         self.base_url = QLineEdit(self._cloud_settings.get("base_url", "https://api.openai.com/v1"))
         self.base_url.setPlaceholderText("https://api.openai.com/v1")
         self.cloud_model = QLineEdit(self._cloud_settings.get("model", "gpt-4.1-mini"))
@@ -80,6 +85,7 @@ class ModelSettingsDialog(QDialog):
         except Exception as exc:
             self.key_status.setText("Защищённое хранилище недоступно: " + str(exc))
         self.key_status.setWordWrap(True)
+        cloud_form.addRow("Провайдер", self.service_combo)
         cloud_form.addRow("API endpoint", self.base_url)
         cloud_form.addRow("Название модели", self.cloud_model)
         cloud_form.addRow("API-ключ", self.api_key)
@@ -113,6 +119,10 @@ class ModelSettingsDialog(QDialog):
         """)
         self.refresh_local_models()
 
+    def _service_changed(self):
+        if self.service_combo.currentData() == "openai":
+            self.base_url.setText("https://api.openai.com/v1")
+
     def refresh_local_models(self):
         try:
             names = fetch_models()
@@ -138,7 +148,7 @@ class ModelSettingsDialog(QDialog):
             except Exception as exc:
                 QMessageBox.warning(self, "Проверка API", str(exc))
                 return
-        settings = {"provider": "openai_compatible", "base_url": self.base_url.text().strip(), "model": self.cloud_model.text().strip()}
+        settings = {"provider": "openai_compatible", "service": self.service_combo.currentData(), "base_url": self.base_url.text().strip(), "model": self.cloud_model.text().strip()}
         self.verify_button.setEnabled(False)
         self.verify_button.setText("Проверяю…")
         try:
@@ -176,6 +186,6 @@ class ModelSettingsDialog(QDialog):
             except Exception as exc:
                 QMessageBox.critical(self, "Защищённое хранилище", str(exc))
                 return
-            save_cloud_settings({"provider": "openai_compatible", "base_url": base_url, "model": model})
+            save_cloud_settings({"provider": "openai_compatible", "service": self.service_combo.currentData(), "base_url": base_url, "model": model})
             save_model_settings({"provider": "openai_compatible", "local_model": self._model_settings.get("local_model", DEFAULT_MODEL)})
         self.accept()
