@@ -585,6 +585,26 @@ class MainWindow(QMainWindow):
         self.input.textChanged.connect(self.schedule_input_height_adjustment)
         composer_column.addWidget(self.input)
 
+        self.attachment_bar = QWidget()
+        self.attachment_bar.setObjectName("attachmentBar")
+        attachment_layout = QHBoxLayout(self.attachment_bar)
+        attachment_layout.setContentsMargins(2, 2, 2, 4)
+        attachment_layout.setSpacing(6)
+        self.attachment_count_label = QLabel("Вложения")
+        self.attachment_count_label.setObjectName("attachmentCount")
+        attachment_layout.addWidget(self.attachment_count_label)
+        self.attachment_items_layout = QHBoxLayout()
+        self.attachment_items_layout.setContentsMargins(0, 0, 0, 0)
+        self.attachment_items_layout.setSpacing(5)
+        attachment_layout.addLayout(self.attachment_items_layout, 1)
+        self.clear_attachments_button = QPushButton("Очистить всё")
+        self.clear_attachments_button.setObjectName("clearAttachmentsButton")
+        self.clear_attachments_button.clicked.connect(self.clear_attached_documents)
+        attachment_layout.addWidget(self.clear_attachments_button)
+        composer_column.addWidget(self.attachment_bar)
+        self.attachment_bar.setVisible(bool(self.attached_documents))
+        self.refresh_attachment_bar()
+
         toolbar = QHBoxLayout()
         toolbar.setContentsMargins(0, 0, 0, 0)
         toolbar.setSpacing(8)
@@ -1084,6 +1104,44 @@ class MainWindow(QMainWindow):
 
     # --- Вложения и команды файлов ---
 
+    def refresh_attachment_bar(self):
+        """Показывает текущие вложения прямо в поле ввода и позволяет убрать их до отправки."""
+        if not hasattr(self, "attachment_items_layout"):
+            return
+        while self.attachment_items_layout.count():
+            item = self.attachment_items_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        count = len(self.attached_documents)
+        self.attachment_count_label.setText(f"Документы · {count}")
+        self.attachment_bar.setVisible(count > 0)
+        self.clear_attachments_button.setVisible(count > 1)
+        for document in self.attached_documents:
+            path = str(document.get("name", "Документ"))
+            name = Path(path).name or "Документ"
+            button = QPushButton(f"{name}  ×")
+            button.setObjectName("attachmentChip")
+            button.setToolTip(f"Убрать вложение: {path}")
+            button.setCursor(Qt.PointingHandCursor)
+            button.clicked.connect(lambda checked=False, target=path: self.remove_attached_document(target))
+            self.attachment_items_layout.addWidget(button)
+        self.attachment_items_layout.addStretch(1)
+
+    def remove_attached_document(self, file_path):
+        before = len(self.attached_documents)
+        self.attached_documents = [item for item in self.attached_documents if item.get("name") != file_path]
+        if len(self.attached_documents) != before:
+            self.refresh_attachment_bar()
+            self.status.setText("Вложение удалено из текущего запроса")
+
+    def clear_attached_documents(self):
+        if not self.attached_documents:
+            return
+        self.attached_documents.clear()
+        self.refresh_attachment_bar()
+        self.status.setText("Все вложения удалены из текущего запроса")
+
     def attach_documents(self):
         paths, _ = QFileDialog.getOpenFileNames(
             self, "Выбери документы для анализа", str(Path.home()),
@@ -1105,7 +1163,8 @@ class MainWindow(QMainWindow):
             except Exception as exc:
                 errors.append(f"{path.name}: {exc}")
         if added:
-            self.status.setText(f"Подготовлено документов: {added}. Они будут переданы локальной модели при отправке.")
+            self.refresh_attachment_bar()
+            self.status.setText(f"Подготовлено документов: {added}. Проверь вложения в поле ввода перед отправкой.")
         if errors:
             QMessageBox.warning(self, "Не все документы удалось прочитать", "\n\n".join(errors[:8]))
         if added:
@@ -1257,6 +1316,7 @@ class MainWindow(QMainWindow):
         self.messages.append({"role": "user", "content": model_prompt})
         self.database.save_message(self.conversation_id, "user", display_prompt)
         self.attached_documents.clear()
+        self.refresh_attachment_bar()
         remembered = maybe_remember_explicitly(self.database, prompt)
         if remembered:
             self.status.setText("Записал в долговременную память")

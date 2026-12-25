@@ -234,6 +234,16 @@ def main_window_stylesheet(theme="dark"):
         #status, #hint {{ color: {c['muted']}; font-size: 8pt; }}
         #composerInner {{ min-width: 0px; max-width: 1040px; }}
         #messageInput {{ min-height: 34px; font-size: 10pt; }}
+        #attachmentBar {{ background: transparent; border: none; }}
+        #attachmentCount {{ color: {c['muted']}; font-size: 8pt; font-weight: 650; }}
+        #attachmentChip, #clearAttachmentsButton {{
+            background: {c['surface2']}; color: {c['text']};
+            border: 1px solid {c['border']}; border-radius: 9px;
+            padding: 5px 9px; font-size: 8pt;
+        }}
+        #attachmentChip:hover, #clearAttachmentsButton:hover {{
+            border: 1px solid {c['accent']}; background: {c['user']};
+        }}
         #sendButton {{ min-width: 104px; }}
         #stopButton {{ min-width: 92px; }}
         #brand {{
