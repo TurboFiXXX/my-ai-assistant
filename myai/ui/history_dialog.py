@@ -48,12 +48,17 @@ class HistorySearchDialog(QDialog):
 
         self.query.textChanged.connect(self.search)
         self.open_btn.clicked.connect(self.open_selected)
-        self.import_btn.clicked.connect(self.parent_window.import_conversation_archive)
+        import_handler = getattr(self.parent_window, "import_conversation_archive", None)
+        self.import_btn.setEnabled(callable(import_handler))
+        if callable(import_handler):
+            self.import_btn.clicked.connect(import_handler)
         self.list.itemDoubleClicked.connect(lambda _item: self.open_selected())
         close_btn.clicked.connect(self.reject)
 
     def search(self):
         term = self.query.text().strip()
+        if self.parent_window is None or not hasattr(self.parent_window, "database"):
+            return
         self.list.clear()
         self.results = []
         if len(term) < 2:
@@ -79,6 +84,8 @@ class HistorySearchDialog(QDialog):
 
     def open_selected(self):
         item = self.list.currentItem()
+        if self.parent_window is None or not hasattr(self.parent_window, "database"):
+            return
         if not item:
             return
         conv_id = item.data(Qt.UserRole)

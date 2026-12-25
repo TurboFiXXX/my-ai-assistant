@@ -23,6 +23,7 @@ class DiagnosticsDialog(QDialog):
         self.results = []
         self.setWindowTitle("Самодиагностика My AI Assistant")
         self.resize(900, 560)
+        self.setStyleSheet(dialog_stylesheet(theme))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 22, 24, 22)
