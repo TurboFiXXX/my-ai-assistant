@@ -465,7 +465,9 @@ class MainWindow(QMainWindow):
         main_layout.setSpacing(0)
 
         header = QWidget()
+        self.header = header
         header.setObjectName("header")
+        apply_frosted_shadow(header, self.theme, "soft")
         header_layout = QHBoxLayout(header)
         header_layout.setContentsMargins(22, 14, 22, 14)
 
@@ -719,6 +721,7 @@ class MainWindow(QMainWindow):
 
         content = QWidget()
         content.setObjectName("welcomeContent")
+        apply_frosted_shadow(content, self.theme, "soft")
         apply_frosted_shadow(content, self.theme, "soft")
         content.setMaximumWidth(820)
         content.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)

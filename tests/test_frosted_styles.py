@@ -22,6 +22,8 @@ class FrostedSurfaceTests(unittest.TestCase):
     def test_message_action_controls_have_consistent_interaction_states(self):
         for theme in ("light", "dark"):
             stylesheet = main_window_stylesheet(theme)
+            self.assertIn("#header", stylesheet)
+            self.assertIn("#welcomeContent", stylesheet)
             self.assertIn("#copyButton, #speakButton", stylesheet)
             self.assertIn("#copyButton:hover, #speakButton:hover", stylesheet)
             self.assertIn("#copyButton:pressed, #speakButton:pressed", stylesheet)

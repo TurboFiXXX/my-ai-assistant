@@ -70,8 +70,6 @@ class DiagnosticsDialog(QDialog):
         buttons.addWidget(close_button)
         layout.addLayout(buttons)
 
-        self.setStyleSheet(dialog_stylesheet(theme))
-
     def set_results(self, results):
         self.results = list(results)
         self.table.setRowCount(len(self.results))

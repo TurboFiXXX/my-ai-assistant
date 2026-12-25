@@ -286,6 +286,14 @@ def main_window_stylesheet(theme="dark"):
             min-height: 62px; background: {c['surface']};
             border-bottom: 1px solid {c['border']};
         }}
+        #welcomeContent {{
+            background: {c['surface']}; border: 1px solid {c['border']};
+            border-radius: 26px;
+        }}
+        QPlainTextEdit#capabilityReport {{
+            background: {c['surface2']}; border: 1px solid {c['border']};
+            border-radius: 13px; padding: 13px; line-height: 1.4;
+        }}
         #chatTitle {{ padding-right: 10px; font-size: 11pt; font-weight: 700; color: {c['text']}; }}
         #status, #hint {{ color: {c['muted']}; font-size: 8pt; }}
         #composerInner {{ min-width: 0px; max-width: 1040px; }}
