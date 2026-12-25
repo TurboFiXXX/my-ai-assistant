@@ -77,6 +77,23 @@ def dialog_stylesheet(theme="dark"):
             color: {c['text']}; background: {c['surface2']};
             border: 1px solid {c['border']}; border-bottom-color: {c['surface2']};
         }}
+        QTableWidget, QTreeWidget, QTableView {{
+            background: {c['surface']}; alternate-background-color: {c['surface2']};
+            color: {c['text']}; gridline-color: {c['border']};
+            border: 1px solid {c['border']}; border-radius: 11px;
+            selection-background-color: {c['user']};
+        }}
+        QHeaderView::section {{
+            background: {c['surface2']}; color: {c['text']};
+            border: none; border-bottom: 1px solid {c['border']};
+            padding: 8px; font-weight: 600;
+        }}
+        QMessageBox {{
+            background: {c['main']}; color: {c['text']};
+        }}
+        QFileDialog {{
+            background: {c['main']}; color: {c['text']};
+        }}
         QGroupBox {{
             color: {c['text']}; border: 1px solid {c['border']};
             border-radius: 13px; margin-top: 12px; padding: 13px 10px 9px;
