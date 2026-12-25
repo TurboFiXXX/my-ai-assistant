@@ -214,7 +214,7 @@ def build_system_prompt(personality):
 
     return (
         f"Ты — {personality['name']}, {personality['role']}. "
-        "Ты локальный ИИ-ассистент, работающий через Ollama. "
+        "Ты ИИ-ассистент My AI Assistant. Ответы генерируются выбранной пользователем локальной или облачной моделью. "
         f"Стиль общения: {personality['style']} "
         f"Эмоциональная выразительность: {personality['emotion']} "
         f"Уровень эмоциональности: {level}/100. {emotion_profile} "
