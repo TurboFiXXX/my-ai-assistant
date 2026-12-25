@@ -1,0 +1,65 @@
+"""Проверки облачного транспорта и настроек провайдера без сетевых запросов."""
+
+import json
+import unittest
+from unittest.mock import patch
+
+from myai import config
+from myai.core.model_providers import build_cloud_request, cloud_stream_content
+from myai.core import secrets_store
+
+
+class CloudProviderTests(unittest.TestCase):
+    def test_build_request_uses_openai_compatible_endpoint(self):
+        request = build_cloud_request(
+            {"base_url": "https://api.example.test/v1/", "model": "demo-model"},
+            "secret-token",
+            [{"role": "user", "content": "hello"}],
+        )
+        self.assertEqual(request.full_url, "https://api.example.test/v1/chat/completions")
+        self.assertEqual(request.get_header("Authorization"), "Bearer secret-token")
+        payload = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(payload["model"], "demo-model")
+        self.assertTrue(payload["stream"])
+        self.assertNotIn("secret-token", request.data.decode("utf-8"))
+
+    def test_remote_http_endpoint_rejected(self):
+        with self.assertRaises(ValueError):
+            build_cloud_request(
+                {"base_url": "http://api.example.test/v1", "model": "demo"},
+                "secret",
+                [{"role": "user", "content": "hello"}],
+            )
+
+    def test_stream_delta_parsed(self):
+        content, done = cloud_stream_content(
+            b'data: {"choices":[{"delta":{"content":"Hello"}}]}'
+        )
+        self.assertEqual(content, "Hello")
+        self.assertFalse(done)
+
+    def test_stream_done_marker(self):
+        self.assertEqual(cloud_stream_content(b"data: [DONE]"), ("", True))
+
+    def test_cloud_settings_persist_without_api_key(self):
+        with patch.object(config, "CLOUD_SETTINGS_PATH") as path:
+            path.write_text = unittest.mock.Mock()
+            path.parent.mkdir = unittest.mock.Mock()
+            config.save_cloud_settings({
+                "provider": "openai_compatible",
+                "base_url": "https://api.example.test/v1/",
+                "model": "demo-model",
+                "api_key": "must-not-be-saved",
+            })
+            saved = json.loads(path.write_text.call_args.args[0])
+            self.assertEqual(saved["base_url"], "https://api.example.test/v1")
+            self.assertNotIn("api_key", saved)
+
+    @unittest.skipUnless(__import__("os").name != "nt", "DPAPI runtime test is Windows-only")
+    def test_dpapi_explicitly_requires_windows(self):
+        with self.assertRaises(RuntimeError):
+            secrets_store._dpapi_transform(b"secret", True)
+
+
+if __name__ == "__main__":
+    unittest.main()
