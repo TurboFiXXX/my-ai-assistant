@@ -123,10 +123,49 @@ jobs:
           $oldInstall = Start-Process -FilePath $legacyInstaller -ArgumentList $silentArgs -Wait -PassThru
           if ($oldInstall.ExitCode -ne 0) { throw "Stable 5.1.1 installer failed: $($oldInstall.ExitCode)" }
 
+          # Запускаем именно установленную 5.1.1: база должна быть создана её кодом,
+          # а не искусственно созданной таблицей в тестовом скрипте.
+          $legacyExe = Join-Path $env:LOCALAPPDATA "Programs\MyAIAssistant\MyAIAssistant.exe"
+          if (!(Test-Path $legacyExe)) { throw "Installed 5.1.1 executable not found: $legacyExe" }
+          $legacyProcess = Start-Process -FilePath $legacyExe -PassThru
+          Start-Sleep -Seconds 12
+          $legacyProcess.Refresh()
+          if ($legacyProcess.HasExited) { throw "Installed 5.1.1 application exited during first-start database initialization." }
+          Stop-Process -Id $legacyProcess.Id -Force
+          Start-Sleep -Seconds 2
+
           $dataDir = Join-Path $env:APPDATA "MyAIAssistant"
           $filesDir = Join-Path $dataDir "Files"
+          $legacyDb = Join-Path $dataDir "assistant_memory.db"
+          if (!(Test-Path $legacyDb)) { throw "Version 5.1.1 did not create its SQLite database on first launch." }
           New-Item -ItemType Directory -Force -Path $filesDir | Out-Null
-          python -c "import os,sqlite3; p=os.path.join(os.environ['APPDATA'],'MyAIAssistant','assistant_memory.db'); c=sqlite3.connect(p); c.execute('CREATE TABLE IF NOT EXISTS upgrade_probe (value TEXT)'); c.execute('DELETE FROM upgrade_probe'); c.execute('INSERT INTO upgrade_probe VALUES (?)', ('keep-db-511',)); c.commit(); c.close()"
+
+          @'
+          import os, sqlite3
+          from datetime import datetime
+          db = os.path.join(os.environ["APPDATA"], "MyAIAssistant", "assistant_memory.db")
+          con = sqlite3.connect(db)
+          try:
+              tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+              required = {"conversations", "messages", "long_term_memory"}
+              if not required.issubset(tables):
+                  raise SystemExit(f"5.1.1 database schema is incomplete: {sorted(tables)}")
+              now = datetime.now().isoformat(timespec="seconds")
+              con.execute("INSERT INTO conversations (id,title,created_at,updated_at) VALUES (?,?,?,?)",
+                          ("upgrade-probe-511", "Legacy 5.1.1 conversation", now, now))
+              con.execute("INSERT INTO messages (conversation_id,role,content,created_at) VALUES (?,?,?,?)",
+                          ("upgrade-probe-511", "user", "keep-message-from-511", now))
+              con.execute("INSERT INTO long_term_memory (category,content,source,created_at,updated_at) VALUES (?,?,?,?,?)",
+                          ("Тест", "keep-memory-from-511", "manual", now, now))
+              con.commit()
+              result = con.execute("PRAGMA quick_check").fetchone()
+              if not result or result[0].lower() != "ok":
+                  raise SystemExit(f"SQLite quick_check failed: {result}")
+          finally:
+              con.close()
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw "Could not seed or validate the real 5.1.1 database." }
+
           [System.IO.File]::WriteAllText((Join-Path $dataDir "voice_settings.json"), '{"voice":"upgrade-probe","rate":2,"volume":91}', [System.Text.Encoding]::UTF8)
           [System.IO.File]::WriteAllText((Join-Path $dataDir "personality_settings.json"), '{"name":"Alex upgrade probe"}', [System.Text.Encoding]::UTF8)
           [System.IO.File]::WriteAllText((Join-Path $dataDir "theme_settings.json"), '{"theme":"light"}', [System.Text.Encoding]::UTF8)
@@ -140,16 +179,27 @@ jobs:
             (Join-Path $filesDir "keep.txt")
           )
           $before = @{}
-          foreach ($path in $protected) { $before[$path] = (Get-FileHash -Path $path -Algorithm SHA256).Hash }
+          foreach ($item in $protected) { $before[$item] = (Get-FileHash -Path $item -Algorithm SHA256).Hash }
 
           $newSetup = "release_5_2_0_alpha1/MyAIAssistant_Setup_5.2.0-alpha1.exe"
           $newInstall = Start-Process -FilePath (Resolve-Path $newSetup) -ArgumentList $silentArgs -Wait -PassThru
           if ($newInstall.ExitCode -ne 0) { throw "5.2.0-alpha1 installer failed: $($newInstall.ExitCode)" }
-          foreach ($path in $protected) {
-            if (!(Test-Path $path)) { throw "User data disappeared during upgrade: $path" }
-            $after = (Get-FileHash -Path $path -Algorithm SHA256).Hash
-            if ($after -ne $before[$path]) { throw "User data changed during upgrade: $path" }
+          foreach ($item in $protected) {
+            if (!(Test-Path $item)) { throw "User data disappeared during upgrade: $item" }
+            $after = (Get-FileHash -Path $item -Algorithm SHA256).Hash
+            if ($after -ne $before[$item]) { throw "User data changed during upgrade: $item" }
           }
-          $dbBackup = Get-ChildItem -Path (Join-Path $dataDir "Backups") -Filter "assistant_memory.db.*.bak" -ErrorAction SilentlyContinue
-          if (!$dbBackup) { throw "Installer did not create its pre-upgrade database backup." }
-          Write-Host "Verified in-place upgrade and preservation of database, settings, and Files/ content."
+
+          # Проверяем, что установщик сохранил резервные копии всех четырёх основных файлов
+          # и что их содержимое побайтно совпадает с состоянием до обновления.
+          $backupDir = Join-Path $dataDir "Backups"
+          foreach ($name in @("assistant_memory.db", "voice_settings.json", "personality_settings.json", "theme_settings.json")) {
+            $backup = Get-ChildItem -Path $backupDir -Filter "$name.*.bak" -ErrorAction SilentlyContinue |
+              Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if (!$backup) { throw "Pre-upgrade backup missing for $name" }
+            $source = Join-Path $dataDir $name
+            if ((Get-FileHash -Path $backup.FullName -Algorithm SHA256).Hash -ne $before[$source]) {
+              throw "Pre-upgrade backup content mismatch for $name"
+            }
+          }
+          Write-Host "Verified real 5.1.1 first-start schema/data, in-place 5.2.0-alpha1 upgrade, byte-for-byte data preservation, and all four pre-upgrade backups."
