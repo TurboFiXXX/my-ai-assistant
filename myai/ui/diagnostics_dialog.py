@@ -27,6 +27,7 @@ class DiagnosticsDialog(QDialog):
         layout = QVBoxLayout(self)
         self.summary_label = QLabel("Диагностика выполняется…")
         self.summary_label.setWordWrap(True)
+        self.summary_label.setObjectName("dialogDescription")
         layout.addWidget(self.summary_label)
 
         self.table = QTableWidget(0, 4, self)
