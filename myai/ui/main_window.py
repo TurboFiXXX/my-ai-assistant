@@ -365,6 +365,7 @@ class MainWindow(QMainWindow):
         sidebar = QWidget()
         self.sidebar = sidebar
         sidebar.setObjectName("sidebar")
+        apply_frosted_shadow(sidebar, self.theme, "soft")
         sidebar.setFixedWidth(252)
         side = QVBoxLayout(sidebar)
         side.setContentsMargins(12, 16, 12, 14)
