@@ -50,6 +50,12 @@ class PersonalitySettingsDialog(QDialog):
         self.setModal(True)
         self.values = dict(current)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 22)
+        layout.setSpacing(14)
+
+        title = QLabel("Характер ассистента")
+        title.setObjectName("dialogTitle")
+        layout.addWidget(title)
 
         intro = QLabel(
             "Настрой, как ассистент общается, проявляет эмоции и предлагает идеи. "
