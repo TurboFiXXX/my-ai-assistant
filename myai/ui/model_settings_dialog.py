@@ -10,7 +10,7 @@ from ..config import (
     DEFAULT_MODEL, load_model_settings, save_model_settings,
     load_cloud_settings, save_cloud_settings,
 )
-from ..workers.ollama_workers import ModelFetchWorker
+from ..workers.ollama_workers import ModelFetchWorker, CloudVerifyWorker
 from ..core.model_providers import verify_cloud_connection
 from ..core.secrets_store import load_api_key, save_api_key
 from .styles import dialog_stylesheet
@@ -25,6 +25,7 @@ class ModelSettingsDialog(QDialog):
         self._model_settings = load_model_settings()
         self._cloud_settings = load_cloud_settings()
         self._model_fetch_worker = None
+        self._cloud_verify_worker = None
 
         root = QVBoxLayout(self)
         root.setContentsMargins(22, 20, 22, 20)
@@ -145,6 +146,8 @@ class ModelSettingsDialog(QDialog):
             )
 
     def verify_connection(self):
+        if self._cloud_verify_worker is not None and self._cloud_verify_worker.isRunning():
+            return
         key = self.api_key.text().strip()
         if not key:
             try:
@@ -152,17 +155,36 @@ class ModelSettingsDialog(QDialog):
             except Exception as exc:
                 QMessageBox.warning(self, "Проверка API", str(exc))
                 return
-        settings = {"provider": "openai_compatible", "service": self.service_combo.currentData(), "base_url": self.base_url.text().strip(), "model": self.cloud_model.text().strip()}
+        if not key:
+            QMessageBox.warning(self, "Проверка API", "Сначала добавь API-ключ.")
+            return
+        settings = {
+            "provider": "openai_compatible",
+            "service": self.service_combo.currentData(),
+            "base_url": self.base_url.text().strip(),
+            "model": self.cloud_model.text().strip(),
+        }
         self.verify_button.setEnabled(False)
-        self.verify_button.setText("Проверяю…")
-        try:
-            verify_cloud_connection(settings, key)
-            QMessageBox.information(self, "Проверка API", "Соединение успешно. API вернул ответ.")
-        except Exception as exc:
-            QMessageBox.warning(self, "Проверка API", f"Не удалось подключиться:\n{exc}")
-        finally:
-            self.verify_button.setEnabled(True)
-            self.verify_button.setText("Проверить соединение")
+        self.verify_button.setText("Проверяю соединение…")
+        self._cloud_verify_worker = CloudVerifyWorker(settings, key, self)
+        self._cloud_verify_worker.completed_check.connect(self._on_cloud_verify_completed)
+        self._cloud_verify_worker.finished.connect(
+            lambda: self.verify_button.setEnabled(True)
+        )
+        self._cloud_verify_worker.finished.connect(
+            lambda: self.verify_button.setText("Проверить соединение")
+        )
+        self._cloud_verify_worker.start()
+
+    def _on_cloud_verify_completed(self, success, error):
+        if success:
+            QMessageBox.information(
+                self, "Проверка API", "Соединение успешно. API вернул ответ."
+            )
+        else:
+            QMessageBox.warning(
+                self, "Проверка API", f"Не удалось подключиться:\\n{error}"
+            )
 
     def save(self):
         provider = self.provider_combo.currentData()
