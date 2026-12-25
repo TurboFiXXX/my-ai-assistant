@@ -24,8 +24,12 @@ class VoiceSettingsDialog(QDialog):
         self.selected_voice = settings.get("voice", "")
         self._voices_worker = VoicesFetchWorker(self)
         self._voices_worker.ready.connect(self._populate_voices)
+        self._voices_worker.finished.connect(self._on_voices_loaded)
         self._voices_worker.start()
         form.addRow("Голос:", self.voice_combo)
+        self.voice_status = QLabel("Загружаю доступные голоса Windows…")
+        self.voice_status.setWordWrap(True)
+        form.addRow("", self.voice_status)
 
         self.rate_slider = QSlider(Qt.Horizontal)
         self.rate_slider.setRange(-10, 10)
@@ -60,6 +64,9 @@ class VoiceSettingsDialog(QDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
 
+    def _on_voices_loaded(self):
+        self.voice_status.setText("Список голосов обновлён.")
+
     def _populate_voices(self, voices):
         current_data = self.selected_voice
         for voice in voices:
@@ -71,7 +78,10 @@ class VoiceSettingsDialog(QDialog):
 
     def done(self, result):
         if self._voices_worker and self._voices_worker.isRunning():
-            self._voices_worker.wait(2000)
+            self.voice_status.setText(
+                "Подождите: загрузка голосов ещё выполняется. Окно закроется после завершения операции."
+            )
+            return
         super().done(result)
 
     def values(self):
