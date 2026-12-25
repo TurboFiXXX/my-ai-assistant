@@ -9,12 +9,25 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication, QComboBox, QTabWidget
 from myai.ui.app_settings_dialog import AppSettingsDialog
 from myai.ui.model_settings_dialog import ModelSettingsDialog
+from myai.ui.main_window import header_visibility_for_width
 
 
 class SettingsDialogTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+
+    def test_header_visibility_adapts_to_available_width(self):
+        wide = header_visibility_for_width(1500)
+        compact = header_visibility_for_width(1180)
+        narrow = header_visibility_for_width(900)
+        self.assertTrue(wide["show_secondary_actions"])
+        self.assertFalse(compact["show_secondary_actions"])
+        self.assertTrue(compact["show_model_selector"])
+        self.assertFalse(narrow["show_model_selector"])
+        self.assertFalse(narrow["show_model_refresh"])
+        self.assertTrue(narrow["show_more_menu"])
+        self.assertTrue(narrow["compact_theme_label"])
 
     def test_application_settings_sections_and_theme(self):
         dialog = AppSettingsDialog(theme="light")
