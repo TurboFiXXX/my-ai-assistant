@@ -57,6 +57,7 @@ class ModelSettingsDialog(QDialog):
         root.addWidget(self.pages, 1)
 
         local_page = QWidget()
+        local_page.setObjectName("settingsPage")
         local_form = QFormLayout(local_page)
         local_form.setContentsMargins(12, 16, 12, 16)
         self.local_model_combo = QComboBox()
@@ -71,6 +72,7 @@ class ModelSettingsDialog(QDialog):
         self.pages.addWidget(local_page)
 
         cloud_page = QWidget()
+        cloud_page.setObjectName("settingsPage")
         cloud_form = QFormLayout(cloud_page)
         cloud_form.setContentsMargins(12, 16, 12, 16)
         self.service_combo = QComboBox()
@@ -165,6 +167,7 @@ class ModelSettingsDialog(QDialog):
         self.cancel_button.clicked.connect(self.reject)
         footer.addWidget(self.cancel_button)
         self.save_button = QPushButton("Сохранить")
+        self.save_button.setProperty("primary", True)
         self.save_button.setDefault(True)
         self.save_button.clicked.connect(self.save)
         footer.addWidget(self.save_button)

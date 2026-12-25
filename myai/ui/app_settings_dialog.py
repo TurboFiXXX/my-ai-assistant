@@ -38,6 +38,7 @@ class AppSettingsDialog(QDialog):
         root.addWidget(self.tabs, 1)
 
         appearance = QWidget()
+        appearance.setObjectName("settingsPage")
         appearance_form = QFormLayout(appearance)
         appearance_form.setContentsMargins(16, 18, 16, 16)
         appearance_form.setSpacing(14)
@@ -55,6 +56,7 @@ class AppSettingsDialog(QDialog):
         self.tabs.addTab(appearance, "Внешний вид")
 
         behavior = QWidget()
+        behavior.setObjectName("settingsPage")
         behavior_layout = QVBoxLayout(behavior)
         behavior_layout.setContentsMargins(16, 18, 16, 16)
         behavior_text = QLabel(
@@ -78,6 +80,7 @@ class AppSettingsDialog(QDialog):
         self.tabs.addTab(behavior, "Поведение")
 
         communication = QWidget()
+        communication.setObjectName("settingsPage")
         communication_layout = QVBoxLayout(communication)
         communication_layout.setContentsMargins(16, 18, 16, 16)
         communication_text = QLabel(
@@ -96,6 +99,7 @@ class AppSettingsDialog(QDialog):
         self.tabs.addTab(communication, "Голос и общение")
 
         data = QWidget()
+        data.setObjectName("settingsPage")
         data_form = QFormLayout(data)
         data_form.setContentsMargins(16, 18, 16, 16)
         self.data_path = QLineEdit(str(DATA_DIR))
@@ -116,6 +120,7 @@ class AppSettingsDialog(QDialog):
         self.tabs.addTab(data, "Память и данные")
 
         about = QWidget()
+        about.setObjectName("settingsPage")
         about_form = QFormLayout(about)
         about_form.setContentsMargins(16, 18, 16, 16)
         about_form.addRow("Приложение", QLabel("My AI Assistant"))
@@ -129,6 +134,7 @@ class AppSettingsDialog(QDialog):
         self.cancel_button.clicked.connect(self.reject)
         footer.addWidget(self.cancel_button)
         self.save_button = QPushButton("Сохранить")
+        self.save_button.setProperty("primary", True)
         self.save_button.setDefault(True)
         self.save_button.clicked.connect(self.accept)
         footer.addWidget(self.save_button)

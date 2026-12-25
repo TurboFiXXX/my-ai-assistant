@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication, QGraphicsDropShadowEffect, QWidget
 from myai.ui.message_card import MessageCard
 from myai.ui.styles import (
     apply_frosted_shadow, refresh_frosted_shadows, main_window_stylesheet,
+    dialog_stylesheet,
 )
 
 
@@ -25,6 +26,14 @@ class FrostedSurfaceTests(unittest.TestCase):
             self.assertIn("#copyButton:hover, #speakButton:hover", stylesheet)
             self.assertIn("#copyButton:pressed, #speakButton:pressed", stylesheet)
             self.assertIn("border-radius: 9px", stylesheet)
+
+    def test_dialog_theme_uses_shared_glass_surfaces_and_primary_actions(self):
+        for theme in ("light", "dark"):
+            stylesheet = dialog_stylesheet(theme)
+            self.assertIn("QWidget#settingsPage", stylesheet)
+            self.assertIn("QFrame#glassCard", stylesheet)
+            self.assertIn('QPushButton[primary="true"]', stylesheet)
+            self.assertIn("QTabWidget::pane", stylesheet)
 
     def test_shadow_is_attached_and_refreshed_for_theme(self):
         widget = QWidget()

@@ -218,7 +218,7 @@ class ComputerToolsDialog(QDialog):
         layout = QVBoxLayout(self)
 
         title = QLabel("Локальные инструменты")
-        title.setStyleSheet("font-size: 17px; font-weight: 600;")
+        title.setObjectName("dialogTitle")
         layout.addWidget(title)
 
         self.system_info = QPlainTextEdit()

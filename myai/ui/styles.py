@@ -63,8 +63,18 @@ def dialog_stylesheet(theme="dark"):
     c = palette(theme)
     return f"""
         QDialog {{
-            background: {c['main']}; color: {c['text']};
-            font-family: 'Segoe UI'; font-size: 10pt;
+            background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+                stop:0 {c['main']}, stop:0.55 {c['sidebar']}, stop:1 {c['main']});
+            color: {c['text']}; font-family: 'Segoe UI'; font-size: 10pt;
+        }}
+        QDialog QWidget {{ font-family: 'Segoe UI'; font-size: 10pt; }}
+        QDialog QWidget#settingsPage {{
+            background: {c['surface']}; color: {c['text']};
+            border: 1px solid {c['border']}; border-radius: 16px;
+        }}
+        QDialog QFrame#glassCard {{
+            background: {c['surface']}; border: 1px solid {c['border']};
+            border-radius: 16px;
         }}
         QLabel {{ color: {c['text']}; }}
         QLabel#mutedLabel, QLabel#dialogDescription {{ color: {c['muted']}; }}
@@ -87,14 +97,30 @@ def dialog_stylesheet(theme="dark"):
         QPushButton {{
             background: {c['surface2']}; border: 1px solid {c['border']};
             border-radius: 12px; padding: 9px 15px; color: {c['text']};
-            min-height: 18px;
+            min-height: 18px; font-weight: 600;
         }}
+        QPushButton[primary="true"] {{
+            background: {c['accent']}; color: #183047;
+            border: 1px solid transparent; font-weight: 700;
+        }}
+        QPushButton[primary="true"]:hover {{ background: {c['accent_hover']}; }}
+        QPushButton[quiet="true"] {{ background: transparent; border-color: transparent; }}
         QPushButton:hover {{ background: {c['surface']}; border: 1px solid {c['accent']}; }}
         QPushButton:pressed {{ background: {c['user']}; }}
         QPushButton:disabled {{ color: {c['muted']}; background: {c['main']}; }}
         QTabWidget::pane {{
             background: {c['surface']}; border: 1px solid {c['border']};
-            border-radius: 14px; top: -1px;
+            border-radius: 15px; top: -1px; padding: 5px;
+        }}
+        QTabWidget QWidget#settingsPage {{
+            border: none; border-radius: 11px; background: transparent;
+        }}
+        QTabWidget::tab-bar {{ left: 3px; }}
+        QDialog QScrollArea, QDialog QScrollArea > QWidget > QWidget {{
+            background: transparent; border: none;
+        }}
+        QDialog QPlainTextEdit, QDialog QTextEdit, QDialog QTextBrowser {{
+            line-height: 1.35;
         }}
         QTabBar::tab {{
             color: {c['muted']}; background: transparent; padding: 10px 15px;
@@ -123,8 +149,9 @@ def dialog_stylesheet(theme="dark"):
             background: {c['main']}; color: {c['text']};
         }}
         QGroupBox {{
-            color: {c['text']}; border: 1px solid {c['border']};
-            border-radius: 13px; margin-top: 12px; padding: 13px 10px 9px;
+            color: {c['text']}; background: {c['surface']};
+            border: 1px solid {c['border']};
+            border-radius: 14px; margin-top: 12px; padding: 15px 11px 10px;
         }}
         QGroupBox::title {{ subcontrol-origin: margin; left: 12px; padding: 0 5px; }}
         QCheckBox, QRadioButton {{ color: {c['text']}; spacing: 8px; }}
