@@ -441,7 +441,7 @@ class ChatExportTests(unittest.TestCase):
             "Проект Алекс",
             [
                 ("user", "Привет, **Алекс**!"),
-                ("assistant", "Здравствуйте.\\n\\nГотов помочь."),
+                ("assistant", "Здравствуйте.\n\nГотов помочь."),
             ],
             exported_at="2026-12-26 14:00",
         )
@@ -459,7 +459,7 @@ class ChatExportTests(unittest.TestCase):
         )
         self.assertIn("### tool", exported)
         self.assertIn("Результат", exported)
-        self.assertNotIn("### Алекс\\n\\n\\n", exported)
+        self.assertNotIn("### Алекс\n\n\n", exported)
 
 
 class UpdaterTests(unittest.TestCase):

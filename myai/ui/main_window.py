@@ -995,11 +995,11 @@ class MainWindow(QMainWindow):
             Path(destination).write_text(content, encoding="utf-8")
         except Exception as exc:
             QMessageBox.critical(
-                self, "Ошибка экспорта", f"Не удалось сохранить разговор.\\n\\n{exc}"
+                self, "Ошибка экспорта", f"Не удалось сохранить разговор.\n\n{exc}"
             )
             return
         QMessageBox.information(
-            self, "Экспорт завершён", f"Разговор сохранён в файл:\\n{destination}"
+            self, "Экспорт завершён", f"Разговор сохранён в файл:\n{destination}"
         )
 
     def open_conversation(self, conv_id, title="Чат"):
