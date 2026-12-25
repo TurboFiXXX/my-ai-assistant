@@ -293,7 +293,7 @@ class ChatContextTests(unittest.TestCase):
 
     def test_context_char_budget_caps_large_windows_and_rejects_bad_ratio(self):
         self.assertEqual(
-            memory.context_char_budget(32768, 1024),
+            memory.context_char_budget(32768, 1),
             memory.MAX_TOTAL_REQUEST_CHARS,
         )
         with self.assertRaisesRegex(ValueError, "положительным"):
