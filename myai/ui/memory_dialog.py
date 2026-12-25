@@ -40,6 +40,7 @@ class MemoryDialog(QDialog):
             "Проверка дубликатов удаляет только точные повторы; похожие записи не трогает."
         )
         intro.setWordWrap(True)
+        intro.setObjectName("dialogDescription")
         layout.addWidget(intro)
 
         self.list = QListWidget()
