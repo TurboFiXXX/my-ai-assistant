@@ -125,7 +125,7 @@ def load_generation_settings():
                     result["num_ctx"] = num_ctx
                 if 1 <= max_tokens <= 32768:
                     result["max_tokens"] = max_tokens
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, OverflowError):
         pass
     return result
 
@@ -137,7 +137,7 @@ def save_generation_settings(settings):
         top_p = float(settings.get("top_p", DEFAULT_GENERATION_SETTINGS["top_p"]))
         num_ctx = int(settings.get("num_ctx", DEFAULT_GENERATION_SETTINGS["num_ctx"]))
         max_tokens = int(settings.get("max_tokens", DEFAULT_GENERATION_SETTINGS["max_tokens"]))
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError("Параметры генерации должны быть числами.") from exc
     if not 0.0 <= temperature <= 2.0:
         raise ValueError("Температура должна быть от 0 до 2.")
