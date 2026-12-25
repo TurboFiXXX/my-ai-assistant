@@ -23,6 +23,17 @@ class SettingsDialogTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
+    def setUp(self):
+        # UI tests must not depend on a locally running Ollama server.
+        self._fetch_models_patch = patch(
+            "myai.workers.ollama_workers.fetch_models",
+            return_value=["qwen3:8b", "llama3.2:3b"],
+        )
+        self._fetch_models_patch.start()
+
+    def tearDown(self):
+        self._fetch_models_patch.stop()
+
     def test_secondary_dialogs_use_shared_description_style(self):
         personality = PersonalitySettingsDialog(dict(DEFAULT_PERSONALITY), theme="light")
         memory = MemoryDialog(None, [], theme="dark")
