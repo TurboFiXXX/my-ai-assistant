@@ -20,6 +20,12 @@ class MemoryDialog(QDialog):
         self.setStyleSheet(dialog_stylesheet(theme))
         self.rows = rows
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 22)
+        layout.setSpacing(14)
+
+        title = QLabel("Долговременная память")
+        title.setObjectName("dialogTitle")
+        layout.addWidget(title)
 
         filters = QHBoxLayout()
         self.search_edit = QLineEdit()
