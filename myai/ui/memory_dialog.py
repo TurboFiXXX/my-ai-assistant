@@ -5,10 +5,11 @@ from datetime import datetime
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QComboBox,
-    QListWidget, QListWidgetItem, QPushButton, QInputDialog, QMessageBox,
+    QListWidget, QListWidgetItem, QPushButton, QInputDialog, QMessageBox, QFileDialog,
 )
 
-from ..core.memory import dedupe_memory_rows, find_duplicate_groups
+from ..core.memory import (dedupe_memory_rows, find_duplicate_groups,
+                            export_memory_backup, parse_memory_backup, merge_memory_backup)
 from .styles import dialog_stylesheet
 
 
@@ -53,19 +54,23 @@ class MemoryDialog(QDialog):
         layout.addWidget(self.list, 1)
 
         buttons = QHBoxLayout()
+        self.import_btn = QPushButton("Импортировать")
+        self.export_btn = QPushButton("Экспортировать")
         self.add_btn = QPushButton("Добавить")
         self.edit_btn = QPushButton("Изменить")
         self.delete_btn = QPushButton("Удалить")
         self.dedupe_btn = QPushButton("Проверить дубликаты")
         save_btn = QPushButton("Сохранить")
         cancel_btn = QPushButton("Отмена")
-        for b in (self.add_btn, self.edit_btn, self.delete_btn, self.dedupe_btn):
+        for b in (self.import_btn, self.export_btn, self.add_btn, self.edit_btn, self.delete_btn, self.dedupe_btn):
             buttons.addWidget(b)
         buttons.addStretch(1)
         buttons.addWidget(cancel_btn)
         buttons.addWidget(save_btn)
         layout.addLayout(buttons)
 
+        self.import_btn.clicked.connect(self.import_backup)
+        self.export_btn.clicked.connect(self.export_backup)
         self.add_btn.clicked.connect(self.add_item)
         self.edit_btn.clicked.connect(self.edit_item)
         self.delete_btn.clicked.connect(self.delete_item)
@@ -89,6 +94,46 @@ class MemoryDialog(QDialog):
             item = QListWidgetItem(f"{row['category']} · {row['content']}{suffix}")
             item.setData(Qt.UserRole, index)
             self.list.addItem(item)
+
+    def export_backup(self):
+        default_name = "my-ai-assistant-memory-" + datetime.now().strftime("%Y%m%d") + ".json"
+        path, _ = QFileDialog.getSaveFileName(self, "Экспорт долговременной памяти", default_name, "Резервная копия памяти (*.json)")
+        if not path:
+            return
+        try:
+            from pathlib import Path
+            Path(path).write_text(export_memory_backup(self.rows), encoding="utf-8")
+        except OSError as exc:
+            QMessageBox.critical(self, "Ошибка экспорта", f"Не удалось сохранить копию памяти:\n{exc}")
+            return
+        QMessageBox.information(self, "Экспорт завершён", f"Сохранено записей: {len(self.rows)}.")
+
+    def import_backup(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Импорт долговременной памяти", "", "Резервная копия памяти (*.json)")
+        if not path:
+            return
+        try:
+            from pathlib import Path
+            imported = parse_memory_backup(Path(path).read_bytes())
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Не удалось импортировать память", str(exc))
+            return
+        merged, added = merge_memory_backup(self.rows, imported)
+        skipped = len(imported) - added
+        answer = QMessageBox.question(
+            self, "Импорт памяти",
+            f"В файле уникальных записей: {len(imported)}.\nДобавится: {added}. Уже существующих пропущено: {skipped}.\n\n"
+            "Продолжить? Существующие записи не будут перезаписаны.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+        )
+        if answer != QMessageBox.Yes:
+            return
+        self.rows = merged
+        for category in sorted({row.get("category", "Общее") for row in imported}):
+            if self.category_filter.findText(category) < 0:
+                self.category_filter.addItem(category)
+        self.refresh()
+        QMessageBox.information(self, "Импорт завершён", f"Добавлено записей: {added}.")
 
     def add_item(self):
         content, ok = QInputDialog.getMultiLineText(self, "Новая запись", "Что нужно запомнить:")

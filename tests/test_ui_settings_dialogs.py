@@ -56,6 +56,16 @@ class SettingsDialogTests(unittest.TestCase):
             diagnostics.close()
             history.close()
 
+    def test_memory_dialog_exposes_backup_actions(self):
+        dialog = MemoryDialog(None, [], theme="dark")
+        try:
+            self.assertEqual(dialog.import_btn.text(), "Импортировать")
+            self.assertEqual(dialog.export_btn.text(), "Экспортировать")
+            self.assertTrue(dialog.import_btn.isEnabled())
+            self.assertTrue(dialog.export_btn.isEnabled())
+        finally:
+            dialog.close()
+
     def test_voice_dialog_uses_shared_title_and_description_styles(self):
         with patch("myai.ui.voice_dialog.VoicesFetchWorker") as worker_class:
             worker = worker_class.return_value

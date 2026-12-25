@@ -226,3 +226,87 @@ def dedupe_memory_rows(rows):
             if i != keeper:
                 remove.add(i)
     return [row for i, row in enumerate(rows) if i not in remove], len(remove)
+
+# --- Перенос и резервное копирование долговременной памяти ---
+
+MEMORY_BACKUP_FORMAT = "my-ai-assistant-memory"
+MEMORY_BACKUP_VERSION = 1
+MAX_MEMORY_BACKUP_BYTES = 5 * 1024 * 1024
+MAX_IMPORTED_MEMORY_ROWS = 10000
+
+def export_memory_backup(rows, exported_at=None):
+    """Формирует переносимую JSON-копию памяти без внутренних ID базы данных."""
+    import json
+    from datetime import datetime, timezone
+    payload = {
+        "format": MEMORY_BACKUP_FORMAT,
+        "version": MEMORY_BACKUP_VERSION,
+        "exported_at": exported_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "memories": [
+            {"category": str(row.get("category", "Общее"))[:80] or "Общее",
+             "content": str(row.get("content", "")).strip(),
+             "source": str(row.get("source", "manual"))}
+            for row in rows if str(row.get("content", "")).strip()
+        ],
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+
+def parse_memory_backup(raw):
+    """Проверяет резервную копию и возвращает нормализованные записи."""
+    import json
+    if isinstance(raw, bytes):
+        if len(raw) > MAX_MEMORY_BACKUP_BYTES:
+            raise ValueError("Файл резервной копии слишком большой (максимум 5 МБ).")
+        try:
+            raw = raw.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise ValueError("Файл должен быть в кодировке UTF-8.") from exc
+    elif not isinstance(raw, str):
+        raise ValueError("Некорректное содержимое резервной копии.")
+    if len(raw.encode("utf-8")) > MAX_MEMORY_BACKUP_BYTES:
+        raise ValueError("Файл резервной копии слишком большой (максимум 5 МБ).")
+    try:
+        payload = json.loads(raw)
+    except (json.JSONDecodeError, TypeError) as exc:
+        raise ValueError("Не удалось прочитать JSON-файл резервной копии.") from exc
+    if not isinstance(payload, dict) or payload.get("format") != MEMORY_BACKUP_FORMAT:
+        raise ValueError("Это не резервная копия памяти My AI Assistant.")
+    if payload.get("version") != MEMORY_BACKUP_VERSION:
+        raise ValueError("Версия резервной копии не поддерживается.")
+    items = payload.get("memories")
+    if not isinstance(items, list) or len(items) > MAX_IMPORTED_MEMORY_ROWS:
+        raise ValueError("Список записей памяти отсутствует или содержит слишком много записей.")
+    parsed, seen = [], set()
+    for index, item in enumerate(items, 1):
+        if not isinstance(item, dict):
+            raise ValueError(f"Запись памяти №{index} имеет неверный формат.")
+        content = " ".join(str(item.get("content", "")).split()).strip()
+        category = " ".join(str(item.get("category", "Общее")).split()).strip() or "Общее"
+        source = str(item.get("source", "manual"))
+        if not content:
+            continue
+        if len(content) > 2000 or len(category) > 80:
+            raise ValueError(f"Запись памяти №{index} превышает допустимую длину.")
+        if source not in {"explicit", "manual", "auto"}:
+            source = "manual"
+        key = normalize_memory_text(content)
+        if key and key not in seen:
+            seen.add(key)
+            parsed.append({"id": None, "category": category, "content": content, "source": source})
+    return parsed
+
+def merge_memory_backup(existing_rows, imported_rows):
+    """Добавляет отсутствующие факты; существующие записи никогда не перезаписываются."""
+    merged = [dict(row) for row in existing_rows]
+    known = {normalize_memory_text(row.get("content", "")) for row in merged}
+    known.discard("")
+    added = 0
+    for row in imported_rows:
+        key = normalize_memory_text(row.get("content", ""))
+        if not key or key in known:
+            continue
+        merged.append({"id": None, "category": row.get("category", "Общее"),
+                       "content": row.get("content", ""), "source": row.get("source", "manual")})
+        known.add(key)
+        added += 1
+    return merged, added

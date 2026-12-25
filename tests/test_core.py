@@ -285,6 +285,42 @@ class DatabaseAndMemoryTests(unittest.TestCase):
         self.assertIn("\n", ctx)
 
 
+class MemoryBackupTests(unittest.TestCase):
+    def test_export_and_parse_round_trip_without_database_ids(self):
+        rows = [{"id": 42, "category": "Проекты", "content": "Мой проект", "source": "explicit"}]
+        raw = memory.export_memory_backup(rows, exported_at="2026-12-26T10:00:00+00:00")
+        restored = memory.parse_memory_backup(raw)
+        self.assertEqual(restored[0]["content"], "Мой проект")
+        self.assertIsNone(restored[0]["id"])
+        self.assertEqual(restored[0]["source"], "explicit")
+
+    def test_import_rejects_wrong_format_version_and_oversized_data(self):
+        with self.assertRaisesRegex(ValueError, "не резервная копия"):
+            memory.parse_memory_backup('{"memories":[]}')
+        with self.assertRaisesRegex(ValueError, "не поддерживается"):
+            memory.parse_memory_backup('{"format":"my-ai-assistant-memory","version":99,"memories":[]}')
+        with self.assertRaisesRegex(ValueError, "слишком большой"):
+            memory.parse_memory_backup(b"x" * (memory.MAX_MEMORY_BACKUP_BYTES + 1))
+
+    def test_import_deduplicates_and_sanitizes_source(self):
+        raw = '{"format":"my-ai-assistant-memory","version":1,"memories":['
+        raw += '{"category":"Проекты","content":" Мой   проект ","source":"explicit"},'
+        raw += '{"category":"Дубликат","content":"мой проект","source":"manual"},'
+        raw += '{"category":"Тест","content":"Новая запись","source":"unknown"}]}'
+        rows = memory.parse_memory_backup(raw)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[1]["source"], "manual")
+
+    def test_merge_adds_missing_records_without_overwriting_existing(self):
+        existing = [{"id": 7, "category": "Текущая", "content": "Мой проект", "source": "manual"}]
+        incoming = [{"category": "Импорт", "content": "мой проект", "source": "explicit"},
+                    {"category": "Новая", "content": "Другой факт", "source": "auto"}]
+        merged, added = memory.merge_memory_backup(existing, incoming)
+        self.assertEqual(added, 1)
+        self.assertEqual(merged[0], existing[0])
+        self.assertEqual(merged[1]["content"], "Другой факт")
+
+
 class ChatContextTests(unittest.TestCase):
     def test_context_char_budget_reserves_space_for_output_and_safety(self):
         self.assertEqual(memory.context_char_budget(4096, 2048), 4800)
