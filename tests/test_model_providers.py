@@ -111,7 +111,21 @@ class CloudProviderTests(unittest.TestCase):
         payload = json.loads(request.data.decode("utf-8"))
         self.assertEqual(payload["model"], "demo-model")
         self.assertTrue(payload["stream"])
+        self.assertEqual(payload["temperature"], 0.7)
+        self.assertEqual(payload["top_p"], 0.9)
+        self.assertEqual(payload["max_tokens"], 2048)
         self.assertNotIn("secret-token", request.data.decode("utf-8"))
+
+    def test_cloud_request_uses_configured_generation_parameters(self):
+        request = build_cloud_request(
+            {"base_url": "https://api.example.test/v1", "model": "demo"},
+            "secret-token", [{"role": "user", "content": "hello"}],
+            generation_settings={"temperature": 0.2, "top_p": 0.75, "max_tokens": 900},
+        )
+        payload = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(payload["temperature"], 0.2)
+        self.assertEqual(payload["top_p"], 0.75)
+        self.assertEqual(payload["max_tokens"], 900)
 
     def test_cloud_requests_do_not_follow_redirects(self):
         handler = _NoRedirectHandler()
@@ -170,6 +184,25 @@ class CloudProviderTests(unittest.TestCase):
             target.shutdown()
             target.server_close()
             target_thread.join(timeout=2)
+
+    def test_generation_settings_are_bounded_and_persisted_atomically(self):
+        from pathlib import Path
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "generation_settings.json"
+            with patch.object(config, "GENERATION_SETTINGS_PATH", path):
+                config.save_generation_settings({
+                    "temperature": 1.2, "top_p": 0.8,
+                    "num_ctx": 8192, "max_tokens": 3072,
+                })
+                self.assertEqual(config.load_generation_settings(), {
+                    "temperature": 1.2, "top_p": 0.8,
+                    "num_ctx": 8192, "max_tokens": 3072,
+                })
+                with self.assertRaisesRegex(ValueError, "Температура"):
+                    config.save_generation_settings({"temperature": 3.0})
+                self.assertEqual(config.load_generation_settings()["temperature"], 1.2)
 
     def test_remote_http_endpoint_rejected(self):
         with self.assertRaises(ValueError):

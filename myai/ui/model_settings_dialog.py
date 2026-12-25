@@ -3,12 +3,14 @@
 from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox,
     QLineEdit, QFormLayout, QStackedWidget, QWidget, QMessageBox,
+    QGroupBox, QDoubleSpinBox, QSpinBox,
 )
 from PySide6.QtCore import Qt
 
 from ..config import (
     DEFAULT_MODEL, load_model_settings, save_model_settings,
     load_cloud_settings, save_provider_settings,
+    load_generation_settings, save_generation_settings,
 )
 from ..workers.ollama_workers import ModelFetchWorker, CloudVerifyWorker
 from ..core.model_providers import verify_cloud_connection, normalize_api_base_url
@@ -20,10 +22,11 @@ class ModelSettingsDialog(QDialog):
     def __init__(self, parent=None, theme="dark"):
         super().__init__(parent)
         self.setWindowTitle("Настройки моделей")
-        self.setMinimumSize(620, 460)
-        self.resize(680, 500)
+        self.setMinimumSize(660, 650)
+        self.resize(720, 700)
         self._model_settings = load_model_settings()
         self._cloud_settings = load_cloud_settings()
+        self._generation_settings = load_generation_settings()
         self._model_fetch_worker = None
         self._cloud_verify_worker = None
 
@@ -104,6 +107,46 @@ class ModelSettingsDialog(QDialog):
 
         self.provider_combo.currentIndexChanged.connect(self.pages.setCurrentIndex)
         self.pages.setCurrentIndex(self.provider_combo.currentIndex())
+
+        generation_group = QGroupBox("Параметры генерации")
+        generation_form = QFormLayout(generation_group)
+        generation_form.setContentsMargins(12, 12, 12, 10)
+        generation_form.setSpacing(8)
+        self.temperature_spin = QDoubleSpinBox()
+        self.temperature_spin.setRange(0.0, 2.0)
+        self.temperature_spin.setSingleStep(0.1)
+        self.temperature_spin.setDecimals(1)
+        self.temperature_spin.setValue(self._generation_settings["temperature"])
+        self.temperature_spin.setToolTip("Ниже — более предсказуемые ответы; выше — больше вариативности.")
+        self.top_p_spin = QDoubleSpinBox()
+        self.top_p_spin.setRange(0.01, 1.0)
+        self.top_p_spin.setSingleStep(0.05)
+        self.top_p_spin.setDecimals(2)
+        self.top_p_spin.setValue(self._generation_settings["top_p"])
+        self.context_spin = QSpinBox()
+        self.context_spin.setRange(512, 32768)
+        self.context_spin.setSingleStep(512)
+        self.context_spin.setSuffix(" токенов")
+        self.context_spin.setValue(self._generation_settings["num_ctx"])
+        self.max_tokens_spin = QSpinBox()
+        self.max_tokens_spin.setRange(1, 32768)
+        self.max_tokens_spin.setSingleStep(256)
+        self.max_tokens_spin.setSuffix(" токенов")
+        self.max_tokens_spin.setValue(self._generation_settings["max_tokens"])
+        generation_form.addRow("Температура", self.temperature_spin)
+        generation_form.addRow("Top-p", self.top_p_spin)
+        generation_form.addRow("Контекст Ollama", self.context_spin)
+        generation_form.addRow("Максимум ответа", self.max_tokens_spin)
+        generation_note = QLabel(
+            "Температура и Top-p применяются к обеим платформам. "
+            "Контекст задаётся только для Ollama; для облачной модели размер контекста "
+            "определяется самим API-провайдером. Лимит ответа передаётся как max_tokens."
+        )
+        generation_note.setObjectName("dialogDescription")
+        generation_note.setWordWrap(True)
+        generation_form.addRow("", generation_note)
+        root.addWidget(generation_group)
+
         footer = QHBoxLayout()
         footer.addStretch()
         self.operation_status = QLabel("")
@@ -294,4 +337,17 @@ class ModelSettingsDialog(QDialog):
                     f"{exc}",
                 )
                 return
+        try:
+            save_generation_settings({
+                "temperature": self.temperature_spin.value(),
+                "top_p": self.top_p_spin.value(),
+                "num_ctx": self.context_spin.value(),
+                "max_tokens": self.max_tokens_spin.value(),
+            })
+        except Exception as exc:
+            QMessageBox.critical(
+                self, "Параметры генерации",
+                f"Не удалось сохранить параметры генерации. Проверь доступность папки данных.\n\n{exc}",
+            )
+            return
         self.accept()

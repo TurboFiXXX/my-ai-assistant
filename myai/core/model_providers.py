@@ -44,18 +44,26 @@ def normalize_api_base_url(value):
     return base_url
 
 
-def build_cloud_request(settings, api_key, messages, stream=True):
+def build_cloud_request(settings, api_key, messages, stream=True, generation_settings=None):
     base_url = normalize_api_base_url(settings.get("base_url"))
     model = (settings.get("model") or "").strip()
     if not model:
         raise ValueError("Укажи название облачной модели.")
     if not api_key:
         raise ValueError("API-ключ не сохранён. Открой настройки моделей.")
+    generation = generation_settings or {}
+    temperature = float(generation.get("temperature", 0.7))
+    top_p = float(generation.get("top_p", 0.9))
+    max_tokens = int(generation.get("max_tokens", 2048))
+    if not 0.0 <= temperature <= 2.0 or not 0.0 < top_p <= 1.0 or not 1 <= max_tokens <= 32768:
+        raise ValueError("Некорректные параметры генерации облачной модели.")
     payload = {
         "model": model,
         "messages": messages,
         "stream": bool(stream),
-        "temperature": 0.7,
+        "temperature": temperature,
+        "top_p": top_p,
+        "max_tokens": max_tokens,
     }
     request = urllib.request.Request(
         base_url + "/chat/completions",

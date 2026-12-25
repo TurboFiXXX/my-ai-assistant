@@ -49,13 +49,14 @@ class ChatWorker(QThread):
     finished_text = Signal(str)
     failed = Signal(str)
 
-    def __init__(self, model, messages, timeout=600, provider_settings=None, api_key=""):
+    def __init__(self, model, messages, timeout=600, provider_settings=None, api_key="", generation_settings=None):
         super().__init__()
         self.model = model
         self.messages = messages
         self.timeout = timeout
         self.provider_settings = provider_settings or {"provider": "ollama"}
         self.api_key = api_key
+        self.generation_settings = dict(generation_settings or {})
         self._stop_requested = False
         self._request = None
 
@@ -79,7 +80,8 @@ class ChatWorker(QThread):
             is_cloud = self.provider_settings.get("provider") == "openai_compatible"
             if is_cloud:
                 request = build_cloud_request(
-                    self.provider_settings, self.api_key, self.messages, stream=True
+                    self.provider_settings, self.api_key, self.messages, stream=True,
+                    generation_settings=self.generation_settings,
                 )
                 self._request = open_cloud_request(request, timeout=self.timeout)
                 with self._request as response:
@@ -94,7 +96,13 @@ class ChatWorker(QThread):
                             completed = True
                             break
             else:
-                request = build_chat_request(self.model, self.messages, stream=True)
+                options = {
+                    "temperature": float(self.generation_settings.get("temperature", 0.7)),
+                    "top_p": float(self.generation_settings.get("top_p", 0.9)),
+                    "num_ctx": int(self.generation_settings.get("num_ctx", 4096)),
+                    "num_predict": int(self.generation_settings.get("max_tokens", 2048)),
+                }
+                request = build_chat_request(self.model, self.messages, stream=True, options=options)
                 self._request = urllib.request.urlopen(request, timeout=self.timeout)
                 with self._request as response:
                     for raw_line in response:

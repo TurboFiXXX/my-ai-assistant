@@ -110,10 +110,17 @@ class SettingsDialogTests(unittest.TestCase):
             ["qwen3:8b", "llama3.2:3b"],
         )
         self.assertEqual(dialog.provider_combo.currentData(), "ollama")
+        self.assertEqual(dialog.temperature_spin.value(), 0.7)
+        self.assertEqual(dialog.context_spin.value(), 4096)
         self.assertEqual(dialog.findChild(__import__("PySide6.QtWidgets", fromlist=["QLabel"]).QLabel, "dialogTitle").text(), "Модели")
         self.assertEqual(dialog.findChild(__import__("PySide6.QtWidgets", fromlist=["QLabel"]).QLabel, "dialogDescription").objectName(), "dialogDescription")
         dialog.provider_combo.setCurrentIndex(1)
         self.assertEqual(dialog.pages.currentIndex(), 1)
+        dialog.temperature_spin.setValue(1.1)
+        dialog.top_p_spin.setValue(0.85)
+        dialog.context_spin.setValue(8192)
+        dialog.max_tokens_spin.setValue(3000)
+        self.assertEqual(dialog.temperature_spin.value(), 1.1)
         dialog.close()
 
     def test_custom_api_endpoint_survives_provider_switches(self):

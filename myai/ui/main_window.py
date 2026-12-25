@@ -19,6 +19,7 @@ from ..config import (
     APP_DIR, APP_VERSION, DATA_DIR, DEFAULT_MODEL, MIGRATED_FILES, OLLAMA_URL,
     USER_FILES_DIR, build_system_prompt, load_personality_settings,
     load_theme_setting, load_voice_settings, load_model_settings, save_model_settings, load_cloud_settings, save_personality_settings,
+    load_generation_settings,
     save_theme_setting, save_voice_settings, vosk_model_candidates,
 )
 from ..core.backup import create_data_backup, restore_data_backup, validate_backup_archive
@@ -1184,7 +1185,11 @@ class MainWindow(QMainWindow):
         # Общий лимит учитывает системный промпт, память, найденные фрагменты,
         # текущий запрос и вложения; полный текущий запрос не обрезается.
         request_messages = limit_chat_messages(request_source)
-        self.worker = ChatWorker(model, request_messages, provider_settings=provider_settings, api_key=api_key)
+        generation_settings = load_generation_settings()
+        self.worker = ChatWorker(
+            model, request_messages, provider_settings=provider_settings,
+            api_key=api_key, generation_settings=generation_settings,
+        )
         self.worker.piece.connect(self.on_piece)
         self.worker.finished_text.connect(self.on_finished)
         self.worker.failed.connect(self.on_failed)

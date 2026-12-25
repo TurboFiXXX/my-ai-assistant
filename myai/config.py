@@ -74,6 +74,14 @@ PERSONALITY_SETTINGS_PATH = DATA_DIR / "personality_settings.json"
 THEME_SETTINGS_PATH = DATA_DIR / "theme_settings.json"
 MODEL_SETTINGS_PATH = DATA_DIR / "model_settings.json"
 CLOUD_SETTINGS_PATH = DATA_DIR / "cloud_settings.json"
+GENERATION_SETTINGS_PATH = DATA_DIR / "generation_settings.json"
+
+DEFAULT_GENERATION_SETTINGS = {
+    "temperature": 0.7,
+    "top_p": 0.9,
+    "num_ctx": 4096,
+    "max_tokens": 2048,
+}
 
 
 def _write_json_atomically(path, data):
@@ -96,6 +104,55 @@ def _write_json_atomically(path, data):
                 temporary_path.unlink(missing_ok=True)
             except OSError:
                 pass
+
+
+def load_generation_settings():
+    """Load bounded generation parameters shared by local and cloud providers."""
+    result = dict(DEFAULT_GENERATION_SETTINGS)
+    try:
+        if GENERATION_SETTINGS_PATH.exists():
+            data = json.loads(GENERATION_SETTINGS_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                temperature = float(data.get("temperature", result["temperature"]))
+                top_p = float(data.get("top_p", result["top_p"]))
+                num_ctx = int(data.get("num_ctx", result["num_ctx"]))
+                max_tokens = int(data.get("max_tokens", result["max_tokens"]))
+                if 0.0 <= temperature <= 2.0:
+                    result["temperature"] = temperature
+                if 0.0 < top_p <= 1.0:
+                    result["top_p"] = top_p
+                if 512 <= num_ctx <= 32768:
+                    result["num_ctx"] = num_ctx
+                if 1 <= max_tokens <= 32768:
+                    result["max_tokens"] = max_tokens
+    except (OSError, ValueError, TypeError):
+        pass
+    return result
+
+
+def save_generation_settings(settings):
+    """Validate and atomically persist model generation preferences."""
+    try:
+        temperature = float(settings.get("temperature", DEFAULT_GENERATION_SETTINGS["temperature"]))
+        top_p = float(settings.get("top_p", DEFAULT_GENERATION_SETTINGS["top_p"]))
+        num_ctx = int(settings.get("num_ctx", DEFAULT_GENERATION_SETTINGS["num_ctx"]))
+        max_tokens = int(settings.get("max_tokens", DEFAULT_GENERATION_SETTINGS["max_tokens"]))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Параметры генерации должны быть числами.") from exc
+    if not 0.0 <= temperature <= 2.0:
+        raise ValueError("Температура должна быть от 0 до 2.")
+    if not 0.0 < top_p <= 1.0:
+        raise ValueError("Top-p должен быть больше 0 и не больше 1.")
+    if not 512 <= num_ctx <= 32768:
+        raise ValueError("Размер контекста должен быть от 512 до 32768 токенов.")
+    if not 1 <= max_tokens <= 32768:
+        raise ValueError("Лимит ответа должен быть от 1 до 32768 токенов.")
+    _write_json_atomically(GENERATION_SETTINGS_PATH, {
+        "temperature": temperature,
+        "top_p": top_p,
+        "num_ctx": num_ctx,
+        "max_tokens": max_tokens,
+    })
 
 
 def load_cloud_settings():
@@ -334,10 +391,11 @@ def save_voice_settings(settings):
 __all__ = [
     "APP_VERSION", "OLLAMA_URL", "DEFAULT_MODEL", "VOSK_MODEL_DIR",
     "SYSTEM_PROMPT", "APP_DIR", "DATA_DIR", "USER_FILES_DIR", "DB_PATH",
-    "VOICE_SETTINGS_PATH", "PERSONALITY_SETTINGS_PATH", "THEME_SETTINGS_PATH", "MODEL_SETTINGS_PATH",
+    "VOICE_SETTINGS_PATH", "PERSONALITY_SETTINGS_PATH", "THEME_SETTINGS_PATH", "MODEL_SETTINGS_PATH", "GENERATION_SETTINGS_PATH",
     "MIGRATED_FILES", "DEFAULT_PERSONALITY",
     "legacy_directories", "migrate_legacy_user_data", "vosk_model_candidates",
     "load_theme_setting", "save_theme_setting", "load_model_settings", "save_model_settings", "load_cloud_settings", "save_cloud_settings", "save_provider_settings",
+    "DEFAULT_GENERATION_SETTINGS", "load_generation_settings", "save_generation_settings",
     "load_personality_settings", "save_personality_settings", "build_system_prompt",
     "load_voice_settings", "save_voice_settings",
 ]
