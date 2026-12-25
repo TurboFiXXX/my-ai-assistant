@@ -39,9 +39,14 @@ class FrostedSurfaceTests(unittest.TestCase):
         self.assertEqual(card.content_wrap.graphicsEffect().color().alpha(), 82)
         card.close()
 
-    def test_assistant_message_does_not_get_bubble_shadow(self):
+    def test_assistant_message_uses_frosted_surface_and_theme_shadow(self):
         card = MessageCard("assistant", "Ответ", theme="dark")
-        self.assertIsNone(card.content_wrap.graphicsEffect())
+        effect = card.content_wrap.graphicsEffect()
+        self.assertIsInstance(effect, QGraphicsDropShadowEffect)
+        self.assertEqual(effect.color().alpha(), 82)
+
+        card.apply_theme("light")
+        self.assertEqual(card.content_wrap.graphicsEffect().color().alpha(), 34)
         card.close()
 
 
