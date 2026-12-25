@@ -18,9 +18,16 @@ class HistorySearchDialog(QDialog):
         self.parent_window = parent
         self.results = []
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 22)
+        layout.setSpacing(14)
+
+        title = QLabel("Поиск по истории")
+        title.setObjectName("dialogTitle")
+        layout.addWidget(title)
 
         intro = QLabel("Ищи слова или фразы в названиях чатов и сообщениях. Данные остаются в локальной базе приложения.")
         intro.setWordWrap(True)
+        intro.setObjectName("dialogDescription")
         layout.addWidget(intro)
 
         self.query = QLineEdit()
