@@ -123,6 +123,26 @@ class SettingsDialogTests(unittest.TestCase):
         self.assertEqual(dialog.temperature_spin.value(), 1.1)
         dialog.close()
 
+    @patch("myai.ui.model_settings_dialog.save_generation_settings")
+    @patch("myai.ui.model_settings_dialog.save_model_settings")
+    def test_model_dialog_saves_generation_preferences(self, save_model, save_generation):
+        dialog = ModelSettingsDialog(theme="dark")
+        if dialog._model_fetch_worker is not None:
+            self.assertTrue(dialog._model_fetch_worker.wait(7000))
+            self.app.processEvents()
+        dialog.local_model_combo.setCurrentText("qwen3:8b")
+        dialog.temperature_spin.setValue(0.4)
+        dialog.top_p_spin.setValue(0.8)
+        dialog.context_spin.setValue(8192)
+        dialog.max_tokens_spin.setValue(1500)
+        dialog.save()
+        save_generation.assert_called_once_with({
+            "temperature": 0.4, "top_p": 0.8,
+            "num_ctx": 8192, "max_tokens": 1500,
+        })
+        self.assertEqual(dialog.result(), QDialog.DialogCode.Accepted)
+        dialog.close()
+
     def test_custom_api_endpoint_survives_provider_switches(self):
         dialog = ModelSettingsDialog(theme="dark")
         if dialog._model_fetch_worker is not None:

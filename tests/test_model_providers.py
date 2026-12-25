@@ -54,6 +54,26 @@ class CloudProviderTests(unittest.TestCase):
         self.assertEqual(finished, ["Hello world"])
         self.assertEqual(failed, [])
 
+    def test_local_chat_worker_passes_generation_parameters_to_ollama(self):
+        response = io.BytesIO(b'{"done":true}\\n')
+        worker = ChatWorker(
+            "qwen3:8b", [{"role": "user", "content": "hello"}],
+            generation_settings={
+                "temperature": 0.3, "top_p": 0.8,
+                "num_ctx": 8192, "max_tokens": 1500,
+            },
+        )
+        with patch(
+            "myai.workers.ollama_workers.build_chat_request", return_value=object()
+        ) as builder, patch(
+            "myai.workers.ollama_workers.urllib.request.urlopen", return_value=response
+        ):
+            worker.run()
+        self.assertEqual(builder.call_args.kwargs["options"], {
+            "temperature": 0.3, "top_p": 0.8,
+            "num_ctx": 8192, "num_predict": 1500,
+        })
+
     def test_cloud_chat_worker_streams_and_finishes_on_done_marker(self):
         payload = (
             b'data: {"choices":[{"delta":{"content":"Hello "}}]}\n'
