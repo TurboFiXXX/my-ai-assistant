@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""Spec для модульной версии My AI Assistant 5.2.0-alpha1."""
+"""Spec для модульной версии My AI Assistant 6.0.0-alpha1."""
 
 from PyInstaller.utils.hooks import collect_all
 
