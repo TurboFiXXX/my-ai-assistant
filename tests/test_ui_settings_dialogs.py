@@ -42,6 +42,36 @@ class SettingsDialogTests(unittest.TestCase):
         self.assertEqual(dialog.pages.currentIndex(), 1)
         dialog.close()
 
+    def test_model_dialog_cannot_close_while_worker_is_running(self):
+        class RunningWorker:
+            running = True
+
+            def isRunning(self):
+                return self.running
+
+        dialog = ModelSettingsDialog(theme="dark")
+        # Replace the just-started local fetch worker with a deterministic
+        # running-state double; this test does not depend on network timing.
+        if dialog._model_fetch_worker is not None:
+            dialog._model_fetch_worker.wait(2000)
+            self.app.processEvents()
+        worker = RunningWorker()
+        dialog._cloud_verify_worker = worker
+        dialog.show()
+        dialog._update_action_buttons()
+        self.assertFalse(dialog.save_button.isEnabled())
+        self.assertFalse(dialog.cancel_button.isEnabled())
+
+        dialog.done(0)
+        self.assertTrue(dialog.isVisible())
+        self.assertIn("Подожди", dialog.operation_status.text())
+
+        worker.running = False
+        dialog._update_action_buttons()
+        self.assertTrue(dialog.save_button.isEnabled())
+        dialog.done(0)
+        self.assertFalse(dialog.isVisible())
+
 
 if __name__ == "__main__":
     unittest.main()
