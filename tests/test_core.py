@@ -243,6 +243,34 @@ class DatabaseAndMemoryTests(unittest.TestCase):
         self.assertEqual(len(deduped), 2)
         self.assertEqual(deduped[0]["content"], "ESP32!")
 
+    def test_memory_context_does_not_fall_back_to_random_auto_rows(self):
+        rows = [
+            {"category": "Проекты", "content": "Случайная задача", "source": "auto",
+             "updated_at": "2026-01-03T00:00:00"},
+            {"category": "Предпочтения", "content": "Предпочитаю тёмную тему", "source": "explicit",
+             "updated_at": "2026-01-01T00:00:00"},
+        ]
+        ctx = memory.memory_context(rows, "что ты помнишь обо мне?")
+        self.assertIn("Предпочитаю тёмную тему", ctx)
+        self.assertNotIn("Случайная задача", ctx)
+        self.assertIn("явно сохранено пользователем", ctx)
+
+    def test_memory_context_marks_auto_rows_as_unverified(self):
+        rows = [
+            {"category": "Проекты", "content": "Проект Orion", "source": "auto",
+             "updated_at": "2026-01-01T00:00:00"},
+        ]
+        ctx = memory.memory_context(rows, "расскажи про Orion")
+        self.assertIn("автоматически извлечено", ctx)
+        self.assertIn("не считать подтверждённым", ctx)
+
+    def test_memory_context_returns_empty_when_no_relevant_trusted_memory(self):
+        rows = [
+            {"category": "Проекты", "content": "Случайная задача", "source": "auto",
+             "updated_at": "2026-01-01T00:00:00"},
+        ]
+        self.assertEqual(memory.memory_context(rows, "что ты помнишь обо мне?"), "")
+
     def test_explicit_remember(self):
         fact = memory.maybe_remember_explicitly(self.db, "запомни: сервер находится в гараже")
         self.assertEqual(fact, "сервер находится в гараже")

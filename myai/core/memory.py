@@ -16,24 +16,54 @@ HISTORY_STOP_WORDS = STOP_WORDS | {"тогда", "этого", "этот", "тв
 
 
 def memory_context(rows, user_text=""):
-    """Подбирает наиболее подходящие записи памяти по словам запроса и свежести."""
+    """Подбирает память без случайной подстановки нерелевантных автоматических записей."""
     if not rows:
         return ""
-    terms = [w for w in re.findall(r"[a-zа-яё0-9_+-]{3,}", (user_text or "").casefold()) if w not in STOP_WORDS]
+    terms = [
+        w for w in re.findall(r"[a-zа-яё0-9_+-]{3,}", (user_text or "").casefold())
+        if w not in STOP_WORDS
+    ]
     ranked = []
     for row in rows:
         content = (row.get("content", "") + " " + row.get("category", "")).casefold()
-        score = sum(2 if term in content else 0 for term in set(terms))
-        if score:
+        content_terms = set(re.findall(r"[a-zа-яё0-9_+-]{3,}", content))
+        matches = set(terms) & content_terms
+        if matches:
+            source = str(row.get("source", "auto")).casefold()
+            # Явно сохранённые и вручную отредактированные факты при прочих равных важнее.
+            trust_bonus = 2 if source in {"explicit", "manual"} else 0
+            score = len(matches) * 2 + trust_bonus
             ranked.append((score, row.get("updated_at", ""), row))
     if ranked:
-        ranked.sort(key=lambda x: (x[0], x[1]), reverse=True)
-        selected = [x[2] for x in ranked[:35]]
+        ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        selected = [item[2] for item in ranked[:20]]
     else:
-        selected = rows[:25]
-    lines = ["ДОЛГОВРЕМЕННАЯ ПАМЯТЬ ПОЛЬЗОВАТЕЛЯ (локальные сохранённые факты; сначала наиболее подходящие запросу):"]
-    lines.extend([f"- [{r['category']}] {r['content']}" for r in selected])
-    lines.append("Используй эти сведения только когда они относятся к запросу. Если факт противоречив или устарел — уточни у пользователя.")
+        # При общем вопросе показываем только явно сохранённые/вручную внесённые факты.
+        # Не подставляем случайные автоизвлечённые записи по принципу "последние N".
+        selected = [
+            row for row in rows
+            if str(row.get("source", "auto")).casefold() in {"explicit", "manual"}
+        ][:15]
+    if not selected:
+        return ""
+    lines = [
+        "ДОЛГОВРЕМЕННАЯ ПАМЯТЬ ПОЛЬЗОВАТЕЛЯ. Источник каждой записи указан отдельно."
+    ]
+    for row in selected:
+        source = str(row.get("source", "auto")).casefold()
+        if source == "explicit":
+            source_label = "явно сохранено пользователем"
+        elif source == "manual":
+            source_label = "внесено/отредактировано вручную"
+        else:
+            source_label = "автоматически извлечено; не считать подтверждённым без контекста"
+        lines.append(f"- [{row.get('category', 'Общее')} · {source_label}] {row.get('content', '')}")
+    lines.append(
+        "Не смешивай факты из памяти с предположениями. Автоматически извлечённые записи "
+        "могут быть неточными: не утверждай их как достоверные без подтверждения. "
+        "Если нужного факта нет или источник не позволяет уверенно ответить — прямо скажи, "
+        "что в сохранённой памяти этого не найдено. Не выдумывай ответ."
+    )
     return "\n".join(lines)[:8000]
 
 
