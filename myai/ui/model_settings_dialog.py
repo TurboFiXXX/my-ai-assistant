@@ -1,0 +1,181 @@
+"""Единый раздел выбора локальной и облачной языковой модели."""
+
+from PySide6.QtWidgets import (
+    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox,
+    QLineEdit, QFormLayout, QStackedWidget, QWidget, QMessageBox,
+)
+from PySide6.QtCore import Qt
+
+from ..config import (
+    DEFAULT_MODEL, load_model_settings, save_model_settings,
+    load_cloud_settings, save_cloud_settings,
+)
+from ..core.ollama import fetch_models
+from ..core.model_providers import verify_cloud_connection
+from ..core.secrets_store import load_api_key, save_api_key
+from .styles import palette
+
+
+class ModelSettingsDialog(QDialog):
+    def __init__(self, parent=None, theme="dark"):
+        super().__init__(parent)
+        self.setWindowTitle("Настройки моделей")
+        self.setMinimumSize(620, 460)
+        self.resize(680, 500)
+        self._colors = palette(theme)
+        self._model_settings = load_model_settings()
+        self._cloud_settings = load_cloud_settings()
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(22, 20, 22, 20)
+        root.setSpacing(12)
+        title = QLabel("Модели")
+        title.setStyleSheet("font-size: 19pt; font-weight: 700;")
+        root.addWidget(title)
+        description = QLabel(
+            "Выбери установленную локальную модель Ollama или подключи облачный "
+            "сервис через OpenAI-compatible API."
+        )
+        description.setWordWrap(True)
+        root.addWidget(description)
+
+        self.provider_combo = QComboBox()
+        self.provider_combo.addItem("Локальная модель · Ollama", "ollama")
+        self.provider_combo.addItem("Облачная модель · OpenAI-compatible API", "openai_compatible")
+        self.provider_combo.setCurrentIndex(
+            0 if self._model_settings.get("provider", "ollama") == "ollama" else 1
+        )
+        root.addWidget(self.provider_combo)
+
+        self.pages = QStackedWidget()
+        root.addWidget(self.pages, 1)
+
+        local_page = QWidget()
+        local_form = QFormLayout(local_page)
+        local_form.setContentsMargins(12, 16, 12, 16)
+        self.local_model_combo = QComboBox()
+        self.local_model_combo.setEditable(False)
+        self.local_status = QLabel("Получаю список моделей Ollama…")
+        self.local_status.setWordWrap(True)
+        local_form.addRow("Установленные модели", self.local_model_combo)
+        local_form.addRow("", self.local_status)
+        local_refresh = QPushButton("Обновить список")
+        local_refresh.clicked.connect(self.refresh_local_models)
+        local_form.addRow("", local_refresh)
+        self.pages.addWidget(local_page)
+
+        cloud_page = QWidget()
+        cloud_form = QFormLayout(cloud_page)
+        cloud_form.setContentsMargins(12, 16, 12, 16)
+        self.base_url = QLineEdit(self._cloud_settings.get("base_url", "https://api.openai.com/v1"))
+        self.base_url.setPlaceholderText("https://api.openai.com/v1")
+        self.cloud_model = QLineEdit(self._cloud_settings.get("model", "gpt-4.1-mini"))
+        self.cloud_model.setPlaceholderText("Например: gpt-4.1-mini")
+        self.api_key = QLineEdit()
+        self.api_key.setEchoMode(QLineEdit.Password)
+        self.api_key.setPlaceholderText("Вставь API-ключ; сохранённый ключ не отображается")
+        self.key_status = QLabel()
+        try:
+            self.key_status.setText("Ключ сохранён в защищённом хранилище Windows." if load_api_key() else "API-ключ ещё не добавлен.")
+        except Exception as exc:
+            self.key_status.setText("Защищённое хранилище недоступно: " + str(exc))
+        self.key_status.setWordWrap(True)
+        cloud_form.addRow("API endpoint", self.base_url)
+        cloud_form.addRow("Название модели", self.cloud_model)
+        cloud_form.addRow("API-ключ", self.api_key)
+        cloud_form.addRow("", self.key_status)
+        self.verify_button = QPushButton("Проверить соединение")
+        self.verify_button.clicked.connect(self.verify_connection)
+        cloud_form.addRow("", self.verify_button)
+        self.pages.addWidget(cloud_page)
+
+        self.provider_combo.currentIndexChanged.connect(self.pages.setCurrentIndex)
+        footer = QHBoxLayout()
+        footer.addStretch()
+        cancel = QPushButton("Отмена")
+        cancel.clicked.connect(self.reject)
+        footer.addWidget(cancel)
+        save = QPushButton("Сохранить")
+        save.setDefault(True)
+        save.clicked.connect(self.save)
+        footer.addWidget(save)
+        root.addLayout(footer)
+
+        c = self._colors
+        self.setStyleSheet(f"""
+            QDialog {{ background: {c['main']}; color: {c['text']}; }}
+            QLabel {{ color: {c['text']}; }}
+            QLineEdit, QComboBox {{ background: {c['surface2']}; color: {c['text']};
+                border: 1px solid {c['border']}; border-radius: 8px; padding: 8px; }}
+            QPushButton {{ background: {c['surface2']}; color: {c['text']};
+                border: 1px solid {c['border']}; border-radius: 9px; padding: 8px 14px; }}
+            QPushButton:hover {{ border-color: {c['accent']}; }}
+        """)
+        self.refresh_local_models()
+
+    def refresh_local_models(self):
+        try:
+            names = fetch_models()
+            self.local_model_combo.clear()
+            self.local_model_combo.addItems(names)
+            saved = self._model_settings.get("local_model", DEFAULT_MODEL)
+            if saved in names:
+                self.local_model_combo.setCurrentText(saved)
+            elif DEFAULT_MODEL in names:
+                self.local_model_combo.setCurrentText(DEFAULT_MODEL)
+            self.local_status.setText(
+                f"Найдено локальных моделей: {len(names)}" if names
+                else "Ollama доступна, но установленные модели не найдены."
+            )
+        except Exception as exc:
+            self.local_status.setText("Не удалось получить список Ollama: " + str(exc))
+
+    def verify_connection(self):
+        key = self.api_key.text().strip()
+        if not key:
+            try:
+                key = load_api_key()
+            except Exception as exc:
+                QMessageBox.warning(self, "Проверка API", str(exc))
+                return
+        settings = {"provider": "openai_compatible", "base_url": self.base_url.text().strip(), "model": self.cloud_model.text().strip()}
+        self.verify_button.setEnabled(False)
+        self.verify_button.setText("Проверяю…")
+        try:
+            verify_cloud_connection(settings, key)
+            QMessageBox.information(self, "Проверка API", "Соединение успешно. API вернул ответ.")
+        except Exception as exc:
+            QMessageBox.warning(self, "Проверка API", f"Не удалось подключиться:\n{exc}")
+        finally:
+            self.verify_button.setEnabled(True)
+            self.verify_button.setText("Проверить соединение")
+
+    def save(self):
+        provider = self.provider_combo.currentData()
+        if provider == "ollama":
+            local_model = self.local_model_combo.currentText().strip()
+            if not local_model:
+                QMessageBox.warning(self, "Настройки моделей", "Сначала установи модель в Ollama.")
+                return
+            save_model_settings({"provider": "ollama", "local_model": local_model})
+        else:
+            base_url = self.base_url.text().strip()
+            model = self.cloud_model.text().strip()
+            if not base_url or not model:
+                QMessageBox.warning(self, "Настройки моделей", "Укажи API endpoint и название модели.")
+                return
+            if not base_url.startswith(("https://", "http://localhost", "http://127.0.0.1")):
+                QMessageBox.warning(self, "Настройки моделей", "Для удалённого API требуется HTTPS.")
+                return
+            try:
+                if self.api_key.text().strip():
+                    save_api_key(self.api_key.text())
+                elif not load_api_key():
+                    QMessageBox.warning(self, "Настройки моделей", "Добавь API-ключ перед выбором облачной модели.")
+                    return
+            except Exception as exc:
+                QMessageBox.critical(self, "Защищённое хранилище", str(exc))
+                return
+            save_cloud_settings({"provider": "openai_compatible", "base_url": base_url, "model": model})
+            save_model_settings({"provider": "openai_compatible", "local_model": self._model_settings.get("local_model", DEFAULT_MODEL)})
+        self.accept()
