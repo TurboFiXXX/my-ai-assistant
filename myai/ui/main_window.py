@@ -11,12 +11,12 @@ from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QTextEdit, QScrollArea, QComboBox,
     QMessageBox, QSizePolicy, QMenu, QInputDialog, QFileDialog,
-    QGraphicsOpacityEffect,
+    QGraphicsOpacityEffect, QDialog,
 )
 
 from ..capabilities import capability_question_response
 from ..config import (
-    APP_DIR, APP_VERSION, DATA_DIR, DEFAULT_MODEL, MIGRATED_FILES,
+    APP_DIR, APP_VERSION, DATA_DIR, DEFAULT_MODEL, MIGRATED_FILES, OLLAMA_URL,
     USER_FILES_DIR, build_system_prompt, load_personality_settings,
     load_theme_setting, load_voice_settings, save_personality_settings,
     save_theme_setting, save_voice_settings, vosk_model_candidates,
@@ -29,9 +29,11 @@ from ..core.memory import history_context, limit_chat_messages, maybe_remember_e
 from ..core.text_utils import strip_outer_code_fence
 from ..version import version_tuple
 from ..workers.ollama_workers import AutoMemoryWorker, ChatWorker, ModelFetchWorker
+from ..workers.diagnostics_worker import DiagnosticsWorker
 from ..workers.updater_workers import ReleaseCheckWorker, UpdateDownloadWorker
 from ..workers.voice_workers import VoiceInputWorker, VoiceWorker
 from .capabilities import CapabilitiesDialog
+from .diagnostics_dialog import DiagnosticsDialog
 from .file_dialogs import ComputerToolsDialog, FileChangeReviewDialog
 from .history_dialog import HistorySearchDialog
 from .memory_dialog import MemoryDialog
@@ -72,6 +74,8 @@ class MainWindow(QMainWindow):
         self.update_check_worker = None
         self.update_download_worker = None
         self.pending_release = None
+        self.diagnostics_worker = None
+        self.diagnostics_dialog = None
 
         self.build_ui()
         self.load_models()
@@ -236,6 +240,45 @@ class MainWindow(QMainWindow):
     def open_computer_tools(self):
         ComputerToolsDialog(self, theme=self.theme).exec()
 
+    def open_diagnostics(self):
+        if self.diagnostics_worker is not None and self.diagnostics_worker.isRunning():
+            if self.diagnostics_dialog is not None:
+                self.diagnostics_dialog.raise_()
+                self.diagnostics_dialog.activateWindow()
+            return
+        self.diagnostics_dialog = DiagnosticsDialog(self, theme=self.theme)
+        self.diagnostics_dialog.show()
+        self.diagnostics_button.setEnabled(False)
+        self.status.setText("Выполняется системная диагностика…")
+        self.diagnostics_worker = DiagnosticsWorker(
+            ollama_url=OLLAMA_URL,
+            selected_model=self.model_combo.currentText().strip(),
+            db_path=self.database.db_path,
+            appdata_dir=DATA_DIR.parent,
+            data_dir=DATA_DIR,
+            app_dir=APP_DIR,
+            parent=self,
+        )
+        self.diagnostics_worker.completed.connect(self.on_diagnostics_completed)
+        self.diagnostics_worker.failed.connect(self.on_diagnostics_failed)
+        self.diagnostics_worker.finished.connect(self.on_diagnostics_worker_finished)
+        self.diagnostics_worker.start()
+
+    def on_diagnostics_completed(self, results):
+        if self.diagnostics_dialog is not None:
+            self.diagnostics_dialog.set_results(results)
+        errors = sum(item.get("status") == "ERROR" for item in results)
+        warnings = sum(item.get("status") == "WARNING" for item in results)
+        self.status.setText(f"Диагностика завершена · ошибок: {errors}, предупреждений: {warnings}")
+
+    def on_diagnostics_failed(self, error):
+        self.status.setText("Не удалось выполнить диагностику")
+        QMessageBox.warning(self, "Ошибка диагностики", str(error))
+
+    def on_diagnostics_worker_finished(self):
+        self.diagnostics_button.setEnabled(True)
+        self.diagnostics_worker = None
+
     def open_history_search(self):
         HistorySearchDialog(self, theme=self.theme).exec()
 
@@ -355,6 +398,11 @@ class MainWindow(QMainWindow):
         self.tools_button.setObjectName("newChatButton")
         self.tools_button.clicked.connect(self.open_computer_tools)
         side.addWidget(self.tools_button)
+        self.diagnostics_button = QPushButton("🩺  Самодиагностика")
+        self.diagnostics_button.setObjectName("newChatButton")
+        self.diagnostics_button.setToolTip("Проверить Ollama, модель, SQLite, каталоги, компоненты и свободное место")
+        self.diagnostics_button.clicked.connect(self.open_diagnostics)
+        side.addWidget(self.diagnostics_button)
 
         self.memory_label = QLabel("●  Память: локально")
         self.memory_label.setObjectName("memoryLabel")
@@ -1133,6 +1181,7 @@ class MainWindow(QMainWindow):
             self.voice_input_worker,
             self.voice_worker,
             self.worker,
+            self.diagnostics_worker,
         )
         running = []
         for worker in workers:
