@@ -302,16 +302,16 @@ def main_window_stylesheet(theme="dark"):
             background: {c['surface2']}; border: 1px solid {c['border']};
             border-radius: 13px; padding: 13px; line-height: 1.4;
         }}
-        #chatTitle {{ padding-right: 10px; font-size: 11pt; font-weight: 700; color: {c['text']}; }}
-        #status, #hint {{ color: {c['muted']}; font-size: 8pt; }}
+        #chatTitle {{ padding-right: 10px; font-size: 11.5pt; font-weight: 700; color: {c['text']}; }}
+        #status, #hint {{ color: {c['muted']}; font-size: 9.5pt; }}
         #composerInner {{ min-width: 0px; max-width: 1040px; }}
         #messageInput {{ min-height: 34px; font-size: {UI_FONT_POINT_SIZE}pt; }}
         #attachmentBar {{ background: transparent; border: none; }}
-        #attachmentCount {{ color: {c['muted']}; font-size: 8pt; font-weight: 650; }}
+        #attachmentCount {{ color: {c['muted']}; font-size: 9.5pt; font-weight: 650; }}
         #attachmentChip, #clearAttachmentsButton {{
             background: {c['surface2']}; color: {c['text']};
             border: 1px solid {c['border']}; border-radius: 9px;
-            padding: 5px 9px; font-size: 8pt;
+            padding: 5px 9px; font-size: 9.5pt;
         }}
         #attachmentChip:hover, #clearAttachmentsButton:hover {{
             border: 1px solid {c['accent']}; background: {c['user']};
@@ -331,7 +331,7 @@ def main_window_stylesheet(theme="dark"):
             background: {c['surface2']}; border: 1px solid {c['accent']};
         }}
         #sectionLabel {{
-            color: {c['muted']}; font-size: 8pt; font-weight: 700;
+            color: {c['muted']}; font-size: 9.5pt; font-weight: 700;
             padding: 12px 6px 3px; letter-spacing: 1px;
         }}
         #historyScroll {{ border: none; background: transparent; }}
@@ -344,7 +344,7 @@ def main_window_stylesheet(theme="dark"):
             background: {c['surface2']}; color: {c['text']};
             border: 1px solid {c['border']};
         }}
-        #memoryLabel {{ color: {c['success']}; font-size: 8pt; padding: 9px 4px; }}
+        #memoryLabel {{ color: {c['success']}; font-size: 9.5pt; padding: 9px 4px; }}
         #modelCombo {{
             background: {c['surface2']}; color: {c['text']};
             border: 1px solid {c['border']}; border-radius: 11px;
@@ -364,7 +364,7 @@ def main_window_stylesheet(theme="dark"):
         }}
         #welcomeEmblem {{ color: {c['accent']}; font-size: 30pt; padding-top: 2px; }}
         #welcomeTitle {{ color: {c['text']}; font-size: 23pt; font-weight: 750; padding-top: 2px; }}
-        #welcomeSubtitle {{ color: {c['muted']}; font-size: 10pt; padding: 0 24px 12px; }}
+        #welcomeSubtitle {{ color: {c['muted']}; font-size: 10.5pt; padding: 0 24px 12px; }}
         #suggestionButton {{
             background: {c['surface2']}; color: {c['text']};
             border: 1px solid {c['border']}; border-radius: 14px;
@@ -388,14 +388,14 @@ def main_window_stylesheet(theme="dark"):
             border: 1px solid {c['border']}; border-radius: 17px;
             font-size: 11pt; font-weight: 800;
         }}
-        #messageRole {{ color: {c['muted']}; font-size: 9pt; font-weight: 700; }}
+        #messageRole {{ color: {c['muted']}; font-size: 9.5pt; font-weight: 700; }}
         #messageBody {{
             background: transparent; color: {c['text']}; border: none; font-size: 10pt;
         }}
         #copyButton, #speakButton {{
             color: {c['muted']}; background: transparent;
             border: 1px solid transparent; border-radius: 9px;
-            font-size: 8pt; padding: 5px 9px; min-height: 20px;
+            font-size: 9.5pt; padding: 5px 9px; min-height: 20px;
         }}
         #copyButton:hover, #speakButton:hover {{
             color: {c['accent']}; background: {c['surface2']};
