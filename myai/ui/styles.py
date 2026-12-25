@@ -45,8 +45,18 @@ def apply_frosted_shadow(widget, theme="dark", strength="normal"):
     effect.setBlurRadius(30 if strength == "soft" else 22)
     effect.setOffset(0, 7 if strength == "soft" else 4)
     effect.setColor(QColor(28, 48, 68, 34 if theme == "light" else 82))
+    widget.setProperty("frostedShadowStrength", strength)
     widget.setGraphicsEffect(effect)
     return effect
+
+
+def refresh_frosted_shadows(root, theme="dark"):
+    """Обновляет оттенок теней после переключения светлой/тёмной темы."""
+    widgets = [root, *root.findChildren(__import__("PySide6.QtWidgets", fromlist=["QWidget"]).QWidget)]
+    for widget in widgets:
+        strength = widget.property("frostedShadowStrength")
+        if strength:
+            apply_frosted_shadow(widget, theme, str(strength))
 
 
 def dialog_stylesheet(theme="dark"):
