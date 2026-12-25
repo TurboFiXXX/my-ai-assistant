@@ -650,6 +650,7 @@ class MainWindow(QMainWindow):
         self.theme = "light" if self.theme == "dark" else "dark"
         save_theme_setting(self.theme)
         self.theme_button.setText("☀ Светлая" if self.theme == "dark" else "☾ Тёмная")
+        self._update_header_actions_visibility()
         self.apply_styles()
         for card in self.chat_cards:
             card.apply_theme(self.theme)
