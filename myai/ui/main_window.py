@@ -1171,7 +1171,7 @@ class MainWindow(QMainWindow):
             names = "\n".join(Path(item["name"]).name for item in self.attached_documents)
             QMessageBox.information(
                 self, "Документы готовы",
-                f"Документы прочитаны. При следующей отправке их текст будет передан выбранной модели Ollama.\n\n"
+                f"Документы прочитаны. При следующей отправке их текст будет передан выбранной модели.\n\n"
                 f"{names}\n\nИсходные файлы не изменяются."
             )
 
@@ -1280,6 +1280,18 @@ class MainWindow(QMainWindow):
                 QMessageBox.warning(self, "Облачная модель", "Настрой API-ключ и модель в разделе «Модели».")
                 return
             provider_settings = cloud_settings
+            if self.attached_documents:
+                document_names = ", ".join(Path(item["name"]).name for item in self.attached_documents)
+                endpoint = cloud_settings.get("base_url", "настроенный API endpoint")
+                answer = QMessageBox.question(
+                    self, "Отправка документов в облако",
+                    "Прикреплённые документы будут переданы внешнему API-провайдеру вместе с запросом. "
+                    "Убедись, что в них нет конфиденциальных данных, которые нельзя отправлять этому провайдеру.\n\n"
+                    f"API endpoint: {endpoint}\nДокументы: {document_names}\n\nПродолжить отправку?",
+                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+                )
+                if answer != QMessageBox.Yes:
+                    return
         else:
             model = self.model_combo.currentText().strip()
             api_key = ""
