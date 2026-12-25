@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from myai import config
-from myai.core.model_providers import build_cloud_request, cloud_stream_content
+from myai.core.model_providers import build_cloud_request, cloud_stream_content, normalize_api_base_url
 from myai.core import secrets_store
 
 
@@ -30,6 +30,24 @@ class CloudProviderTests(unittest.TestCase):
                 "secret",
                 [{"role": "user", "content": "hello"}],
             )
+
+    def test_local_http_is_allowed_only_for_exact_loopback_hosts(self):
+        self.assertEqual(
+            normalize_api_base_url("http://localhost:1234/v1/"),
+            "http://localhost:1234/v1",
+        )
+        self.assertEqual(
+            normalize_api_base_url("http://127.0.0.1:1234/v1"),
+            "http://127.0.0.1:1234/v1",
+        )
+        for url in (
+            "http://localhost.attacker.test/v1",
+            "http://127.0.0.1.attacker.test/v1",
+            "http://user:pass@localhost:1234/v1",
+            "https://api.example.test/v1?redirect=http://localhost",
+        ):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                normalize_api_base_url(url)
 
     def test_stream_delta_parsed(self):
         content, done = cloud_stream_content(
