@@ -25,9 +25,21 @@ class DiagnosticsDialog(QDialog):
         self.resize(900, 560)
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 22)
+        layout.setSpacing(14)
+
+        title = QLabel("Самодиагностика")
+        title.setObjectName("dialogTitle")
+        layout.addWidget(title)
+
+        description = QLabel("Результаты проверки компонентов приложения, подключения к моделям и локальных данных.")
+        description.setWordWrap(True)
+        description.setObjectName("dialogDescription")
+        layout.addWidget(description)
+
         self.summary_label = QLabel("Диагностика выполняется…")
         self.summary_label.setWordWrap(True)
-        self.summary_label.setObjectName("dialogDescription")
+        self.summary_label.setObjectName("mutedLabel")
         layout.addWidget(self.summary_label)
 
         self.table = QTableWidget(0, 4, self)
