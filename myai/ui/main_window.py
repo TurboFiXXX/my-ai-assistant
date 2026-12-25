@@ -509,7 +509,7 @@ class MainWindow(QMainWindow):
 
         composer_inner = QWidget()
         composer_inner.setObjectName("composerInner")
-        composer_inner.setMinimumWidth(760)
+        composer_inner.setMinimumWidth(0)
         composer_inner.setMaximumWidth(1600)
         composer_inner.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         composer_column = QVBoxLayout(composer_inner)
