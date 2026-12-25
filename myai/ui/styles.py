@@ -306,17 +306,21 @@ def main_window_stylesheet(theme="dark"):
         #messageBody {{
             background: transparent; color: {c['text']}; border: none; font-size: 10pt;
         }}
-        #copyButton {{
-            color: {c['muted']}; background: transparent; border: none;
-            font-size: 8pt; padding: 4px 7px;
+        #copyButton, #speakButton {{
+            color: {c['muted']}; background: transparent;
+            border: 1px solid transparent; border-radius: 9px;
+            font-size: 8pt; padding: 5px 9px; min-height: 20px;
         }}
-        #copyButton:hover {{ color: {c['accent']}; }}
-        #speakButton {{
-            color: {c['muted']}; background: transparent; border: none;
-            font-size: 8pt; padding-left: 8px;
+        #copyButton:hover, #speakButton:hover {{
+            color: {c['accent']}; background: {c['surface2']};
+            border: 1px solid {c['border']};
         }}
-        #speakButton:hover {{ color: {c['accent']}; }}
-        #speakButton:disabled {{ color: {c['muted']}; }}
+        #copyButton:pressed, #speakButton:pressed {{
+            background: {c['user']};
+        }}
+        #copyButton:disabled, #speakButton:disabled {{
+            color: {c['muted']};
+        }}
         #composerWrap {{ background: transparent; border: none; }}
         #composerInner {{
             background: {c['input']}; border: 1px solid {c['border']}; border-radius: 22px;
