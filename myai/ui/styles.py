@@ -36,6 +36,19 @@ def palette(theme):
     return PALETTES.get(theme, PALETTES["dark"])
 
 
+def apply_frosted_shadow(widget, theme="dark", strength="normal"):
+    """Добавляет мягкую глубину стеклянной поверхности без тяжёлых эффектов размытия."""
+    from PySide6.QtGui import QColor
+    from PySide6.QtWidgets import QGraphicsDropShadowEffect
+
+    effect = QGraphicsDropShadowEffect(widget)
+    effect.setBlurRadius(30 if strength == "soft" else 22)
+    effect.setOffset(0, 7 if strength == "soft" else 4)
+    effect.setColor(QColor(28, 48, 68, 34 if theme == "light" else 82))
+    widget.setGraphicsEffect(effect)
+    return effect
+
+
 def dialog_stylesheet(theme="dark"):
     c = palette(theme)
     return f"""
