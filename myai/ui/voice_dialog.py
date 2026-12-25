@@ -17,7 +17,21 @@ class VoiceSettingsDialog(QDialog):
         self.setMinimumWidth(390)
         self.setStyleSheet(dialog_stylesheet(theme))
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 20, 22, 20)
+        layout.setSpacing(12)
+
+        title = QLabel("Голос и озвучивание")
+        title.setObjectName("dialogTitle")
+        layout.addWidget(title)
+        description = QLabel(
+            "Настрой голос Алекса, скорость речи и громкость воспроизведения."
+        )
+        description.setObjectName("dialogDescription")
+        description.setWordWrap(True)
+        layout.addWidget(description)
+
         form = QFormLayout()
+        form.setSpacing(12)
 
         self.voice_combo = QComboBox()
         self.voice_combo.addItem("Автоматически (голос Windows)", "")
