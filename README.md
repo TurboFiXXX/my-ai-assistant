@@ -1,3 +1,8 @@
+<div align="center">
+  <img src="assets/banner.png.png" alt="My AI Assistant — Алекс" width="100%">
+</div>
+
+<br>
 # My AI Assistant
 
 **Локальный ИИ-ассистент для Windows на базе Ollama**
