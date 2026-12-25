@@ -137,7 +137,7 @@ class AppSettingsDialog(QDialog):
                 border-radius: 9px; padding: 8px 14px; color: {colors['text']};
             }}
             QPushButton:hover {{ border-color: {colors['accent']}; }}
-        """))
+        """)
 
     def selected_theme(self):
         return self.theme_combo.currentData()
