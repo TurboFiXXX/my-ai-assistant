@@ -105,6 +105,21 @@ class SettingsDialogTests(unittest.TestCase):
         self.assertEqual(dialog.pages.currentIndex(), 1)
         dialog.close()
 
+    def test_custom_api_endpoint_survives_provider_switches(self):
+        dialog = ModelSettingsDialog(theme="dark")
+        if dialog._model_fetch_worker is not None:
+            self.assertTrue(dialog._model_fetch_worker.wait(7000))
+            self.app.processEvents()
+
+        dialog.service_combo.setCurrentIndex(1)
+        custom_url = "https://api.example.test/v1"
+        dialog.base_url.setText(custom_url)
+        dialog.service_combo.setCurrentIndex(0)
+        self.assertEqual(dialog.base_url.text(), "https://api.openai.com/v1")
+        dialog.service_combo.setCurrentIndex(1)
+        self.assertEqual(dialog.base_url.text(), custom_url)
+        dialog.close()
+
     def test_model_dialog_cannot_close_while_worker_is_running(self):
         class RunningWorker:
             running = True
