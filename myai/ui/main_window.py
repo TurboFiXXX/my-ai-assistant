@@ -1163,6 +1163,12 @@ class MainWindow(QMainWindow):
                 QMessageBox.warning(self, "Настройки голоса", f"Не удалось сохранить настройки: {exc}")
 
     def closeEvent(self, event):
+        if self.diagnostics_worker is not None and self.diagnostics_worker.isRunning():
+            # Не уничтожаем QThread во время SQLite/HTTP-проверки.
+            self._closing = True
+            self.diagnostics_worker.finished.connect(lambda: QTimer.singleShot(0, self.close))
+            event.ignore()
+            return
         if self.auto_memory_worker is not None:
             self._closing = True
             while True:
@@ -1179,7 +1185,6 @@ class MainWindow(QMainWindow):
             (self.update_check_worker, 500),
             (self.update_download_worker, 500),
             (self.model_worker, 6000),
-            (self.diagnostics_worker, 4000),
             (self.auto_memory_worker, 10000),
             (self.voice_input_worker, 1500),
             (self.voice_worker, 1000),
