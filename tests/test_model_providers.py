@@ -55,6 +55,16 @@ class CloudProviderTests(unittest.TestCase):
             self.assertEqual(saved["base_url"], "https://api.example.test/v1")
             self.assertNotIn("api_key", saved)
 
+    def test_selected_provider_persists_without_touching_memory_path(self):
+        with patch.object(config, "MODEL_SETTINGS_PATH") as path:
+            path.write_text = unittest.mock.Mock()
+            path.parent.mkdir = unittest.mock.Mock()
+            config.save_model_settings({"provider": "openai_compatible", "local_model": "qwen3:8b"})
+            saved = json.loads(path.write_text.call_args.args[0])
+            self.assertEqual(saved["provider"], "openai_compatible")
+            self.assertEqual(saved["local_model"], "qwen3:8b")
+            self.assertNotEqual(config.MODEL_SETTINGS_PATH, config.DB_PATH)
+
     @unittest.skipUnless(__import__("os").name != "nt", "DPAPI runtime test is Windows-only")
     def test_dpapi_explicitly_requires_windows(self):
         with self.assertRaises(RuntimeError):
