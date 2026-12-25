@@ -142,7 +142,7 @@ class Compatibility511Tests(unittest.TestCase):
             old = run_probe("legacy", app1)
             new = run_probe("modular", app2)
             self.assertEqual(old["version"], "5.1.1")
-            self.assertEqual(new["version"], "5.2.0-alpha1")
+            self.assertEqual(new["version"], "6.0.0-alpha1")
             for key in PARITY_KEYS:
                 with self.subTest(key=key):
                     self.assertEqual(old[key], new[key])
@@ -185,8 +185,8 @@ class Compatibility511Tests(unittest.TestCase):
         from myai.core.updater import check_latest_release
         from myai.version import version_tuple
 
-        self.assertLess(version_tuple("5.1.1"), version_tuple("5.2.0-alpha1"))
-        self.assertLess(version_tuple("5.2.0-alpha1"), version_tuple("5.2.0"))
+        self.assertLess(version_tuple("5.1.1"), version_tuple("6.0.0-alpha1"))
+        self.assertLess(version_tuple("5.2.0-alpha1"), version_tuple("6.0.0"))
         payload = json.dumps({
             "tag_name": "5.1.1",
             "name": "My AI Assistant 5.1.1",
@@ -208,9 +208,9 @@ class Compatibility511Tests(unittest.TestCase):
         with patch("myai.core.updater.urllib.request.urlopen", return_value=FakeResponse()):
             release = check_latest_release()
         self.assertEqual(release["tag"], "5.1.1")
-        self.assertLessEqual(version_tuple(release["tag"]), version_tuple("5.2.0-alpha1"))
+        self.assertLessEqual(version_tuple(release["tag"]), version_tuple("6.0.0-alpha1"))
 
-    def test_installer_and_build_paths_unchanged(self):
+    def test_installer_and_build_paths_match_current_version(self):
         iss = (ROOT / "installer" / "MyAIAssistant.iss").read_text(encoding="utf-8")
         spec = (ROOT / "MyAIAssistant_v5_2_0_modular.spec").read_text(encoding="utf-8")
         self.assertIn('#define MyAppExeName "MyAIAssistant.exe"', iss)

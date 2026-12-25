@@ -5,7 +5,7 @@
 <br>
 # My AI Assistant
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-5.2.0--alpha1-blueviolet">
+  <img src="https://img.shields.io/badge/Version-6.0.0--alpha1-blueviolet">
   <img src="https://img.shields.io/badge/Platform-Windows-blue">
   <img src="https://img.shields.io/badge/Python-3.11%20%7C%203.12-yellow">
   <img src="https://img.shields.io/badge/AI-Ollama-black">
@@ -17,19 +17,19 @@
 
 My AI Assistant — проект персонального ИИ-помощника, предназначенного для работы на компьютере пользователя с использованием локальной языковой модели. Основная задача проекта — создать удобного интеллектуального помощника с долговременной памятью, современным интерфейсом и возможностью постепенно расширять его функциональность.
 
-> **Текущая версия:** 5.2.0-alpha1  
+> **Текущая версия:** 6.0.0-alpha1  
 > **Статус:** активная разработка и тестирование.
 
  <h2 align="center">Интерфейс приложения</h2>
 
 <p align="center">
   <img src="assets/screenshot-main.png"
-       alt="Интерфейс My AI Assistant 5.2.0-alpha1"
+       alt="Интерфейс My AI Assistant 6.0.0-alpha1"
        width="100%">
 </p>
 
 <p align="center">
-  <em>My AI Assistant 5.2.0-alpha1 — Windows Edition</em>
+  <em>My AI Assistant 6.0.0-alpha1 — Windows Edition</em>
 </p>
 ---
 <h2 align="center">Архитектура системы</h2>
