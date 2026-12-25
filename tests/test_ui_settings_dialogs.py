@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QLabel, QComboBox, QTabWidget
+from PySide6.QtWidgets import QApplication, QDialog, QLabel, QComboBox, QTabWidget
 from myai.ui.app_settings_dialog import AppSettingsDialog
 from myai.ui.model_settings_dialog import ModelSettingsDialog
 from myai.ui.personality_dialog import PersonalitySettingsDialog
@@ -145,7 +145,7 @@ class SettingsDialogTests(unittest.TestCase):
         dialog.save()
         critical.assert_called_once()
         self.assertIn("disk is full", critical.call_args.args[2])
-        self.assertFalse(dialog.result() == dialog.Accepted)
+        self.assertNotEqual(dialog.result(), QDialog.DialogCode.Accepted)
         dialog.close()
 
     def test_model_dialog_cannot_close_while_worker_is_running(self):
