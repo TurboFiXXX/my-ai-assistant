@@ -44,16 +44,49 @@ def dialog_stylesheet(theme="dark"):
             font-family: 'Segoe UI'; font-size: 10pt;
         }}
         QLabel {{ color: {c['text']}; }}
-        QLineEdit, QPlainTextEdit, QListWidget, QComboBox {{
+        QLineEdit, QPlainTextEdit, QTextEdit, QTextBrowser, QListWidget,
+        QComboBox, QSpinBox, QDoubleSpinBox {{
             background: {c['surface']}; color: {c['text']};
-            border: 1px solid {c['border']}; border-radius: 12px; padding: 8px;
+            border: 1px solid {c['border']}; border-radius: 12px; padding: 9px 11px;
+            selection-background-color: {c['accent']};
         }}
-        QListWidget {{ padding: 6px; }}
+        QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QComboBox:focus {{
+            border: 1px solid {c['accent']};
+        }}
+        QListWidget {{ padding: 7px; }}
+        QListWidget::item {{ padding: 8px; border-radius: 8px; }}
+        QListWidget::item:selected {{ background: {c['surface2']}; color: {c['text']}; }}
         QPushButton {{
             background: {c['surface2']}; border: 1px solid {c['border']};
-            border-radius: 12px; padding: 9px 14px; color: {c['text']};
+            border-radius: 12px; padding: 9px 15px; color: {c['text']};
+            min-height: 18px;
         }}
         QPushButton:hover {{ background: {c['surface']}; border: 1px solid {c['accent']}; }}
+        QPushButton:pressed {{ background: {c['user']}; }}
+        QPushButton:disabled {{ color: {c['muted']}; background: {c['main']}; }}
+        QTabWidget::pane {{
+            background: {c['surface']}; border: 1px solid {c['border']};
+            border-radius: 14px; top: -1px;
+        }}
+        QTabBar::tab {{
+            color: {c['muted']}; background: transparent; padding: 10px 15px;
+            border: 1px solid transparent; border-top-left-radius: 9px;
+            border-top-right-radius: 9px; margin-right: 3px;
+        }}
+        QTabBar::tab:selected {{
+            color: {c['text']}; background: {c['surface2']};
+            border: 1px solid {c['border']}; border-bottom-color: {c['surface2']};
+        }}
+        QGroupBox {{
+            color: {c['text']}; border: 1px solid {c['border']};
+            border-radius: 13px; margin-top: 12px; padding: 13px 10px 9px;
+        }}
+        QGroupBox::title {{ subcontrol-origin: margin; left: 12px; padding: 0 5px; }}
+        QCheckBox, QRadioButton {{ color: {c['text']}; spacing: 8px; }}
+        QComboBox QAbstractItemView {{
+            background: {c['surface2']}; color: {c['text']};
+            selection-background-color: {c['user']}; border: 1px solid {c['border']};
+        }}
         QSlider::groove:horizontal {{ height: 6px; background: {c['border']}; border-radius: 3px; }}
         QSlider::handle:horizontal {{
             background: {c['accent']}; width: 14px; margin: -5px 0; border-radius: 7px;
