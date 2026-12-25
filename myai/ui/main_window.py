@@ -564,7 +564,8 @@ class MainWindow(QMainWindow):
         composer_column.addLayout(toolbar)
         composer_layout.addWidget(composer_inner, 0)
 
-        hint = QLabel("Локальная модель Ollama · ваши сообщения остаются на этом компьютере")
+        self.hint_label = QLabel("Локальная модель Ollama · ваши сообщения остаются на этом компьютере")
+        hint = self.hint_label
         hint.setObjectName("hint")
         hint.setAlignment(Qt.AlignCenter)
         composer_layout.addWidget(hint)
@@ -823,8 +824,10 @@ class MainWindow(QMainWindow):
             self.model_combo.setEnabled(False)
             self.model_combo.blockSignals(False)
             self.status.setText("Активна облачная модель · OpenAI-compatible API")
+            self.hint_label.setText("Облачный режим · сообщения и переданный контекст отправляются выбранному API-провайдеру")
             return
         self.model_combo.setEnabled(True)
+        self.hint_label.setText("Локальная модель Ollama · ваши сообщения остаются на этом компьютере")
         self.status.setText("Проверяю Ollama…")
         self.model_worker = ModelFetchWorker(self)
         self.model_worker.ready.connect(self.update_models)
