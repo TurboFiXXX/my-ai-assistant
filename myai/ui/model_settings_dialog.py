@@ -13,7 +13,7 @@ from ..config import (
 from ..core.ollama import fetch_models
 from ..core.model_providers import verify_cloud_connection
 from ..core.secrets_store import load_api_key, save_api_key
-from .styles import palette
+from .styles import dialog_stylesheet
 
 
 class ModelSettingsDialog(QDialog):
@@ -107,16 +107,7 @@ class ModelSettingsDialog(QDialog):
         footer.addWidget(save)
         root.addLayout(footer)
 
-        c = self._colors
-        self.setStyleSheet(f"""
-            QDialog {{ background: {c['main']}; color: {c['text']}; }}
-            QLabel {{ color: {c['text']}; }}
-            QLineEdit, QComboBox {{ background: {c['surface2']}; color: {c['text']};
-                border: 1px solid {c['border']}; border-radius: 8px; padding: 8px; }}
-            QPushButton {{ background: {c['surface2']}; color: {c['text']};
-                border: 1px solid {c['border']}; border-radius: 9px; padding: 8px 14px; }}
-            QPushButton:hover {{ border-color: {c['accent']}; }}
-        """)
+        self.setStyleSheet(dialog_stylesheet(theme))
         self.refresh_local_models()
 
     def _service_changed(self):
