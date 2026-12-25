@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..core.diagnostics import format_report
+from .styles import dialog_stylesheet
 
 
 class DiagnosticsDialog(QDialog):
@@ -54,11 +55,7 @@ class DiagnosticsDialog(QDialog):
         buttons.addWidget(close_button)
         layout.addLayout(buttons)
 
-        if theme == "light":
-            self.setStyleSheet(
-                "QDialog { background: #f5f6fa; color: #20232a; }"
-                "QTableWidget { background: white; color: #20232a; }"
-            )
+        self.setStyleSheet(dialog_stylesheet(theme))
 
     def set_results(self, results):
         self.results = list(results)
