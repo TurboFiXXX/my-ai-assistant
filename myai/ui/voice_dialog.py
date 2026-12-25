@@ -57,7 +57,7 @@ class VoiceSettingsDialog(QDialog):
         layout.addLayout(form)
         note = QLabel("Доступны только голоса, установленные в Windows. Для русского произношения нужен русский голосовой пакет.")
         note.setWordWrap(True)
-        note.setStyleSheet("color: #9aa6b8;")
+        note.setObjectName("mutedLabel")
         layout.addWidget(note)
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)

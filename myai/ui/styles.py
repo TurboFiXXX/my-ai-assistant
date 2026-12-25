@@ -44,6 +44,7 @@ def dialog_stylesheet(theme="dark"):
             font-family: 'Segoe UI'; font-size: 10pt;
         }}
         QLabel {{ color: {c['text']}; }}
+        QLabel#mutedLabel {{ color: {c['muted']}; }}
         QLineEdit, QPlainTextEdit, QTextEdit, QTextBrowser, QListWidget,
         QComboBox, QSpinBox, QDoubleSpinBox {{
             background: {c['surface']}; color: {c['text']};
