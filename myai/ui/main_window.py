@@ -23,7 +23,6 @@ from ..config import (
 )
 from ..core.backup import create_data_backup, restore_data_backup, validate_backup_archive
 from ..core.database import Database
-from .integrations_dialog import IntegrationsDialog
 from ..core.documents import build_attached_document_context, extract_document_text
 from ..core.file_commands import parse_chat_file_command
 from ..core.memory import history_context, limit_chat_messages, maybe_remember_explicitly, memory_context
@@ -241,9 +240,6 @@ class MainWindow(QMainWindow):
     def open_computer_tools(self):
         ComputerToolsDialog(self, theme=self.theme).exec()
 
-    def open_integrations(self):
-        IntegrationsDialog(self, theme=self.theme).exec()
-
     def open_diagnostics(self):
         if self.diagnostics_worker is not None and self.diagnostics_worker.isRunning():
             if self.diagnostics_dialog is not None:
@@ -402,11 +398,6 @@ class MainWindow(QMainWindow):
         self.tools_button.setObjectName("newChatButton")
         self.tools_button.clicked.connect(self.open_computer_tools)
         side.addWidget(self.tools_button)
-        self.integrations_button = QPushButton("🔌  Центр интеграций")
-        self.integrations_button.setObjectName("newChatButton")
-        self.integrations_button.setToolTip("Подключения и возможности My AI Assistant")
-        self.integrations_button.clicked.connect(self.open_integrations)
-        side.addWidget(self.integrations_button)
         self.diagnostics_button = QPushButton("🩺  Самодиагностика")
         self.diagnostics_button.setObjectName("newChatButton")
         self.diagnostics_button.setToolTip("Проверить Ollama, модель, SQLite, каталоги, компоненты и свободное место")
