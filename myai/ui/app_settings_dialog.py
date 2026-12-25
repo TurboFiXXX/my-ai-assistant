@@ -64,6 +64,15 @@ class AppSettingsDialog(QDialog):
         )
         behavior_text.setWordWrap(True)
         behavior_layout.addWidget(behavior_text)
+        self.model_button = QPushButton("Настроить локальные и облачные модели")
+        self.model_button.clicked.connect(self._open_model_settings)
+        behavior_layout.addWidget(self.model_button)
+        self.diagnostics_button = QPushButton("Открыть самодиагностику")
+        self.diagnostics_button.clicked.connect(self._open_diagnostics)
+        behavior_layout.addWidget(self.diagnostics_button)
+        self.capabilities_button = QPushButton("Посмотреть возможности приложения")
+        self.capabilities_button.clicked.connect(self._open_capabilities)
+        behavior_layout.addWidget(self.capabilities_button)
         behavior_layout.addStretch()
         self.tabs.addTab(behavior, "Поведение")
 
@@ -100,6 +109,9 @@ class AppSettingsDialog(QDialog):
         )
         data_note.setWordWrap(True)
         data_form.addRow("", data_note)
+        self.memory_button = QPushButton("Открыть менеджер долговременной памяти")
+        self.memory_button.clicked.connect(self._open_memory_manager)
+        data_form.addRow("", self.memory_button)
         self.tabs.addTab(data, "Память и данные")
 
         about = QWidget()
@@ -125,6 +137,24 @@ class AppSettingsDialog(QDialog):
 
     def selected_theme(self):
         return self.theme_combo.currentData()
+
+    def _call_parent(self, method_name):
+        parent = self.parent()
+        callback = getattr(parent, method_name, None) if parent is not None else None
+        if callable(callback):
+            callback()
+
+    def _open_model_settings(self):
+        self._call_parent("open_model_settings")
+
+    def _open_diagnostics(self):
+        self._call_parent("open_diagnostics")
+
+    def _open_capabilities(self):
+        self._call_parent("open_capabilities")
+
+    def _open_memory_manager(self):
+        self._call_parent("open_memory_manager")
 
     def _open_voice_settings(self):
         if self.parent() is not None:
