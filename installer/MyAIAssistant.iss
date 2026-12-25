@@ -34,8 +34,8 @@ Name: "desktopicon"; Description: "Создать ярлык на рабочем
 Source: "..\dist_5_2_0_alpha1\MyAIAssistant\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\My AI Assistant"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\assets\alex.ico"
-Name: "{autodesktop}\My AI Assistant"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\assets\alex.ico"; Tasks: desktopicon
+Name: "{group}\My AI Assistant"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\_internal\assets\alex.ico"
+Name: "{autodesktop}\My AI Assistant"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\_internal\assets\alex.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Запустить My AI Assistant"; Flags: postinstall nowait skipifsilent

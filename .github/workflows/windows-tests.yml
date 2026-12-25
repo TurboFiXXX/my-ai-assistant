@@ -2,7 +2,7 @@ name: Windows tests
 
 on:
   push:
-    branches: [main, "automation/**", "fix/**"]
+    branches: [main, "automation/**", "fix/**", "ci/**"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -18,7 +18,7 @@ jobs:
   unit-tests:
     name: Python 3.11 / Windows
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -54,3 +54,152 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: python -m unittest discover -s tests -p "test_voice_workers.py" -v
+
+      - name: Run 5.1.1 compatibility checks
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -p "test_compatibility_511.py" -v
+
+      - name: Build Windows application with PyInstaller
+        run: >
+          python -m PyInstaller --noconfirm --clean
+          --distpath "dist_ci"
+          --workpath "build_ci"
+          MyAIAssistant_v5_2_0_modular.spec
+
+      - name: Verify packaged executable and icon
+        shell: pwsh
+        run: |
+          $exe = "dist_ci/MyAIAssistant/MyAIAssistant.exe"
+          $icon = "dist_ci/MyAIAssistant/_internal/assets/alex.ico"
+          if (!(Test-Path $exe)) { throw "PyInstaller executable missing: $exe" }
+          if (!(Test-Path $icon)) { throw "Packaged application icon missing: $icon" }
+          Write-Host "Verified packaged executable and icon."
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+
+      - name: Stage packaged application for installer
+        shell: pwsh
+        run: |
+          $source = "dist_ci/MyAIAssistant"
+          $destination = "dist_5_2_0_alpha1/MyAIAssistant"
+          if (!(Test-Path "$source/MyAIAssistant.exe")) { throw "Packaged executable missing: $source" }
+          New-Item -ItemType Directory -Force -Path $destination | Out-Null
+          Copy-Item -Path "$source/*" -Destination $destination -Recurse -Force
+          if (!(Test-Path "$destination/MyAIAssistant.exe")) { throw "Staged executable missing: $destination" }
+          Write-Host "Staged PyInstaller output for the existing installer script."
+
+      - name: Compile Windows installer
+        shell: pwsh
+        run: |
+          $iscc = Get-ChildItem -Path @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe",
+            "${env:ProgramFiles}\Inno Setup 6\ISCC.exe",
+            "${env:ProgramFiles}\Inno Setup 7\ISCC.exe"
+          ) -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (!$iscc) { throw "Inno Setup compiler (ISCC.exe) was not found." }
+          & $iscc.FullName "installer\MyAIAssistant.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed with exit code $LASTEXITCODE." }
+          $setup = "release_5_2_0_alpha1\MyAIAssistant_Setup_5.2.0-alpha1.exe"
+          if (!(Test-Path $setup)) { throw "Installer output missing: $setup" }
+          Write-Host "Verified installer: $setup"
+
+      - name: Verify upgrade preserves existing user data
+        shell: pwsh
+        run: |
+          $legacyInstaller = Join-Path $env:TEMP "MyAIAssistant_Setup_5.1.1.exe"
+          $legacyChecksum = "$legacyInstaller.sha256"
+          $legacyUrl = "https://github.com/TurboFiXXX/my-ai-assistant/releases/download/v5.1.1/MyAIAssistant_Setup_5.1.1.exe"
+          Invoke-WebRequest -Uri $legacyUrl -OutFile $legacyInstaller
+          Invoke-WebRequest -Uri "$legacyUrl.sha256" -OutFile $legacyChecksum
+          $expected = [regex]::Match((Get-Content $legacyChecksum -Raw), "[0-9a-fA-F]{64}").Value
+          if (!$expected) { throw "Stable installer checksum is missing or malformed." }
+          $actual = (Get-FileHash -Path $legacyInstaller -Algorithm SHA256).Hash
+          if ($actual -ne $expected.ToUpperInvariant()) { throw "Stable 5.1.1 installer SHA-256 mismatch." }
+
+          $silentArgs = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-")
+          $oldInstall = Start-Process -FilePath $legacyInstaller -ArgumentList $silentArgs -Wait -PassThru
+          if ($oldInstall.ExitCode -ne 0) { throw "Stable 5.1.1 installer failed: $($oldInstall.ExitCode)" }
+
+          # Запускаем именно установленную 5.1.1: база должна быть создана её кодом,
+          # а не искусственно созданной таблицей в тестовом скрипте.
+          $legacyExe = Join-Path $env:LOCALAPPDATA "Programs\MyAIAssistant\MyAIAssistant.exe"
+          if (!(Test-Path $legacyExe)) { throw "Installed 5.1.1 executable not found: $legacyExe" }
+          $legacyProcess = Start-Process -FilePath $legacyExe -PassThru
+          Start-Sleep -Seconds 12
+          $legacyProcess.Refresh()
+          if ($legacyProcess.HasExited) { throw "Installed 5.1.1 application exited during first-start database initialization." }
+          Stop-Process -Id $legacyProcess.Id -Force
+          Start-Sleep -Seconds 2
+
+          $dataDir = Join-Path $env:APPDATA "MyAIAssistant"
+          $filesDir = Join-Path $dataDir "Files"
+          $legacyDb = Join-Path $dataDir "assistant_memory.db"
+          if (!(Test-Path $legacyDb)) { throw "Version 5.1.1 did not create its SQLite database on first launch." }
+          New-Item -ItemType Directory -Force -Path $filesDir | Out-Null
+
+          @'
+          import os, sqlite3
+          from datetime import datetime
+          db = os.path.join(os.environ["APPDATA"], "MyAIAssistant", "assistant_memory.db")
+          con = sqlite3.connect(db)
+          try:
+              tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+              required = {"conversations", "messages", "long_term_memory"}
+              if not required.issubset(tables):
+                  raise SystemExit(f"5.1.1 database schema is incomplete: {sorted(tables)}")
+              now = datetime.now().isoformat(timespec="seconds")
+              con.execute("INSERT INTO conversations (id,title,created_at,updated_at) VALUES (?,?,?,?)",
+                          ("upgrade-probe-511", "Legacy 5.1.1 conversation", now, now))
+              con.execute("INSERT INTO messages (conversation_id,role,content,created_at) VALUES (?,?,?,?)",
+                          ("upgrade-probe-511", "user", "keep-message-from-511", now))
+              con.execute("INSERT INTO long_term_memory (category,content,source,created_at,updated_at) VALUES (?,?,?,?,?)",
+                          ("Тест", "keep-memory-from-511", "manual", now, now))
+              con.commit()
+              result = con.execute("PRAGMA quick_check").fetchone()
+              if not result or result[0].lower() != "ok":
+                  raise SystemExit(f"SQLite quick_check failed: {result}")
+          finally:
+              con.close()
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw "Could not seed or validate the real 5.1.1 database." }
+
+          [System.IO.File]::WriteAllText((Join-Path $dataDir "voice_settings.json"), '{"voice":"upgrade-probe","rate":2,"volume":91}', [System.Text.Encoding]::UTF8)
+          [System.IO.File]::WriteAllText((Join-Path $dataDir "personality_settings.json"), '{"name":"Alex upgrade probe"}', [System.Text.Encoding]::UTF8)
+          [System.IO.File]::WriteAllText((Join-Path $dataDir "theme_settings.json"), '{"theme":"light"}', [System.Text.Encoding]::UTF8)
+          [System.IO.File]::WriteAllText((Join-Path $filesDir "keep.txt"), "user-file-must-survive", [System.Text.Encoding]::UTF8)
+
+          $protected = @(
+            (Join-Path $dataDir "assistant_memory.db"),
+            (Join-Path $dataDir "voice_settings.json"),
+            (Join-Path $dataDir "personality_settings.json"),
+            (Join-Path $dataDir "theme_settings.json"),
+            (Join-Path $filesDir "keep.txt")
+          )
+          $before = @{}
+          foreach ($item in $protected) { $before[$item] = (Get-FileHash -Path $item -Algorithm SHA256).Hash }
+
+          $newSetup = "release_5_2_0_alpha1/MyAIAssistant_Setup_5.2.0-alpha1.exe"
+          $newInstall = Start-Process -FilePath (Resolve-Path $newSetup) -ArgumentList $silentArgs -Wait -PassThru
+          if ($newInstall.ExitCode -ne 0) { throw "5.2.0-alpha1 installer failed: $($newInstall.ExitCode)" }
+          foreach ($item in $protected) {
+            if (!(Test-Path $item)) { throw "User data disappeared during upgrade: $item" }
+            $after = (Get-FileHash -Path $item -Algorithm SHA256).Hash
+            if ($after -ne $before[$item]) { throw "User data changed during upgrade: $item" }
+          }
+
+          # Проверяем, что установщик сохранил резервные копии всех четырёх основных файлов
+          # и что их содержимое побайтно совпадает с состоянием до обновления.
+          $backupDir = Join-Path $dataDir "Backups"
+          foreach ($name in @("assistant_memory.db", "voice_settings.json", "personality_settings.json", "theme_settings.json")) {
+            $backup = Get-ChildItem -Path $backupDir -Filter "$name.*.bak" -ErrorAction SilentlyContinue |
+              Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if (!$backup) { throw "Pre-upgrade backup missing for $name" }
+            $source = Join-Path $dataDir $name
+            if ((Get-FileHash -Path $backup.FullName -Algorithm SHA256).Hash -ne $before[$source]) {
+              throw "Pre-upgrade backup content mismatch for $name"
+            }
+          }
+          Write-Host "Verified real 5.1.1 first-start schema/data, in-place 5.2.0-alpha1 upgrade, byte-for-byte data preservation, and all four pre-upgrade backups."

@@ -19,6 +19,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parent.parent
 PROBE = ROOT / "tests" / "_compat_probe.py"
 REAL_DATA_DIR = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "MyAIAssistant"
+LEGACY_SOURCE = ROOT / "my_ai_assistant_v5_1_1_test.py"
 DATA_FILES = (
     "assistant_memory.db", "voice_settings.json",
     "personality_settings.json", "theme_settings.json",
@@ -70,6 +71,7 @@ def run_probe(mode, appdata, extra_args=()):
 
 
 class Compatibility511Tests(unittest.TestCase):
+    @unittest.skipUnless(LEGACY_SOURCE.is_file(), "Нет исходного файла 5.1.1 для прямой проверки схемы")
     def test_schema_created_by_511_is_identical_for_tables(self):
         tmp, appdata, data = make_sandbox(from_real=False)
         try:
@@ -132,7 +134,7 @@ class Compatibility511Tests(unittest.TestCase):
         finally:
             tmp.cleanup()
 
-    @unittest.skipUnless(REAL_DATA_DIR.is_dir(), "Нет установленных данных 5.1.1")
+    @unittest.skipUnless(REAL_DATA_DIR.is_dir() and LEGACY_SOURCE.is_file(), "Нет установленных данных или исходного файла 5.1.1")
     def test_real_user_data_parity_511_vs_modular(self):
         tmp1, app1, _ = make_sandbox(from_real=True)
         tmp2, app2, _ = make_sandbox(from_real=True)
@@ -148,7 +150,7 @@ class Compatibility511Tests(unittest.TestCase):
             tmp1.cleanup()
             tmp2.cleanup()
 
-    @unittest.skipUnless(REAL_DATA_DIR.is_dir(), "Нет установленных данных 5.1.1")
+    @unittest.skipUnless(REAL_DATA_DIR.is_dir() and LEGACY_SOURCE.is_file(), "Нет установленных данных или исходного файла 5.1.1")
     def test_cross_version_backup_restore(self):
         tmp_old, app_old, _ = make_sandbox(from_real=True)
         tmp_new, app_new, _ = make_sandbox(from_real=True)
