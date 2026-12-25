@@ -95,6 +95,7 @@ class ModelSettingsDialog(QDialog):
         self.pages.addWidget(cloud_page)
 
         self.provider_combo.currentIndexChanged.connect(self.pages.setCurrentIndex)
+        self.pages.setCurrentIndex(self.provider_combo.currentIndex())
         footer = QHBoxLayout()
         footer.addStretch()
         cancel = QPushButton("Отмена")
