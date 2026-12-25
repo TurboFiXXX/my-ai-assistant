@@ -56,6 +56,7 @@ class PersonalitySettingsDialog(QDialog):
             "Изменения сохраняются локально и применяются к следующим ответам."
         )
         intro.setWordWrap(True)
+        intro.setObjectName("dialogDescription")
         layout.addWidget(intro)
 
         form = QFormLayout()
@@ -124,6 +125,7 @@ class PersonalitySettingsDialog(QDialog):
             "в человека и не даёт ей дополнительных прав на компьютере."
         )
         note.setWordWrap(True)
+        note.setObjectName("dialogDescription")
         layout.addWidget(note)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
