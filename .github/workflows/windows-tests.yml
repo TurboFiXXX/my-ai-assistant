@@ -111,6 +111,14 @@ jobs:
           if (!(Test-Path $setup)) { throw "Installer output missing: $setup" }
           Write-Host "Verified installer: $setup"
 
+      - name: Upload Windows installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyAIAssistant-5.2.0-alpha1-Windows-Setup
+          path: release_5_2_0_alpha1/MyAIAssistant_Setup_5.2.0-alpha1.exe
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Verify upgrade preserves existing user data
         shell: pwsh
         run: |
