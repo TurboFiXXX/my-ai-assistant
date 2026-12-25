@@ -286,6 +286,19 @@ class DatabaseAndMemoryTests(unittest.TestCase):
 
 
 class ChatContextTests(unittest.TestCase):
+    def test_context_char_budget_reserves_space_for_output_and_safety(self):
+        self.assertEqual(memory.context_char_budget(4096, 2048), 4800)
+        self.assertEqual(memory.context_char_budget(2048, 2048), 0)
+        self.assertEqual(memory.context_char_budget(4096, 512), 8640)
+
+    def test_context_char_budget_caps_large_windows_and_rejects_bad_ratio(self):
+        self.assertEqual(
+            memory.context_char_budget(32768, 1024),
+            memory.MAX_TOTAL_REQUEST_CHARS,
+        )
+        with self.assertRaisesRegex(ValueError, "положительным"):
+            memory.context_char_budget(4096, 1024, chars_per_token=0)
+
     def test_keeps_system_latest_and_recent_messages_within_budget(self):
         messages = [
             {"role": "system", "content": "system prompt"},

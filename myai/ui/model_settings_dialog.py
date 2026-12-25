@@ -139,8 +139,9 @@ class ModelSettingsDialog(QDialog):
         generation_form.addRow("Максимум ответа", self.max_tokens_spin)
         generation_note = QLabel(
             "Температура и Top-p применяются к обеим платформам. "
-            "Контекст задаётся только для Ollama; для облачной модели размер контекста "
-            "определяется самим API-провайдером. Лимит ответа передаётся как max_tokens."
+            "Контекст задаётся только для Ollama; история локального чата автоматически "
+            "подстраивается под него с резервом на ответ (оценка по символам, не точный токенизатор). "
+            "Для облачной модели размер контекста определяется API-провайдером."
         )
         generation_note.setObjectName("dialogDescription")
         generation_note.setWordWrap(True)

@@ -26,7 +26,10 @@ from ..core.backup import create_data_backup, restore_data_backup, validate_back
 from ..core.database import Database
 from ..core.documents import build_attached_document_context, extract_document_text
 from ..core.file_commands import parse_chat_file_command
-from ..core.memory import history_context, limit_chat_messages, maybe_remember_explicitly, memory_context
+from ..core.memory import (
+    history_context, limit_chat_messages, maybe_remember_explicitly,
+    memory_context, context_char_budget, MAX_TOTAL_REQUEST_CHARS,
+)
 from ..core.secrets_store import load_api_key
 from ..core.text_utils import strip_outer_code_fence
 from ..version import version_tuple
@@ -1182,10 +1185,21 @@ class MainWindow(QMainWindow):
                 "role": "system",
                 "content": build_system_prompt(self.personality) + "\n\n" + extra_context,
             }
-        # Общий лимит учитывает системный промпт, память, найденные фрагменты,
-        # текущий запрос и вложения; полный текущий запрос не обрезается.
-        request_messages = limit_chat_messages(request_source)
+        # У локальной модели ограничиваем историю с учётом её контекстного окна
+        # и резерва на ответ. Облачные модели сохраняют общий лимит: их контекст
+        # зависит от конкретного API и не должен выводиться из параметров Ollama.
         generation_settings = load_generation_settings()
+        if provider == "ollama":
+            prompt_budget = context_char_budget(
+                generation_settings["num_ctx"], generation_settings["max_tokens"]
+            )
+        else:
+            prompt_budget = MAX_TOTAL_REQUEST_CHARS
+        # Системный промпт и последний запрос остаются целыми; сокращается только
+        # старая история, если суммарный объём превышает оценочный бюджет.
+        request_messages = limit_chat_messages(
+            request_source, max_total_chars=prompt_budget
+        )
         self.worker = ChatWorker(
             model, request_messages, provider_settings=provider_settings,
             api_key=api_key, generation_settings=generation_settings,

@@ -108,6 +108,26 @@ MAX_RECENT_HISTORY_CHARS = 24000
 MAX_TOTAL_REQUEST_CHARS = 80000
 
 
+def context_char_budget(context_tokens, max_output_tokens, *, chars_per_token=2.5, safety_tokens=128):
+    """Estimate a conservative prompt character budget for a local model.
+
+    Character-to-token ratios vary by language and content. This estimate reserves
+    output capacity and a small safety margin; Ollama remains the final authority
+    on the actual token window.
+    """
+    try:
+        context_tokens = max(0, int(context_tokens))
+        max_output_tokens = max(0, int(max_output_tokens))
+        safety_tokens = max(0, int(safety_tokens))
+        chars_per_token = float(chars_per_token)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Размер контекста и лимит ответа должны быть числами.") from exc
+    if chars_per_token <= 0:
+        raise ValueError("Коэффициент символов на токен должен быть положительным.")
+    available_tokens = max(0, context_tokens - max_output_tokens - safety_tokens)
+    return min(MAX_TOTAL_REQUEST_CHARS, int(available_tokens * chars_per_token))
+
+
 def limit_chat_messages(
     messages,
     max_history_chars=MAX_RECENT_HISTORY_CHARS,
