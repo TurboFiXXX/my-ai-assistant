@@ -140,6 +140,52 @@ def load_model_settings():
     return {"provider": "ollama", "local_model": DEFAULT_MODEL}
 
 
+def save_provider_settings(cloud_settings, model_settings):
+    """Persist the cloud and selected-model settings as one recoverable update.
+
+    Each JSON file is atomically replaced. If the second write fails, restore
+    the exact previous bytes (or remove a file that did not previously exist).
+    """
+    paths = (CLOUD_SETTINGS_PATH, MODEL_SETTINGS_PATH)
+    previous = {
+        path: path.read_bytes() if path.exists() else None
+        for path in paths
+    }
+    try:
+        save_cloud_settings(cloud_settings)
+        save_model_settings(model_settings)
+    except Exception as save_error:
+        try:
+            for path, content in previous.items():
+                if content is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    temporary_path = None
+                    try:
+                        with tempfile.NamedTemporaryFile(
+                            mode="wb", dir=str(path.parent),
+                            prefix=f".{path.name}.", suffix=".rollback.tmp",
+                            delete=False,
+                        ) as handle:
+                            temporary_path = Path(handle.name)
+                            handle.write(content)
+                            handle.flush()
+                            os.fsync(handle.fileno())
+                        os.replace(temporary_path, path)
+                    finally:
+                        if temporary_path is not None:
+                            try:
+                                temporary_path.unlink(missing_ok=True)
+                            except OSError:
+                                pass
+        except Exception as rollback_error:
+            raise RuntimeError(
+                "Не удалось сохранить настройки и восстановить их прежнее состояние."
+            ) from rollback_error
+        raise save_error
+
+
 def save_model_settings(settings):
     """Сохраняет только несекретные параметры выбора модели и провайдера."""
     provider = settings.get("provider", "ollama")
@@ -291,7 +337,7 @@ __all__ = [
     "VOICE_SETTINGS_PATH", "PERSONALITY_SETTINGS_PATH", "THEME_SETTINGS_PATH", "MODEL_SETTINGS_PATH",
     "MIGRATED_FILES", "DEFAULT_PERSONALITY",
     "legacy_directories", "migrate_legacy_user_data", "vosk_model_candidates",
-    "load_theme_setting", "save_theme_setting", "load_model_settings", "save_model_settings", "load_cloud_settings", "save_cloud_settings",
+    "load_theme_setting", "save_theme_setting", "load_model_settings", "save_model_settings", "load_cloud_settings", "save_cloud_settings", "save_provider_settings",
     "load_personality_settings", "save_personality_settings", "build_system_prompt",
     "load_voice_settings", "save_voice_settings",
 ]

@@ -8,7 +8,7 @@ from PySide6.QtCore import Qt
 
 from ..config import (
     DEFAULT_MODEL, load_model_settings, save_model_settings,
-    load_cloud_settings, save_cloud_settings,
+    load_cloud_settings, save_provider_settings,
 )
 from ..workers.ollama_workers import ModelFetchWorker, CloudVerifyWorker
 from ..core.model_providers import verify_cloud_connection, normalize_api_base_url
@@ -245,7 +245,14 @@ class ModelSettingsDialog(QDialog):
             if not local_model:
                 QMessageBox.warning(self, "Настройки моделей", "Сначала установи модель в Ollama.")
                 return
-            save_model_settings({"provider": "ollama", "local_model": local_model})
+            try:
+                save_model_settings({"provider": "ollama", "local_model": local_model})
+            except Exception as exc:
+                QMessageBox.critical(
+                    self, "Не удалось сохранить настройки",
+                    f"Настройки локальной модели не сохранены.\n\n{exc}",
+                )
+                return
         else:
             base_url = self.base_url.text().strip()
             model = self.cloud_model.text().strip()
@@ -266,6 +273,25 @@ class ModelSettingsDialog(QDialog):
             except Exception as exc:
                 QMessageBox.critical(self, "Защищённое хранилище", str(exc))
                 return
-            save_cloud_settings({"provider": "openai_compatible", "service": self.service_combo.currentData(), "base_url": base_url, "model": model})
-            save_model_settings({"provider": "openai_compatible", "local_model": self._model_settings.get("local_model", DEFAULT_MODEL)})
+            try:
+                save_provider_settings(
+                    {
+                        "provider": "openai_compatible",
+                        "service": self.service_combo.currentData(),
+                        "base_url": base_url,
+                        "model": model,
+                    },
+                    {
+                        "provider": "openai_compatible",
+                        "local_model": self._model_settings.get("local_model", DEFAULT_MODEL),
+                    },
+                )
+            except Exception as exc:
+                QMessageBox.critical(
+                    self, "Не удалось сохранить настройки",
+                    "Настройки облачной модели не сохранены. "
+                    "Прежние параметры подключения восстановлены, если запись "
+                    f"завершилась с ошибкой.\\n\\n{exc}",
+                )
+                return
         self.accept()

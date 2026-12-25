@@ -157,6 +157,31 @@ class CloudProviderTests(unittest.TestCase):
             self.assertEqual(saved["local_model"], "qwen3:8b")
             self.assertNotEqual(path, config.DB_PATH)
 
+    def test_provider_settings_roll_back_first_file_if_second_write_fails(self):
+        from pathlib import Path
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            cloud_path = Path(temp_dir) / "cloud_settings.json"
+            model_path = Path(temp_dir) / "model_settings.json"
+            cloud_before = b'{"service":"previous"}'
+            model_before = b'{"provider":"ollama"}'
+            cloud_path.write_bytes(cloud_before)
+            model_path.write_bytes(model_before)
+            with patch.object(config, "CLOUD_SETTINGS_PATH", cloud_path), patch.object(
+                config, "MODEL_SETTINGS_PATH", model_path
+            ), patch.object(
+                config, "save_model_settings", side_effect=OSError("simulated disk failure")
+            ):
+                with self.assertRaisesRegex(OSError, "simulated disk failure"):
+                    config.save_provider_settings(
+                        {"service": "custom", "base_url": "https://api.example.test/v1", "model": "demo"},
+                        {"provider": "openai_compatible", "local_model": "qwen3:8b"},
+                    )
+            self.assertEqual(cloud_path.read_bytes(), cloud_before)
+            self.assertEqual(model_path.read_bytes(), model_before)
+            self.assertEqual(list(Path(temp_dir).glob(".*.rollback.tmp")), [])
+
     def test_atomic_settings_write_preserves_previous_file_on_replace_failure(self):
         from pathlib import Path
         import tempfile

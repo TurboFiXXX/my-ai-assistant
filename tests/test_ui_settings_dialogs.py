@@ -120,6 +120,22 @@ class SettingsDialogTests(unittest.TestCase):
         self.assertEqual(dialog.base_url.text(), custom_url)
         dialog.close()
 
+    @patch("myai.ui.model_settings_dialog.QMessageBox.critical")
+    @patch("myai.ui.model_settings_dialog.save_model_settings", side_effect=OSError("disk is full"))
+    def test_model_dialog_reports_local_settings_write_failure(
+        self, _save_settings, critical
+    ):
+        dialog = ModelSettingsDialog(theme="dark")
+        if dialog._model_fetch_worker is not None:
+            self.assertTrue(dialog._model_fetch_worker.wait(7000))
+            self.app.processEvents()
+        dialog.local_model_combo.setCurrentText("qwen3:8b")
+        dialog.save()
+        critical.assert_called_once()
+        self.assertIn("disk is full", critical.call_args.args[2])
+        self.assertFalse(dialog.result() == dialog.Accepted)
+        dialog.close()
+
     def test_model_dialog_cannot_close_while_worker_is_running(self):
         class RunningWorker:
             running = True
