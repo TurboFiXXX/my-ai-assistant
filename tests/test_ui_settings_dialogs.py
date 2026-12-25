@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QComboBox, QTabWidget
+from PySide6.QtWidgets import QApplication, QLabel, QComboBox, QTabWidget
 from myai.ui.app_settings_dialog import AppSettingsDialog
 from myai.ui.model_settings_dialog import ModelSettingsDialog
 from myai.ui.main_window import header_visibility_for_width
@@ -38,8 +38,8 @@ class SettingsDialogTests(unittest.TestCase):
             ["Внешний вид", "Поведение", "Голос и общение", "Память и данные", "О приложении"],
         )
         self.assertEqual(dialog.selected_theme(), "light")
-        self.assertEqual(dialog.findChild(__import__("PySide6.QtWidgets", fromlist=["QLabel"]).QLabel, "dialogTitle").text(), "Настройки приложения")
-        self.assertEqual(dialog.findChild(__import__("PySide6.QtWidgets", fromlist=["QLabel"]).QLabel, "dialogDescription").objectName(), "dialogDescription")
+        self.assertEqual(dialog.findChild(QLabel, "dialogTitle").text(), "Настройки приложения")
+        self.assertEqual(dialog.findChild(QLabel, "dialogDescription").objectName(), "dialogDescription")
         self.assertIn("assistant_memory.db", dialog.database_path.text())
         dialog.close()
 
