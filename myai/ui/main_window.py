@@ -1530,7 +1530,7 @@ def main():
     icon_path = APP_DIR / "assets" / "alex.ico"
     if icon_path.is_file():
         app.setWindowIcon(QIcon(str(icon_path)))
-    app.setFont(QFont("Segoe UI", 10))
+    app.setFont(QFont("Segoe UI Variable", 10.5))
     window = MainWindow()
     window.show()
     sys.exit(app.exec())

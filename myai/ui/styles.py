@@ -3,6 +3,10 @@
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QGraphicsDropShadowEffect, QWidget
 
+# A close Windows-native equivalent to the clean, compact ChatGPT typography.
+UI_FONT_FAMILY = "'Segoe UI Variable', 'Segoe UI', sans-serif"
+UI_FONT_POINT_SIZE = 10.5  # approximately 14 px at 96 DPI
+
 PALETTES = {
     "light": {
         "sidebar": "rgba(235, 242, 249, 224)", "main": "#eaf0f6",
@@ -69,9 +73,9 @@ def dialog_stylesheet(theme="dark"):
         QDialog {{
             background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
                 stop:0 {c['main']}, stop:0.55 {c['sidebar']}, stop:1 {c['main']});
-            color: {c['text']}; font-family: 'Segoe UI'; font-size: 10pt;
+            color: {c['text']}; font-family: {UI_FONT_FAMILY}; font-size: {UI_FONT_POINT_SIZE}pt;
         }}
-        QDialog QWidget {{ font-family: 'Segoe UI'; font-size: 10pt; }}
+        QDialog QWidget {{ font-family: {UI_FONT_FAMILY}; font-size: {UI_FONT_POINT_SIZE}pt; }}
         QDialog QWidget#settingsPage {{
             background: {c['surface']}; color: {c['text']};
             border: 1px solid {c['border']}; border-radius: 16px;
@@ -83,7 +87,7 @@ def dialog_stylesheet(theme="dark"):
         QLabel {{ color: {c['text']}; }}
         QLabel#mutedLabel, QLabel#dialogDescription {{ color: {c['muted']}; }}
         QLabel#dialogTitle {{
-            color: {c['text']}; font-size: 19pt; font-weight: 700;
+            color: {c['text']}; font-size: 16pt; font-weight: 650;
             padding-bottom: 2px;
         }}
         QLineEdit, QPlainTextEdit, QTextEdit, QTextBrowser, QListWidget,
@@ -244,8 +248,8 @@ def dialog_stylesheet(theme="dark"):
 def markdown_stylesheet(theme="dark"):
     c = palette(theme)
     return f"""
-        body {{ color: {c['text']}; line-height: 1.5; }}
-        h1, h2, h3 {{ color: {c['text']}; margin-top: 13px; margin-bottom: 7px; }}
+        body {{ font-family: {UI_FONT_FAMILY}; font-size: {UI_FONT_POINT_SIZE}pt; color: {c['text']}; line-height: 1.55; }}
+        h1, h2, h3 {{ font-family: {UI_FONT_FAMILY}; color: {c['text']}; margin-top: 13px; margin-bottom: 7px; }}
         p {{ margin-top: 4px; margin-bottom: 9px; }}
         pre {{
             background-color: {c['code_bg']}; border: 1px solid {c['code_border']};
@@ -278,7 +282,7 @@ def main_window_stylesheet(theme="dark"):
     )
     return f"""
         QWidget {{
-            font-family: 'Segoe UI'; font-size: 10pt; color: {c['text']};
+            font-family: {UI_FONT_FAMILY}; font-size: {UI_FONT_POINT_SIZE}pt; color: {c['text']};
         }}
         QMainWindow, #central {{ background: {backdrop}; }}
         #mainArea {{ background: transparent; }}
@@ -301,7 +305,7 @@ def main_window_stylesheet(theme="dark"):
         #chatTitle {{ padding-right: 10px; font-size: 11pt; font-weight: 700; color: {c['text']}; }}
         #status, #hint {{ color: {c['muted']}; font-size: 8pt; }}
         #composerInner {{ min-width: 0px; max-width: 1040px; }}
-        #messageInput {{ min-height: 34px; font-size: 10pt; }}
+        #messageInput {{ min-height: 34px; font-size: {UI_FONT_POINT_SIZE}pt; }}
         #attachmentBar {{ background: transparent; border: none; }}
         #attachmentCount {{ color: {c['muted']}; font-size: 8pt; font-weight: 650; }}
         #attachmentChip, #clearAttachmentsButton {{
