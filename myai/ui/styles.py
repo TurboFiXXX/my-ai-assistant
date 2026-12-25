@@ -88,12 +88,16 @@ def dialog_stylesheet(theme="dark"):
             border: 1px solid {c['border']}; border-radius: 12px; padding: 9px 11px;
             selection-background-color: {c['accent']};
         }}
-        QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QComboBox:focus {{
+        QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QTextBrowser:focus,
+        QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {{
             border: 1px solid {c['accent']};
         }}
-        QListWidget {{ padding: 7px; }}
-        QListWidget::item {{ padding: 8px; border-radius: 8px; }}
-        QListWidget::item:selected {{ background: {c['surface2']}; color: {c['text']}; }}
+        QLineEdit:read-only {{ background: {c['surface2']}; color: {c['muted']}; }}
+        QLineEdit::placeholder {{ color: {c['muted']}; }}
+        QListWidget {{ padding: 7px; outline: none; }}
+        QListWidget::item {{ padding: 10px 11px; border-radius: 9px; margin: 2px 0; }}
+        QListWidget::item:hover {{ background: {c['surface2']}; }}
+        QListWidget::item:selected {{ background: {c['user']}; color: {c['text']}; border: 1px solid {c['accent']}; }}
         QPushButton {{
             background: {c['surface2']}; border: 1px solid {c['border']};
             border-radius: 12px; padding: 9px 15px; color: {c['text']};
@@ -134,9 +138,14 @@ def dialog_stylesheet(theme="dark"):
         QTableWidget, QTreeWidget, QTableView {{
             background: {c['surface']}; alternate-background-color: {c['surface2']};
             color: {c['text']}; gridline-color: {c['border']};
-            border: 1px solid {c['border']}; border-radius: 11px;
-            selection-background-color: {c['user']};
+            border: 1px solid {c['border']}; border-radius: 12px;
+            selection-background-color: {c['user']}; outline: none;
         }}
+        QTableWidget::item, QTreeWidget::item {{ padding: 7px; }}
+        QTableWidget::item:selected, QTreeWidget::item:selected {{
+            background: {c['user']}; color: {c['text']};
+        }}
+        QHeaderView {{ background: transparent; }}
         QHeaderView::section {{
             background: {c['surface2']}; color: {c['text']};
             border: none; border-bottom: 1px solid {c['border']};
@@ -154,7 +163,27 @@ def dialog_stylesheet(theme="dark"):
             border-radius: 14px; margin-top: 12px; padding: 15px 11px 10px;
         }}
         QGroupBox::title {{ subcontrol-origin: margin; left: 12px; padding: 0 5px; }}
+        QDialogButtonBox {{ button-layout: 0; }}
+        QDialogButtonBox QPushButton {{ min-width: 88px; }}
+        QDialogButtonBox QPushButton[primary="true"] {{
+            background: {c['accent']}; color: #183047;
+            border: 1px solid transparent; font-weight: 700;
+        }}
+        QDialogButtonBox QPushButton[primary="true"]:hover {{
+            background: {c['accent_hover']};
+        }}
+        QProgressBar {{
+            background: {c['surface2']}; color: {c['text']};
+            border: 1px solid {c['border']}; border-radius: 7px;
+            text-align: center; min-height: 12px;
+        }}
+        QProgressBar::chunk {{ background: {c['accent']}; border-radius: 6px; }}
         QCheckBox, QRadioButton {{ color: {c['text']}; spacing: 8px; }}
+        QCheckBox:hover, QRadioButton:hover {{ color: {c['accent_hover']}; }}
+        QSlider::groove:vertical {{ width: 6px; background: {c['border']}; border-radius: 3px; }}
+        QSlider::handle:vertical {{
+            background: {c['accent']}; height: 14px; margin: 0 -5px; border-radius: 7px;
+        }}
         QComboBox QAbstractItemView {{
             background: {c['surface2']}; color: {c['text']};
             selection-background-color: {c['user']}; border: 1px solid {c['border']};

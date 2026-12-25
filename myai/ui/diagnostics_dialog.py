@@ -59,6 +59,7 @@ class DiagnosticsDialog(QDialog):
 
         buttons = QHBoxLayout()
         self.save_button = QPushButton("Сохранить отчёт TXT")
+        self.save_button.setProperty("primary", True)
         self.save_button.setEnabled(False)
         self.save_button.clicked.connect(self.save_report)
         buttons.addWidget(self.save_button)

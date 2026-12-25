@@ -33,6 +33,9 @@ class FrostedSurfaceTests(unittest.TestCase):
             self.assertIn("QWidget#settingsPage", stylesheet)
             self.assertIn("QFrame#glassCard", stylesheet)
             self.assertIn('QPushButton[primary="true"]', stylesheet)
+            self.assertIn('QDialogButtonBox QPushButton[primary="true"]', stylesheet)
+            self.assertIn("QProgressBar::chunk", stylesheet)
+            self.assertIn("QTableWidget::item:selected", stylesheet)
             self.assertIn("QTabWidget::pane", stylesheet)
 
     def test_shadow_is_attached_and_refreshed_for_theme(self):

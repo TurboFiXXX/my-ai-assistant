@@ -54,6 +54,7 @@ class SafeTextEditorDialog(QDialog):
 
         buttons = QHBoxLayout()
         save_btn = QPushButton("Сохранить")
+        save_btn.setProperty("primary", True)
         save_btn.clicked.connect(self.save_file)
         cancel_btn = QPushButton("Отмена")
         cancel_btn.clicked.connect(self.reject)
@@ -148,6 +149,7 @@ class FileChangeReviewDialog(QDialog):
 
         buttons = QHBoxLayout()
         save_btn = QPushButton("Подтвердить и сохранить")
+        save_btn.setProperty("primary", True)
         save_btn.clicked.connect(self.save_proposal)
         cancel_btn = QPushButton("Отмена")
         cancel_btn.clicked.connect(self.reject)

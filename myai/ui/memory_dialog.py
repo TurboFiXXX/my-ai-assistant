@@ -68,6 +68,7 @@ class MemoryDialog(QDialog):
         self.delete_btn = QPushButton("Удалить")
         self.dedupe_btn = QPushButton("Проверить дубликаты")
         save_btn = QPushButton("Сохранить")
+        save_btn.setProperty("primary", True)
         cancel_btn = QPushButton("Отмена")
         for b in (self.add_btn, self.edit_btn, self.delete_btn, self.dedupe_btn):
             buttons.addWidget(b)
