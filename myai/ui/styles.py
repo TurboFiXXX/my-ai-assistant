@@ -108,6 +108,44 @@ def dialog_stylesheet(theme="dark"):
         QSlider::handle:horizontal {{
             background: {c['accent']}; width: 14px; margin: -5px 0; border-radius: 7px;
         }}
+        QToolButton {{
+            color: {c['text']}; background: transparent;
+            border: 1px solid transparent; border-radius: 9px; padding: 6px 9px;
+        }}
+        QToolButton:hover {{
+            background: {c['surface2']}; border: 1px solid {c['border']};
+        }}
+        QMenu {{
+            background: {c['surface2']}; color: {c['text']};
+            border: 1px solid {c['border']}; border-radius: 11px; padding: 5px;
+        }}
+        QMenu::item {{ padding: 7px 24px 7px 12px; border-radius: 7px; }}
+        QMenu::item:selected {{ background: {c['user']}; color: {c['text']}; }}
+        QScrollBar:vertical {{
+            background: transparent; width: 9px; margin: 3px 1px;
+        }}
+        QScrollBar::handle:vertical {{
+            background: {c['border']}; min-height: 28px; border-radius: 4px;
+        }}
+        QScrollBar::handle:vertical:hover {{ background: {c['accent']}; }}
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+        QScrollBar:horizontal {{
+            background: transparent; height: 9px; margin: 1px 3px;
+        }}
+        QScrollBar::handle:horizontal {{
+            background: {c['border']}; min-width: 28px; border-radius: 4px;
+        }}
+        QScrollBar::handle:horizontal:hover {{ background: {c['accent']}; }}
+        QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
+        QSplitter::handle {{ background: {c['border']}; }}
+        QSplitter::handle:hover {{ background: {c['accent']}; }}
+        QCheckBox::indicator, QRadioButton::indicator {{
+            width: 15px; height: 15px; border-radius: 5px;
+            background: {c['surface']}; border: 1px solid {c['border']};
+        }}
+        QCheckBox::indicator:checked, QRadioButton::indicator:checked {{
+            background: {c['accent']}; border: 1px solid {c['accent']};
+        }}
         QToolTip {{
             background: {c['surface2']}; color: {c['text']};
             border: 1px solid {c['border']}; padding: 7px; border-radius: 7px;
