@@ -89,5 +89,30 @@ class CloudProviderTests(unittest.TestCase):
             secrets_store._dpapi_transform(b"secret", True)
 
 
+    @unittest.skipUnless(__import__("os").name == "nt", "DPAPI round-trip test is Windows-only")
+    def test_dpapi_round_trip_with_isolated_store(self):
+        from pathlib import Path
+        import tempfile
+
+        test_key = "unit-test-dpapi-key-not-a-real-credential"
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+            key_file = data_dir / "cloud_api_key.dpapi"
+            with patch.object(secrets_store, "DATA_DIR", data_dir), patch.object(
+                secrets_store, "_KEY_FILE", key_file
+            ):
+                secrets_store.save_api_key(test_key)
+                self.assertTrue(key_file.is_file())
+                encrypted = key_file.read_bytes()
+                self.assertTrue(encrypted)
+                self.assertNotEqual(encrypted, test_key.encode("utf-8"))
+                self.assertNotIn(test_key.encode("utf-8"), encrypted)
+                self.assertEqual(secrets_store.load_api_key(), test_key)
+
+                secrets_store.delete_api_key()
+                self.assertFalse(key_file.exists())
+                self.assertEqual(secrets_store.load_api_key(), "")
+
+
 if __name__ == "__main__":
     unittest.main()
