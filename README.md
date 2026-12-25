@@ -12,6 +12,17 @@ My AI Assistant — проект персонального ИИ-помощни�
 > **Текущая версия:** 5.2.0-alpha1  
 > **Статус:** активная разработка и тестирование.
 
+ <h2 align="center">Интерфейс приложения</h2>
+
+<p align="center">
+  <img src="assets/screenshot-main.png"
+       alt="Интерфейс My AI Assistant 5.2.0-alpha1"
+       width="100%">
+</p>
+
+<p align="center">
+  <em>My AI Assistant 5.2.0-alpha1 — Windows Edition</em>
+</p>
 ---
 
 ## Основные возможности
