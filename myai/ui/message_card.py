@@ -83,8 +83,7 @@ class MessageCard(QFrame):
 
         content_wrap = QWidget()
         content_wrap.setObjectName("assistantMessage" if role == "assistant" else "userMessage")
-        if role == "user":
-            apply_frosted_shadow(content_wrap, theme)
+        apply_frosted_shadow(content_wrap, theme)
         content_wrap.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         content_wrap.setMaximumWidth(1100 if role == "assistant" else 680)
         content_layout = QVBoxLayout(content_wrap)
@@ -155,8 +154,7 @@ class MessageCard(QFrame):
 
     def apply_theme(self, theme):
         self.theme = theme
-        if self.role == "user":
-            apply_frosted_shadow(self.content_wrap, theme)
+        apply_frosted_shadow(self.content_wrap, theme)
         self.body.document().setDefaultStyleSheet(markdown_stylesheet(theme))
         self.code_highlighter.set_theme(theme)
         self.adjust_height()
