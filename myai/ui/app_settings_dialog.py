@@ -1,0 +1,148 @@
+"""Отдельный центр настроек приложения My AI Assistant 6.0."""
+
+from PySide6.QtWidgets import (
+    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QTabWidget,
+    QWidget, QComboBox, QFormLayout, QLineEdit,
+)
+
+from ..config import APP_VERSION, DATA_DIR, DB_PATH
+
+
+class AppSettingsDialog(QDialog):
+    """Настройки приложения, отделённые от настроек языковых моделей."""
+
+    def __init__(self, parent=None, theme="dark"):
+        super().__init__(parent)
+        self._theme = theme
+        self.setWindowTitle("Настройки приложения")
+        self.setMinimumSize(620, 480)
+        self.resize(700, 540)
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(22, 20, 22, 20)
+        root.setSpacing(14)
+
+        title = QLabel("Настройки приложения")
+        title.setStyleSheet("font-size: 19pt; font-weight: 700;")
+        root.addWidget(title)
+        subtitle = QLabel(
+            "Общие параметры интерфейса и приложения. Настройки моделей "
+            "будут находиться в отдельном разделе."
+        )
+        subtitle.setWordWrap(True)
+        root.addWidget(subtitle)
+
+        self.tabs = QTabWidget()
+        root.addWidget(self.tabs, 1)
+
+        appearance = QWidget()
+        appearance_form = QFormLayout(appearance)
+        appearance_form.setContentsMargins(16, 18, 16, 16)
+        appearance_form.setSpacing(14)
+        self.theme_combo = QComboBox()
+        self.theme_combo.addItem("Светлая", "light")
+        self.theme_combo.addItem("Тёмная", "dark")
+        self.theme_combo.setCurrentIndex(0 if theme == "light" else 1)
+        appearance_form.addRow("Оформление", self.theme_combo)
+        appearance_note = QLabel(
+            "Используется визуальная система Premium Frosted Glass. "
+            "Изменение темы применяется после нажатия «Сохранить»."
+        )
+        appearance_note.setWordWrap(True)
+        appearance_form.addRow("", appearance_note)
+        self.tabs.addTab(appearance, "Внешний вид")
+
+        behavior = QWidget()
+        behavior_layout = QVBoxLayout(behavior)
+        behavior_layout.setContentsMargins(16, 18, 16, 16)
+        behavior_text = QLabel(
+            "Приложение сохраняет текущие безопасные сценарии работы: "
+            "операции с пользовательскими файлами проходят через существующие "
+            "проверки и подтверждения. Новые переключатели поведения будут "
+            "добавляться только вместе с реально работающими функциями."
+        )
+        behavior_text.setWordWrap(True)
+        behavior_layout.addWidget(behavior_text)
+        behavior_layout.addStretch()
+        self.tabs.addTab(behavior, "Поведение")
+
+        communication = QWidget()
+        communication_layout = QVBoxLayout(communication)
+        communication_layout.setContentsMargins(16, 18, 16, 16)
+        communication_text = QLabel(
+            "Голосовые параметры и характер Алекса сохраняются в отдельных "
+            "настройках и не смешиваются с настройками языковых моделей."
+        )
+        communication_text.setWordWrap(True)
+        communication_layout.addWidget(communication_text)
+        self.voice_button = QPushButton("Открыть настройки голоса")
+        self.voice_button.clicked.connect(self._open_voice_settings)
+        communication_layout.addWidget(self.voice_button)
+        self.personality_button = QPushButton("Настроить характер Алекса")
+        self.personality_button.clicked.connect(self._open_personality_settings)
+        communication_layout.addWidget(self.personality_button)
+        communication_layout.addStretch()
+        self.tabs.addTab(communication, "Голос и общение")
+
+        data = QWidget()
+        data_form = QFormLayout(data)
+        data_form.setContentsMargins(16, 18, 16, 16)
+        self.data_path = QLineEdit(str(DATA_DIR))
+        self.data_path.setReadOnly(True)
+        self.database_path = QLineEdit(str(DB_PATH))
+        self.database_path.setReadOnly(True)
+        data_form.addRow("Папка данных", self.data_path)
+        data_form.addRow("Файл долговременной памяти", self.database_path)
+        data_note = QLabel(
+            "Переключение языковой модели не изменяет и не пересоздаёт "
+            "assistant_memory.db."
+        )
+        data_note.setWordWrap(True)
+        data_form.addRow("", data_note)
+        self.tabs.addTab(data, "Память и данные")
+
+        about = QWidget()
+        about_form = QFormLayout(about)
+        about_form.setContentsMargins(16, 18, 16, 16)
+        about_form.addRow("Приложение", QLabel("My AI Assistant"))
+        about_form.addRow("Версия", QLabel(APP_VERSION))
+        about_form.addRow("Дизайн", QLabel("Premium Frosted Glass"))
+        self.tabs.addTab(about, "О приложении")
+
+        footer = QHBoxLayout()
+        footer.addStretch()
+        self.cancel_button = QPushButton("Отмена")
+        self.cancel_button.clicked.connect(self.reject)
+        footer.addWidget(self.cancel_button)
+        self.save_button = QPushButton("Сохранить")
+        self.save_button.setDefault(True)
+        self.save_button.clicked.connect(self.accept)
+        footer.addWidget(self.save_button)
+        root.addLayout(footer)
+
+        self.setStyleSheet("""
+            QDialog { background: #eaf0f6; color: #243448; }
+            QLabel { color: #243448; }
+            QTabWidget::pane { border: 1px solid rgba(255,255,255,220); border-radius: 12px; }
+            QTabBar::tab { padding: 9px 14px; }
+            QLineEdit, QComboBox {
+                background: rgba(255,255,255,225); border: 1px solid #d3e0eb;
+                border-radius: 8px; padding: 8px; color: #243448;
+            }
+            QPushButton {
+                background: rgba(255,255,255,225); border: 1px solid #d3e0eb;
+                border-radius: 9px; padding: 8px 14px; color: #243448;
+            }
+            QPushButton:hover { border-color: #6d9fc8; }
+        """)
+
+    def selected_theme(self):
+        return self.theme_combo.currentData()
+
+    def _open_voice_settings(self):
+        if self.parent() is not None:
+            self.parent().open_voice_settings()
+
+    def _open_personality_settings(self):
+        if self.parent() is not None:
+            self.parent().open_personality_settings()
