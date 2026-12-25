@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 from .capabilities import build_capability_report
@@ -75,6 +76,28 @@ MODEL_SETTINGS_PATH = DATA_DIR / "model_settings.json"
 CLOUD_SETTINGS_PATH = DATA_DIR / "cloud_settings.json"
 
 
+def _write_json_atomically(path, data):
+    """Write JSON beside its destination and atomically replace the old file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=str(path.parent),
+            prefix=f".{path.name}.", suffix=".tmp", delete=False,
+        ) as handle:
+            temporary_path = Path(handle.name)
+            json.dump(data, handle, ensure_ascii=False, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_path, path)
+    finally:
+        if temporary_path is not None:
+            try:
+                temporary_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
 def load_cloud_settings():
     defaults = {"provider": "openai_compatible", "service": "openai", "base_url": "https://api.openai.com/v1", "model": "gpt-4.1-mini"}
     try:
@@ -96,7 +119,7 @@ def save_cloud_settings(settings):
         "base_url": str(settings.get("base_url", "https://api.openai.com/v1")).strip().rstrip("/"),
         "model": str(settings.get("model", "gpt-4.1-mini")).strip(),
     }
-    CLOUD_SETTINGS_PATH.write_text(json.dumps(safe, ensure_ascii=False, indent=2), encoding="utf-8")
+    _write_json_atomically(CLOUD_SETTINGS_PATH, safe)
 
 
 def load_model_settings():
@@ -126,10 +149,7 @@ def save_model_settings(settings):
         "provider": provider,
         "local_model": str(settings.get("local_model") or DEFAULT_MODEL),
     }
-    MODEL_SETTINGS_PATH.write_text(
-        json.dumps(safe, ensure_ascii=False, indent=2),
-        encoding="utf-8"
-    )
+    _write_json_atomically(MODEL_SETTINGS_PATH, safe)
 
 
 def vosk_model_candidates():

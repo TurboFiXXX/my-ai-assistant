@@ -32,6 +32,12 @@ def normalize_api_base_url(value):
         or parsed.fragment
     ):
         raise ValueError("Укажи корректный API endpoint без логина, пароля, query и fragment.")
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("Укажи корректный API endpoint с допустимым портом.") from exc
+    if port is not None and not 1 <= port <= 65535:
+        raise ValueError("Порт API endpoint должен быть в диапазоне от 1 до 65535.")
     is_loopback = parsed.hostname.lower() in ("localhost", "127.0.0.1", "::1")
     if parsed.scheme != "https" and not (parsed.scheme == "http" and is_loopback):
         raise ValueError("Адрес API должен использовать HTTPS (кроме локального сервера).")

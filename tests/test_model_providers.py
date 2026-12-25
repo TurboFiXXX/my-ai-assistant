@@ -1,4 +1,4 @@
-"""Проверки облачного транспорта и настроек провайдера без сетевых запросов."""
+"""Проверки облачного транспорта без внешних сетевых запросов."""
 
 import json
 import threading
@@ -106,6 +106,9 @@ class CloudProviderTests(unittest.TestCase):
             "http://127.0.0.1:1234/v1",
         )
         for url in (
+            "https://api.example.test:0/v1",
+            "https://api.example.test:65536/v1",
+            "https://api.example.test:invalid/v1",
             "http://localhost.attacker.test/v1",
             "http://127.0.0.1.attacker.test/v1",
             "http://user:pass@localhost:1234/v1",
@@ -125,28 +128,48 @@ class CloudProviderTests(unittest.TestCase):
         self.assertEqual(cloud_stream_content(b"data: [DONE]"), ("", True))
 
     def test_cloud_settings_persist_without_api_key(self):
-        with patch.object(config, "CLOUD_SETTINGS_PATH") as path:
-            path.write_text = unittest.mock.Mock()
-            path.parent.mkdir = unittest.mock.Mock()
-            config.save_cloud_settings({
-                "provider": "openai_compatible",
-                "base_url": "https://api.example.test/v1/",
-                "model": "demo-model",
-                "api_key": "must-not-be-saved",
-            })
-            saved = json.loads(path.write_text.call_args.args[0])
+        from pathlib import Path
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "cloud_settings.json"
+            with patch.object(config, "CLOUD_SETTINGS_PATH", path):
+                config.save_cloud_settings({
+                    "provider": "openai_compatible",
+                    "base_url": "https://api.example.test/v1/",
+                    "model": "demo-model",
+                    "api_key": "must-not-be-saved",
+                })
+            saved = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(saved["base_url"], "https://api.example.test/v1")
             self.assertNotIn("api_key", saved)
 
     def test_selected_provider_persists_without_touching_memory_path(self):
-        with patch.object(config, "MODEL_SETTINGS_PATH") as path:
-            path.write_text = unittest.mock.Mock()
-            path.parent.mkdir = unittest.mock.Mock()
-            config.save_model_settings({"provider": "openai_compatible", "local_model": "qwen3:8b"})
-            saved = json.loads(path.write_text.call_args.args[0])
+        from pathlib import Path
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "model_settings.json"
+            with patch.object(config, "MODEL_SETTINGS_PATH", path):
+                config.save_model_settings({"provider": "openai_compatible", "local_model": "qwen3:8b"})
+            saved = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(saved["provider"], "openai_compatible")
             self.assertEqual(saved["local_model"], "qwen3:8b")
-            self.assertNotEqual(config.MODEL_SETTINGS_PATH, config.DB_PATH)
+            self.assertNotEqual(path, config.DB_PATH)
+
+    def test_atomic_settings_write_preserves_previous_file_on_replace_failure(self):
+        from pathlib import Path
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "settings.json"
+            path.write_text('{"previous": true}', encoding="utf-8")
+            with patch.object(config.os, "replace", side_effect=OSError("simulated replace failure")):
+                with self.assertRaises(OSError):
+                    config._write_json_atomically(path, {"new": True})
+            self.assertEqual(path.read_text(encoding="utf-8"), '{"previous": true}')
+            self.assertEqual(list(Path(temp_dir).glob("*.tmp")), [])
+            self.assertEqual(list(Path(temp_dir).glob(".*.tmp")), [])
 
     @unittest.skipUnless(__import__("os").name != "nt", "DPAPI runtime test is Windows-only")
     def test_dpapi_explicitly_requires_windows(self):
