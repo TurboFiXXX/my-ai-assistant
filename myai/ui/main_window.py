@@ -42,7 +42,7 @@ from .memory_dialog import MemoryDialog
 from .message_card import MessageCard
 from .model_settings_dialog import ModelSettingsDialog
 from .personality_dialog import PersonalitySettingsDialog
-from .styles import main_window_stylesheet
+from .styles import apply_frosted_shadow, refresh_frosted_shadows, main_window_stylesheet
 from .voice_dialog import VoiceSettingsDialog
 
 
@@ -538,6 +538,7 @@ class MainWindow(QMainWindow):
 
         composer_inner = QWidget()
         composer_inner.setObjectName("composerInner")
+        apply_frosted_shadow(composer_inner, self.theme, "soft")
         composer_inner.setMinimumWidth(0)
         composer_inner.setMaximumWidth(1600)
         composer_inner.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
@@ -636,6 +637,7 @@ class MainWindow(QMainWindow):
 
     def apply_styles(self):
         self.setStyleSheet(main_window_stylesheet(self.theme))
+        refresh_frosted_shadows(self, self.theme)
 
     def eventFilter(self, obj, event):
         if obj is self.input and event.type() == QEvent.Type.KeyPress:
@@ -671,6 +673,7 @@ class MainWindow(QMainWindow):
 
         content = QWidget()
         content.setObjectName("welcomeContent")
+        apply_frosted_shadow(content, self.theme, "soft")
         content.setMaximumWidth(820)
         content.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         layout = QVBoxLayout(content)
