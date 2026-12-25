@@ -3,13 +3,31 @@
 import json
 import urllib.request
 import urllib.error
+from urllib.parse import urlsplit
+
+
+def normalize_api_base_url(value):
+    """Validate an HTTPS API URL, allowing plain HTTP only for exact loopback hosts."""
+    base_url = (value or "https://api.openai.com/v1").strip().rstrip("/")
+    parsed = urlsplit(base_url)
+    if (
+        parsed.scheme not in ("https", "http")
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError("Укажи корректный API endpoint без логина, пароля, query и fragment.")
+    is_loopback = parsed.hostname.lower() in ("localhost", "127.0.0.1", "::1")
+    if parsed.scheme != "https" and not (parsed.scheme == "http" and is_loopback):
+        raise ValueError("Адрес API должен использовать HTTPS (кроме локального сервера).")
+    return base_url
 
 
 def build_cloud_request(settings, api_key, messages, stream=True):
-    base_url = (settings.get("base_url") or "https://api.openai.com/v1").strip().rstrip("/")
+    base_url = normalize_api_base_url(settings.get("base_url"))
     model = (settings.get("model") or "").strip()
-    if not base_url.startswith("https://") and not base_url.startswith("http://localhost") and not base_url.startswith("http://127.0.0.1"):
-        raise ValueError("Адрес API должен использовать HTTPS (кроме локального сервера).")
     if not model:
         raise ValueError("Укажи название облачной модели.")
     if not api_key:
