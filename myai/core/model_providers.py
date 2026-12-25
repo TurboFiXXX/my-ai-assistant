@@ -3,7 +3,21 @@
 import json
 import urllib.request
 import urllib.error
+import urllib.request
 from urllib.parse import urlsplit
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Prevent credential-bearing API requests from following redirects."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def open_cloud_request(request, timeout=20):
+    """Open a cloud API request without following HTTP redirects."""
+    opener = urllib.request.build_opener(_NoRedirectHandler)
+    return opener.open(request, timeout=timeout)
 
 
 def normalize_api_base_url(value):
@@ -92,7 +106,7 @@ def verify_cloud_connection(settings, api_key, timeout=20):
         stream=False,
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with open_cloud_request(request, timeout=timeout) as response:
             result = json.loads(response.read().decode("utf-8"))
         choices = result.get("choices") or []
         if not choices:

@@ -5,7 +5,10 @@ import unittest
 from unittest.mock import patch
 
 from myai import config
-from myai.core.model_providers import build_cloud_request, cloud_stream_content, normalize_api_base_url
+from myai.core.model_providers import (
+    _NoRedirectHandler, build_cloud_request, cloud_stream_content,
+    normalize_api_base_url,
+)
 from myai.core import secrets_store
 
 
@@ -22,6 +25,14 @@ class CloudProviderTests(unittest.TestCase):
         self.assertEqual(payload["model"], "demo-model")
         self.assertTrue(payload["stream"])
         self.assertNotIn("secret-token", request.data.decode("utf-8"))
+
+    def test_cloud_requests_do_not_follow_redirects(self):
+        handler = _NoRedirectHandler()
+        self.assertIsNone(
+            handler.redirect_request(
+                None, None, 302, "Found", {}, "https://attacker.example/collect"
+            )
+        )
 
     def test_remote_http_endpoint_rejected(self):
         with self.assertRaises(ValueError):

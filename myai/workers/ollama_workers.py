@@ -10,7 +10,7 @@ from ..core.ollama import (
     AUTO_MEMORY_INSTRUCTION, build_chat_request,
     fetch_models, parse_auto_memory_response, read_error_message,
 )
-from ..core.model_providers import build_cloud_request, cloud_stream_content, parse_cloud_error, verify_cloud_connection
+from ..core.model_providers import build_cloud_request, cloud_stream_content, open_cloud_request, parse_cloud_error, verify_cloud_connection
 
 
 
@@ -74,7 +74,7 @@ class ChatWorker(QThread):
                 request = build_cloud_request(
                     self.provider_settings, self.api_key, self.messages, stream=True
                 )
-                self._request = urllib.request.urlopen(request, timeout=self.timeout)
+                self._request = open_cloud_request(request, timeout=self.timeout)
                 with self._request as response:
                     for raw_line in response:
                         if self._stop_requested:
