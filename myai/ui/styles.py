@@ -290,7 +290,10 @@ def main_window_stylesheet(theme="dark"):
         #chatScroll {{ border: none; background: transparent; }}
         #chatScroll QWidget {{ background: transparent; }}
         #messageRow {{ background: transparent; border: none; }}
-        #assistantMessage {{ background: transparent; border: none; }}
+        #assistantMessage {{
+            background: {c['surface']}; border: 1px solid {c['border']};
+            border-radius: 19px;
+        }}
         #userMessage {{
             background: {c['user']}; border: 1px solid {c['border']}; border-radius: 19px;
         }}
