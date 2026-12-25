@@ -45,6 +45,11 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m unittest discover -s tests -p "test_core.py" -v
 
+      - name: Run atomic backup restore tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -p "test_backup_atomicity.py" -v
+
       - name: Run memory dialog UI tests
         env:
           QT_QPA_PLATFORM: offscreen
