@@ -25,6 +25,25 @@ class VersionTests(unittest.TestCase):
     def test_alpha_newer_than_previous_stable(self):
         self.assertGreater(version_tuple("5.2.0-alpha1"), version_tuple("5.1.1"))
 
+    def test_prerelease_numbers_are_compared(self):
+        self.assertLess(version_tuple("5.2.0-alpha1"), version_tuple("5.2.0-alpha2"))
+        self.assertLess(version_tuple("5.2.0-beta1"), version_tuple("5.2.0-rc1"))
+
+    def test_prerelease_stages_follow_release_order(self):
+        versions = ["5.2.0-dev1", "5.2.0-pre1", "5.2.0-alpha1", "5.2.0-beta1", "5.2.0-rc1", "5.2.0"]
+        parsed = [version_tuple(value) for value in versions]
+        self.assertEqual(parsed, sorted(parsed))
+
+    def test_build_metadata_does_not_change_precedence(self):
+        self.assertEqual(version_tuple("5.2.0-alpha1+build.7"), version_tuple("5.2.0-alpha1"))
+
+    def test_installer_filename_is_accepted(self):
+        self.assertEqual(version_tuple("MyAIAssistant_Setup_5.2.0.exe"), version_tuple("5.2.0"))
+
+    def test_unsupported_version_suffix_is_rejected(self):
+        with self.assertRaises(ValueError):
+            version_tuple("5.2.0-preview")
+
     def test_invalid_version(self):
         with self.assertRaises(ValueError):
             version_tuple("неверсия")
