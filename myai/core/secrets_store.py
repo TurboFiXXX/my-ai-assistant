@@ -2,6 +2,7 @@
 
 import ctypes
 import os
+import tempfile
 from ctypes import wintypes
 from pathlib import Path
 
@@ -65,9 +66,25 @@ def save_api_key(api_key: str) -> None:
         return
     encrypted = _dpapi_transform(key.encode("utf-8"), True)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    temporary = _KEY_FILE.with_suffix(".tmp")
-    temporary.write_bytes(encrypted)
-    os.replace(temporary, _KEY_FILE)
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{_KEY_FILE.name}.",
+        suffix=".tmp",
+        dir=DATA_DIR,
+    )
+    temporary = Path(temporary_name)
+    try:
+        # Close the file before os.replace: Windows does not allow replacing
+        # a destination while another handle still has the temporary file open.
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(encrypted)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, _KEY_FILE)
+    finally:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def load_api_key() -> str:

@@ -196,6 +196,54 @@ class CloudProviderTests(unittest.TestCase):
             self.assertEqual(list(Path(temp_dir).glob("*.tmp")), [])
             self.assertEqual(list(Path(temp_dir).glob(".*.tmp")), [])
 
+    def test_api_key_save_uses_unique_temporary_files_and_atomic_replace(self):
+        from pathlib import Path
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+            key_file = data_dir / "cloud_api_key.dpapi"
+            temporary_sources = []
+            real_replace = secrets_store.os.replace
+
+            def capture_replace(source, destination):
+                temporary_sources.append(Path(source))
+                real_replace(source, destination)
+
+            with patch.object(secrets_store, "DATA_DIR", data_dir), patch.object(
+                secrets_store, "_KEY_FILE", key_file
+            ), patch.object(secrets_store, "_dpapi_transform", return_value=b"encrypted"), patch.object(
+                secrets_store.os, "replace", side_effect=capture_replace
+            ):
+                secrets_store.save_api_key("first-key")
+                secrets_store.save_api_key("second-key")
+
+            self.assertEqual(len(temporary_sources), 2)
+            self.assertNotEqual(temporary_sources[0], temporary_sources[1])
+            self.assertTrue(all(path.parent == data_dir for path in temporary_sources))
+            self.assertEqual(key_file.read_bytes(), b"encrypted")
+            self.assertTrue(all(not path.exists() for path in temporary_sources))
+
+    def test_api_key_save_preserves_previous_file_and_cleans_temp_on_replace_failure(self):
+        from pathlib import Path
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+            key_file = data_dir / "cloud_api_key.dpapi"
+            key_file.write_bytes(b"previous-encrypted-key")
+            with patch.object(secrets_store, "DATA_DIR", data_dir), patch.object(
+                secrets_store, "_KEY_FILE", key_file
+            ), patch.object(secrets_store, "_dpapi_transform", return_value=b"new-encrypted-key"), patch.object(
+                secrets_store.os, "replace", side_effect=OSError("simulated replace failure")
+            ):
+                with self.assertRaisesRegex(OSError, "simulated replace failure"):
+                    secrets_store.save_api_key("new-key")
+
+            self.assertEqual(key_file.read_bytes(), b"previous-encrypted-key")
+            self.assertEqual(list(data_dir.glob(".cloud_api_key.dpapi.*.tmp")), [])
+
+
     @unittest.skipUnless(__import__("os").name != "nt", "DPAPI runtime test is Windows-only")
     def test_dpapi_explicitly_requires_windows(self):
         with self.assertRaises(RuntimeError):
