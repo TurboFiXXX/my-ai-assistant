@@ -18,7 +18,7 @@ from ..capabilities import capability_question_response
 from ..config import (
     APP_DIR, APP_VERSION, DATA_DIR, DEFAULT_MODEL, MIGRATED_FILES, OLLAMA_URL,
     USER_FILES_DIR, build_system_prompt, load_personality_settings,
-    load_theme_setting, load_voice_settings, save_personality_settings,
+    load_theme_setting, load_voice_settings, load_model_settings, save_model_settings, save_personality_settings,
     save_theme_setting, save_voice_settings, vosk_model_candidates,
 )
 from ..core.backup import create_data_backup, restore_data_backup, validate_backup_archive
@@ -465,6 +465,7 @@ class MainWindow(QMainWindow):
         self.model_combo = QComboBox()
         self.model_combo.setMinimumWidth(170)
         self.model_combo.setObjectName("modelCombo")
+        self.model_combo.currentTextChanged.connect(self.on_local_model_changed)
         header_layout.addWidget(self.model_combo)
 
         self.refresh_button = QPushButton("⟳")
@@ -806,11 +807,23 @@ class MainWindow(QMainWindow):
         self.model_worker.ready.connect(self.update_models)
         self.model_worker.start()
 
+    def on_local_model_changed(self, model):
+        model = (model or "").strip()
+        if not model:
+            return
+        try:
+            save_model_settings({"provider": "ollama", "local_model": model})
+        except Exception as exc:
+            self.status.setToolTip(f"Не удалось сохранить выбор модели: {exc}")
+
     def update_models(self, names, error):
         self.model_combo.clear()
         self.model_combo.addItems(names)
         if names:
-            preferred = next((x for x in names if x.startswith(DEFAULT_MODEL)), names[0])
+            saved = load_model_settings().get("local_model", DEFAULT_MODEL)
+            preferred = next((x for x in names if x == saved), None)
+            if preferred is None:
+                preferred = next((x for x in names if x.startswith(DEFAULT_MODEL)), names[0])
             self.model_combo.setCurrentText(preferred)
             self.status.setText(f"Подключено к Ollama · моделей: {len(names)}")
         else:
