@@ -55,6 +55,11 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m unittest discover -s tests -p "test_ui_settings_dialogs.py" -v
 
+      - name: Run frosted surface theme tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -p "test_frosted_styles.py" -v
+
       - name: Run system diagnostics tests
         env:
           QT_QPA_PLATFORM: offscreen
