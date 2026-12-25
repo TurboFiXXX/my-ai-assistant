@@ -73,6 +73,45 @@ def history_context(db, user_text, exclude_conversation_id=None):
     return "\n".join(lines)
 
 
+
+MAX_RECENT_HISTORY_CHARS = 24000
+
+
+def limit_chat_messages(messages, max_history_chars=MAX_RECENT_HISTORY_CHARS):
+    """Ограничивает только старую историю для Ollama, не меняя сохранённый чат.
+
+    Системное сообщение и последнее сообщение (текущий запрос) сохраняются
+    полностью. Предыдущие сообщения добавляются от новых к старым в пределах
+    бюджета; неполный старый ответ не обрезается, чтобы не искажать контекст.
+    """
+    if not messages:
+        return []
+
+    copied = [dict(message) for message in messages]
+    system = copied[0] if copied[0].get("role") == "system" else None
+    body = copied[1:] if system else copied
+    if len(body) <= 1:
+        return copied
+
+    latest = body[-1]
+    budget = max(0, int(max_history_chars))
+    selected = []
+    used = 0
+    for message in reversed(body[:-1]):
+        content_size = len(str(message.get("content", "")))
+        if used + content_size > budget:
+            break
+        selected.append(message)
+        used += content_size
+
+    selected.reverse()
+    # Не начинаем переданный фрагмент истории с ответа без вопроса.
+    while selected and selected[0].get("role") == "assistant":
+        selected.pop(0)
+
+    result = ([system] if system else []) + selected + [latest]
+    return result
+
 def maybe_remember_explicitly(db, text):
     """Обрабатывает явные команды «запомни» и очевидные устойчивые сведения."""
     normalized = (text or "").strip()

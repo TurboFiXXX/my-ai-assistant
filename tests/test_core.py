@@ -234,6 +234,42 @@ class DatabaseAndMemoryTests(unittest.TestCase):
         self.assertIn("\n", ctx)
 
 
+class ChatContextTests(unittest.TestCase):
+    def test_keeps_system_latest_and_recent_messages_within_budget(self):
+        messages = [
+            {"role": "system", "content": "system prompt"},
+            {"role": "user", "content": "old question"},
+            {"role": "assistant", "content": "old answer"},
+            {"role": "user", "content": "recent question"},
+            {"role": "assistant", "content": "recent answer"},
+            {"role": "user", "content": "current request"},
+        ]
+        limited = memory.limit_chat_messages(messages, max_history_chars=30)
+        self.assertEqual(limited[0], messages[0])
+        self.assertEqual(limited[-1], messages[-1])
+        self.assertIn(messages[4], limited)
+        self.assertNotIn(messages[1], limited)
+        self.assertEqual(len(messages), 6)
+
+    def test_does_not_start_with_orphaned_assistant_message(self):
+        messages = [
+            {"role": "system", "content": "system"},
+            {"role": "user", "content": "question"},
+            {"role": "assistant", "content": "answer"},
+            {"role": "user", "content": "next"},
+        ]
+        limited = memory.limit_chat_messages(messages, max_history_chars=100)
+        self.assertEqual([m["role"] for m in limited], ["system", "user", "assistant", "user"])
+        limited = memory.limit_chat_messages(messages, max_history_chars=5)
+        self.assertEqual([m["role"] for m in limited], ["system", "user"])
+        self.assertEqual(limited[-1]["content"], "next")
+
+    def test_empty_and_single_message_inputs(self):
+        self.assertEqual(memory.limit_chat_messages([]), [])
+        only_system = [{"role": "system", "content": "system"}]
+        self.assertEqual(memory.limit_chat_messages(only_system), only_system)
+
+
 class OllamaTests(unittest.TestCase):
     def test_parse_auto_memory_response(self):
         raw = json.dumps({"memories": [

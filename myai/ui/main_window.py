@@ -25,7 +25,7 @@ from ..core.backup import create_data_backup, restore_data_backup, validate_back
 from ..core.database import Database
 from ..core.documents import extract_document_text
 from ..core.file_commands import parse_chat_file_command
-from ..core.memory import history_context, maybe_remember_explicitly, memory_context
+from ..core.memory import history_context, limit_chat_messages, maybe_remember_explicitly, memory_context
 from ..core.text_utils import strip_outer_code_fence
 from ..version import version_tuple
 from ..workers.ollama_workers import AutoMemoryWorker, ChatWorker, ModelFetchWorker
@@ -1007,7 +1007,7 @@ class MainWindow(QMainWindow):
         self.stop_button.setVisible(True)
         self.status.setText(f"{model} генерирует ответ…")
 
-        request_messages = list(self.messages)
+        request_messages = limit_chat_messages(self.messages)
         memory = memory_context(self.database.get_memory_rows(), prompt)
         past_context = history_context(self.database, prompt, self.conversation_id)
         extra_context = "\n\n".join(part for part in (memory, past_context) if part)
