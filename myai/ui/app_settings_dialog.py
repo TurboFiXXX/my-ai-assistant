@@ -24,12 +24,13 @@ class AppSettingsDialog(QDialog):
         root.setSpacing(14)
 
         title = QLabel("Настройки приложения")
-        title.setStyleSheet("font-size: 19pt; font-weight: 700;")
+        title.setObjectName("dialogTitle")
         root.addWidget(title)
         subtitle = QLabel(
             "Общие параметры интерфейса и приложения. Управление локальными "
             "и облачными моделями доступно в отдельном разделе."
         )
+        subtitle.setObjectName("dialogDescription")
         subtitle.setWordWrap(True)
         root.addWidget(subtitle)
 
