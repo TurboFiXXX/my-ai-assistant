@@ -9,6 +9,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication, QLabel, QComboBox, QTabWidget
 from myai.ui.app_settings_dialog import AppSettingsDialog
 from myai.ui.model_settings_dialog import ModelSettingsDialog
+from myai.ui.personality_dialog import PersonalitySettingsDialog
+from myai.ui.memory_dialog import MemoryDialog
+from myai.ui.diagnostics_dialog import DiagnosticsDialog
+from myai.config import DEFAULT_PERSONALITY
 from myai.ui.main_window import header_visibility_for_width
 
 
@@ -16,6 +20,19 @@ class SettingsDialogTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+
+    def test_secondary_dialogs_use_shared_description_style(self):
+        personality = PersonalitySettingsDialog(dict(DEFAULT_PERSONALITY), theme="light")
+        memory = MemoryDialog(None, [], theme="dark")
+        diagnostics = DiagnosticsDialog(theme="light")
+        try:
+            self.assertIsNotNone(personality.findChild(QLabel, "dialogDescription"))
+            self.assertIsNotNone(memory.findChild(QLabel, "dialogDescription"))
+            self.assertEqual(diagnostics.summary_label.objectName(), "dialogDescription")
+        finally:
+            personality.close()
+            memory.close()
+            diagnostics.close()
 
     def test_header_visibility_adapts_to_available_width(self):
         wide = header_visibility_for_width(1500)
