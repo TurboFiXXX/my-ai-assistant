@@ -99,21 +99,30 @@ def save_cloud_settings(settings):
 
 
 def load_model_settings():
-    """Загружает выбор модели отдельно от базы долговременной памяти."""
+    """Загружает выбор провайдера и локальной модели отдельно от базы памяти."""
     try:
         if MODEL_SETTINGS_PATH.exists():
             data = json.loads(MODEL_SETTINGS_PATH.read_text(encoding="utf-8"))
             if isinstance(data, dict):
-                return {"provider": "ollama", "local_model": str(data.get("local_model", DEFAULT_MODEL))}
+                provider = data.get("provider", "ollama")
+                if provider not in ("ollama", "openai_compatible"):
+                    provider = "ollama"
+                return {
+                    "provider": provider,
+                    "local_model": str(data.get("local_model") or DEFAULT_MODEL),
+                }
     except Exception:
         pass
     return {"provider": "ollama", "local_model": DEFAULT_MODEL}
 
 
 def save_model_settings(settings):
-    """Сохраняет только несекретные параметры выбора модели."""
+    """Сохраняет только несекретные параметры выбора модели и провайдера."""
+    provider = settings.get("provider", "ollama")
+    if provider not in ("ollama", "openai_compatible"):
+        provider = "ollama"
     safe = {
-        "provider": "ollama",
+        "provider": provider,
         "local_model": str(settings.get("local_model") or DEFAULT_MODEL),
     }
     MODEL_SETTINGS_PATH.write_text(
