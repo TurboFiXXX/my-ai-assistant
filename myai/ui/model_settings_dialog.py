@@ -11,7 +11,7 @@ from ..config import (
     load_cloud_settings, save_cloud_settings,
 )
 from ..workers.ollama_workers import ModelFetchWorker, CloudVerifyWorker
-from ..core.model_providers import verify_cloud_connection
+from ..core.model_providers import verify_cloud_connection, normalize_api_base_url
 from ..core.secrets_store import load_api_key, save_api_key
 from .styles import dialog_stylesheet
 
@@ -240,8 +240,10 @@ class ModelSettingsDialog(QDialog):
             if not base_url or not model:
                 QMessageBox.warning(self, "Настройки моделей", "Укажи API endpoint и название модели.")
                 return
-            if not base_url.startswith(("https://", "http://localhost", "http://127.0.0.1")):
-                QMessageBox.warning(self, "Настройки моделей", "Для удалённого API требуется HTTPS.")
+            try:
+                base_url = normalize_api_base_url(base_url)
+            except ValueError as exc:
+                QMessageBox.warning(self, "Настройки моделей", str(exc))
                 return
             try:
                 if self.api_key.text().strip():
