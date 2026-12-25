@@ -73,6 +73,11 @@ class ModelSettingsDialog(QDialog):
         self.service_combo.addItem("OpenAI", "openai")
         self.service_combo.addItem("Другой OpenAI-compatible API", "custom")
         self.service_combo.setCurrentIndex(0 if self._cloud_settings.get("service", "openai") == "openai" else 1)
+        self._last_service = self.service_combo.currentData()
+        self._custom_base_url = (
+            self._cloud_settings.get("base_url", "")
+            if self._last_service == "custom" else ""
+        )
         self.service_combo.currentIndexChanged.connect(self._service_changed)
         self.base_url = QLineEdit(self._cloud_settings.get("base_url", "https://api.openai.com/v1"))
         self.base_url.setPlaceholderText("https://api.openai.com/v1")
@@ -118,8 +123,14 @@ class ModelSettingsDialog(QDialog):
         self.refresh_local_models()
 
     def _service_changed(self):
-        if self.service_combo.currentData() == "openai":
+        service = self.service_combo.currentData()
+        if self._last_service == "custom":
+            self._custom_base_url = self.base_url.text().strip()
+        if service == "openai":
             self.base_url.setText("https://api.openai.com/v1")
+        else:
+            self.base_url.setText(self._custom_base_url)
+        self._last_service = service
 
     def refresh_local_models(self):
         if self._model_fetch_worker is not None and self._model_fetch_worker.isRunning():
