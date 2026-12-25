@@ -817,19 +817,24 @@ class MainWindow(QMainWindow):
             self.status.setToolTip(f"Не удалось сохранить выбор модели: {exc}")
 
     def update_models(self, names, error):
-        self.model_combo.clear()
-        self.model_combo.addItems(names)
-        if names:
-            saved = load_model_settings().get("local_model", DEFAULT_MODEL)
-            preferred = next((x for x in names if x == saved), None)
-            if preferred is None:
-                preferred = next((x for x in names if x.startswith(DEFAULT_MODEL)), names[0])
-            self.model_combo.setCurrentText(preferred)
-            self.status.setText(f"Подключено к Ollama · моделей: {len(names)}")
-        else:
-            self.status.setText("Ollama не найдена или модели не установлены")
-            if error:
-                self.status.setToolTip(error)
+        self.model_combo.blockSignals(True)
+        try:
+            self.model_combo.clear()
+            self.model_combo.addItems(names)
+            if names:
+                saved = load_model_settings().get("local_model", DEFAULT_MODEL)
+                preferred = next((x for x in names if x == saved), None)
+                if preferred is None:
+                    preferred = next((x for x in names if x.startswith(DEFAULT_MODEL)), names[0])
+                self.model_combo.setCurrentText(preferred)
+                save_model_settings({"provider": "ollama", "local_model": preferred})
+                self.status.setText(f"Подключено к Ollama · моделей: {len(names)}")
+            else:
+                self.status.setText("Ollama не найдена или модели не установлены")
+                if error:
+                    self.status.setToolTip(error)
+        finally:
+            self.model_combo.blockSignals(False)
 
     def load_last_chat(self):
         row = self.database.get_latest_conversation()
