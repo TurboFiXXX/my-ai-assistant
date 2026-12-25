@@ -53,8 +53,9 @@ class SettingsDialogTests(unittest.TestCase):
         # Replace the just-started local fetch worker with a deterministic
         # running-state double; this test does not depend on network timing.
         if dialog._model_fetch_worker is not None:
-            dialog._model_fetch_worker.wait(2000)
+            self.assertTrue(dialog._model_fetch_worker.wait(7000))
             self.app.processEvents()
+            self.assertFalse(dialog._model_fetch_worker.isRunning())
         worker = RunningWorker()
         dialog._cloud_verify_worker = worker
         dialog.show()
