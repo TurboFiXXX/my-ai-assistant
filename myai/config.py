@@ -72,6 +72,30 @@ VOICE_SETTINGS_PATH = DATA_DIR / "voice_settings.json"
 PERSONALITY_SETTINGS_PATH = DATA_DIR / "personality_settings.json"
 THEME_SETTINGS_PATH = DATA_DIR / "theme_settings.json"
 MODEL_SETTINGS_PATH = DATA_DIR / "model_settings.json"
+CLOUD_SETTINGS_PATH = DATA_DIR / "cloud_settings.json"
+
+
+def load_cloud_settings():
+    defaults = {"provider": "openai_compatible", "base_url": "https://api.openai.com/v1", "model": "gpt-4.1-mini"}
+    try:
+        if CLOUD_SETTINGS_PATH.exists():
+            data = json.loads(CLOUD_SETTINGS_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                for key in defaults:
+                    if data.get(key):
+                        defaults[key] = str(data[key])
+    except Exception:
+        pass
+    return defaults
+
+
+def save_cloud_settings(settings):
+    safe = {
+        "provider": "openai_compatible",
+        "base_url": str(settings.get("base_url", "https://api.openai.com/v1")).strip().rstrip("/"),
+        "model": str(settings.get("model", "gpt-4.1-mini")).strip(),
+    }
+    CLOUD_SETTINGS_PATH.write_text(json.dumps(safe, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def load_model_settings():
@@ -237,7 +261,7 @@ __all__ = [
     "VOICE_SETTINGS_PATH", "PERSONALITY_SETTINGS_PATH", "THEME_SETTINGS_PATH", "MODEL_SETTINGS_PATH",
     "MIGRATED_FILES", "DEFAULT_PERSONALITY",
     "legacy_directories", "migrate_legacy_user_data", "vosk_model_candidates",
-    "load_theme_setting", "save_theme_setting", "load_model_settings", "save_model_settings",
+    "load_theme_setting", "save_theme_setting", "load_model_settings", "save_model_settings", "load_cloud_settings", "save_cloud_settings",
     "load_personality_settings", "save_personality_settings", "build_system_prompt",
     "load_voice_settings", "save_voice_settings",
 ]
