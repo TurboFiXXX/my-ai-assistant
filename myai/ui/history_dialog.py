@@ -37,8 +37,10 @@ class HistorySearchDialog(QDialog):
         layout.addWidget(self.list, 1)
 
         buttons = QHBoxLayout()
+        self.import_btn = QPushButton("Импортировать архив JSON")
         self.open_btn = QPushButton("Открыть выбранный чат")
         close_btn = QPushButton("Закрыть")
+        buttons.addWidget(self.import_btn)
         buttons.addWidget(self.open_btn)
         buttons.addStretch(1)
         buttons.addWidget(close_btn)
@@ -46,6 +48,7 @@ class HistorySearchDialog(QDialog):
 
         self.query.textChanged.connect(self.search)
         self.open_btn.clicked.connect(self.open_selected)
+        self.import_btn.clicked.connect(self.parent_window.import_conversation_archive)
         self.list.itemDoubleClicked.connect(lambda _item: self.open_selected())
         close_btn.clicked.connect(self.reject)
 

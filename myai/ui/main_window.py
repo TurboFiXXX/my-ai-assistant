@@ -27,6 +27,7 @@ from ..core.database import Database
 from ..core.documents import build_attached_document_context, extract_document_text
 from ..core.file_commands import parse_chat_file_command
 from ..core.chat_export import format_conversation_markdown
+from ..core.chat_archive import export_conversation_archive, parse_conversation_archive
 from ..core.memory import (
     history_context, limit_chat_messages, maybe_remember_explicitly,
     memory_context, context_char_budget, MAX_TOTAL_REQUEST_CHARS,
@@ -949,6 +950,7 @@ class MainWindow(QMainWindow):
         menu = QMenu(self)
         rename_action = menu.addAction("Переименовать")
         export_action = menu.addAction("Экспортировать в Markdown")
+        export_json_action = menu.addAction("Экспортировать архив чата (JSON)")
         delete_action = menu.addAction("Удалить")
         chosen = menu.exec(button.mapToGlobal(pos))
         if chosen == rename_action:
@@ -963,6 +965,8 @@ class MainWindow(QMainWindow):
                     self.chat_title.setText(text.strip())
         elif chosen == export_action:
             self.export_conversation(conv_id)
+        elif chosen == export_json_action:
+            self.export_conversation_archive(conv_id)
         elif chosen == delete_action:
             answer = QMessageBox.question(self, "Удалить чат", "Удалить этот разговор и его сообщения?")
             if answer == QMessageBox.Yes:
@@ -1001,6 +1005,58 @@ class MainWindow(QMainWindow):
         QMessageBox.information(
             self, "Экспорт завершён", f"Разговор сохранён в файл:\n{destination}"
         )
+
+    def export_conversation_archive(self, conv_id):
+        """Export a portable JSON archive containing only chat title and messages."""
+        rows = self.database.get_messages(conv_id)
+        if not rows:
+            QMessageBox.information(self, "Экспорт разговора", "В этом чате пока нет сообщений для экспорта.")
+            return
+        title = self.database.get_conversation_title(conv_id) or "Разговор"
+        safe_name = "".join(char if char.isalnum() or char in " -_." else "_" for char in title).strip(" .") or "conversation"
+        destination, _ = QFileDialog.getSaveFileName(
+            self, "Экспортировать архив чата", str(Path.home() / f"{safe_name}.myai-chat.json"),
+            "Архив чата My AI Assistant (*.myai-chat.json);;JSON (*.json)",
+        )
+        if not destination:
+            return
+        try:
+            Path(destination).write_text(export_conversation_archive(title, rows), encoding="utf-8")
+        except Exception as exc:
+            QMessageBox.critical(self, "Ошибка экспорта", f"Не удалось сохранить архив.\\n\\n{exc}")
+            return
+        QMessageBox.information(self, "Экспорт завершён", f"Архив чата сохранён:\\n{destination}")
+
+    def import_conversation_archive(self):
+        """Import a validated archive as a new chat; never overwrite existing chats."""
+        source, _ = QFileDialog.getOpenFileName(
+            self, "Импортировать архив чата", str(Path.home()),
+            "Архив чата My AI Assistant (*.myai-chat.json);;JSON (*.json);;Все файлы (*.*)",
+        )
+        if not source:
+            return
+        try:
+            with open(source, "rb") as stream:
+                raw = stream.read(2 * 1024 * 1024 + 1)
+            title, messages = parse_conversation_archive(raw)
+        except Exception as exc:
+            QMessageBox.warning(self, "Не удалось импортировать чат", str(exc))
+            return
+        answer = QMessageBox.question(
+            self, "Импортировать разговор",
+            f"Будет создан новый чат «{title}» с сообщениями: {len(messages)}.\\n"
+            "Существующие разговоры не изменятся. Продолжить?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes,
+        )
+        if answer != QMessageBox.Yes:
+            return
+        try:
+            conv_id = self.database.import_conversation(title, messages)
+        except Exception as exc:
+            QMessageBox.critical(self, "Ошибка импорта", f"Не удалось сохранить чат.\\n\\n{exc}")
+            return
+        self.open_conversation(conv_id, title)
+        self.status.setText("Разговор импортирован как новый чат")
 
     def open_conversation(self, conv_id, title="Чат"):
         self.conversation_id = conv_id

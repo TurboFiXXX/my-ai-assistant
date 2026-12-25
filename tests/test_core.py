@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from myai import capabilities, config
-from myai.core import backup, database, documents, file_commands, memory, ollama, text_utils, chat_export
+from myai.core import backup, database, documents, file_commands, memory, ollama, text_utils, chat_export, chat_archive
 from myai.core.updater import check_latest_release, download_release
 from myai.ui.styles import markdown_stylesheet, palette
 from myai.version import version_tuple
@@ -283,6 +283,49 @@ class DatabaseAndMemoryTests(unittest.TestCase):
         self.assertIn("ESP32", ctx)
         self.assertNotIn(r"\n", ctx)
         self.assertIn("\n", ctx)
+
+
+class ConversationArchiveTests(unittest.TestCase):
+    def test_round_trip_excludes_system_messages_and_database_ids(self):
+        raw = chat_archive.export_conversation_archive(
+            "  Мой   чат ", [("system", "secret prompt"), ("user", "Привет"), ("assistant", "Здравствуйте")]
+        )
+        title, messages = chat_archive.parse_conversation_archive(raw)
+        self.assertEqual(title, "Мой чат")
+        self.assertEqual(messages, [("user", "Привет"), ("assistant", "Здравствуйте")])
+        self.assertNotIn("secret prompt", raw)
+        self.assertNotIn("conversation_id", raw)
+
+    def test_import_rejects_wrong_format_version_and_system_role(self):
+        with self.assertRaisesRegex(ValueError, "не архив чата"):
+            chat_archive.parse_conversation_archive('{"messages":[]}')
+        with self.assertRaisesRegex(ValueError, "не поддерживается"):
+            chat_archive.parse_conversation_archive(
+                '{"format":"my-ai-assistant-chat","version":9,"title":"x","messages":[{"role":"user","content":"x"}]}'
+            )
+        with self.assertRaisesRegex(ValueError, "только сообщения"):
+            chat_archive.parse_conversation_archive(
+                '{"format":"my-ai-assistant-chat","version":1,"title":"x","messages":[{"role":"system","content":"x"}]}'
+            )
+
+    def test_import_rejects_oversized_and_empty_archives(self):
+        with self.assertRaisesRegex(ValueError, "слишком большой"):
+            chat_archive.parse_conversation_archive(b"x" * (chat_archive.MAX_ARCHIVE_BYTES + 1))
+        with self.assertRaisesRegex(ValueError, "от 1 до"):
+            chat_archive.parse_conversation_archive(
+                '{"format":"my-ai-assistant-chat","version":1,"title":"x","messages":[]}'
+            )
+
+    def test_database_import_creates_independent_conversation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = database.Database(Path(tmp) / "chat.db")
+            first = db.create_conversation()
+            db.save_message(first, "user", "Исходный чат")
+            imported = db.import_conversation("Импорт", [("user", "Привет"), ("assistant", "Ответ")])
+            self.assertNotEqual(first, imported)
+            self.assertEqual(db.get_conversation_title(imported), "Импорт")
+            self.assertEqual(db.get_messages(imported), [("user", "Привет"), ("assistant", "Ответ")])
+            self.assertEqual(db.get_messages(first), [("user", "Исходный чат")])
 
 
 class MemoryBackupTests(unittest.TestCase):
