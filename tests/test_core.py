@@ -121,6 +121,30 @@ class DocumentTests(unittest.TestCase):
             documents.update_text_file_with_backup(target, "версия 3")
 
 
+    def test_update_failure_keeps_original_and_backup(self):
+        target = self.dir / "atomic.txt"
+        target.write_text("исходный текст", encoding="utf-8")
+        with patch("myai.core.documents.os.replace", side_effect=OSError("ошибка замены")):
+            with self.assertRaisesRegex(OSError, "ошибка замены"):
+                documents.update_text_file_with_backup(target, "новый текст")
+
+        self.assertEqual(target.read_text(encoding="utf-8"), "исходный текст")
+        self.assertEqual(target.with_name("atomic.txt.bak").read_text(encoding="utf-8"), "исходный текст")
+        self.assertEqual(list(self.dir.glob(".atomic.txt.*.tmp")), [])
+
+    def test_update_rejects_symbolic_link(self):
+        target = self.dir / "real.txt"
+        target.write_text("исходник", encoding="utf-8")
+        link = self.dir / "link.txt"
+        try:
+            link.symlink_to(target)
+        except (OSError, NotImplementedError):
+            self.skipTest("Создание символических ссылок недоступно в этой среде")
+        with self.assertRaises(ValueError):
+            documents.update_text_file_with_backup(link, "изменение")
+        self.assertEqual(target.read_text(encoding="utf-8"), "исходник")
+
+
 class AttachedDocumentContextTests(unittest.TestCase):
     def test_total_context_is_bounded_and_truncation_is_reported(self):
         items = [
