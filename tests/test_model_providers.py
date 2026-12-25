@@ -55,7 +55,7 @@ class CloudProviderTests(unittest.TestCase):
         self.assertEqual(failed, [])
 
     def test_local_chat_worker_passes_generation_parameters_to_ollama(self):
-        response = io.BytesIO(b'{"done":true}\\n')
+        response = io.BytesIO(b'{"done":true}\n')
         worker = ChatWorker(
             "qwen3:8b", [{"role": "user", "content": "hello"}],
             generation_settings={
