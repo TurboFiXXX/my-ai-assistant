@@ -38,6 +38,8 @@ class SettingsDialogTests(unittest.TestCase):
             ["Внешний вид", "Поведение", "Голос и общение", "Память и данные", "О приложении"],
         )
         self.assertEqual(dialog.selected_theme(), "light")
+        self.assertEqual(dialog.findChild(__import__("PySide6.QtWidgets", fromlist=["QLabel"]).QLabel, "dialogTitle").text(), "Настройки приложения")
+        self.assertEqual(dialog.findChild(__import__("PySide6.QtWidgets", fromlist=["QLabel"]).QLabel, "dialogDescription").objectName(), "dialogDescription")
         self.assertIn("assistant_memory.db", dialog.database_path.text())
         dialog.close()
 
@@ -51,6 +53,8 @@ class SettingsDialogTests(unittest.TestCase):
             ["qwen3:8b", "llama3.2:3b"],
         )
         self.assertEqual(dialog.provider_combo.currentData(), "ollama")
+        self.assertEqual(dialog.findChild(__import__("PySide6.QtWidgets", fromlist=["QLabel"]).QLabel, "dialogTitle").text(), "Модели")
+        self.assertEqual(dialog.findChild(__import__("PySide6.QtWidgets", fromlist=["QLabel"]).QLabel, "dialogDescription").objectName(), "dialogDescription")
         dialog.provider_combo.setCurrentIndex(1)
         self.assertEqual(dialog.pages.currentIndex(), 1)
         dialog.close()
