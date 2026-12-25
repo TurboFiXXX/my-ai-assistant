@@ -22,7 +22,6 @@ class ModelSettingsDialog(QDialog):
         self.setWindowTitle("Настройки моделей")
         self.setMinimumSize(620, 460)
         self.resize(680, 500)
-        self._colors = palette(theme)
         self._model_settings = load_model_settings()
         self._cloud_settings = load_cloud_settings()
 
