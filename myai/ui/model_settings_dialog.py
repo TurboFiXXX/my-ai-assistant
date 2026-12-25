@@ -183,7 +183,7 @@ class ModelSettingsDialog(QDialog):
             )
         else:
             QMessageBox.warning(
-                self, "Проверка API", f"Не удалось подключиться:\\n{error}"
+                self, "Проверка API", f"Не удалось подключиться:\n{error}"
             )
 
     def save(self):
