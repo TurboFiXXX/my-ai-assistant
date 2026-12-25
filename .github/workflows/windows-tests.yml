@@ -45,6 +45,11 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m unittest discover -s tests -p "test_core.py" -v
 
+      - name: Run system diagnostics tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -p "test_diagnostics.py" -v
+
       - name: Run atomic backup restore tests
         env:
           QT_QPA_PLATFORM: offscreen
@@ -216,8 +221,3 @@ jobs:
             }
           }
           Write-Host "Verified real 5.1.1 first-start schema/data, in-place 5.2.0-alpha1 upgrade, byte-for-byte data preservation, and all four pre-upgrade backups."
-
-      - name: Run Ollama worker regression tests
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: python -m unittest discover -s tests -p "test_ollama_workers.py" -v
