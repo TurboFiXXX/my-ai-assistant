@@ -1023,9 +1023,9 @@ class MainWindow(QMainWindow):
         try:
             Path(destination).write_text(export_conversation_archive(title, rows), encoding="utf-8")
         except Exception as exc:
-            QMessageBox.critical(self, "Ошибка экспорта", f"Не удалось сохранить архив.\\n\\n{exc}")
+            QMessageBox.critical(self, "Ошибка экспорта", f"Не удалось сохранить архив.\n\n{exc}")
             return
-        QMessageBox.information(self, "Экспорт завершён", f"Архив чата сохранён:\\n{destination}")
+        QMessageBox.information(self, "Экспорт завершён", f"Архив чата сохранён:\n{destination}")
 
     def import_conversation_archive(self):
         """Import a validated archive as a new chat; never overwrite existing chats."""
@@ -1044,7 +1044,7 @@ class MainWindow(QMainWindow):
             return
         answer = QMessageBox.question(
             self, "Импортировать разговор",
-            f"Будет создан новый чат «{title}» с сообщениями: {len(messages)}.\\n"
+            f"Будет создан новый чат «{title}» с сообщениями: {len(messages)}.\n"
             "Существующие разговоры не изменятся. Продолжить?",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes,
         )
@@ -1053,7 +1053,7 @@ class MainWindow(QMainWindow):
         try:
             conv_id = self.database.import_conversation(title, messages)
         except Exception as exc:
-            QMessageBox.critical(self, "Ошибка импорта", f"Не удалось сохранить чат.\\n\\n{exc}")
+            QMessageBox.critical(self, "Ошибка импорта", f"Не удалось сохранить чат.\n\n{exc}")
             return
         self.open_conversation(conv_id, title)
         self.status.setText("Разговор импортирован как новый чат")
