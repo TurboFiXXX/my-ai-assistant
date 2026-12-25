@@ -31,12 +31,13 @@ class ModelSettingsDialog(QDialog):
         root.setContentsMargins(22, 20, 22, 20)
         root.setSpacing(12)
         title = QLabel("Модели")
-        title.setStyleSheet("font-size: 19pt; font-weight: 700;")
+        title.setObjectName("dialogTitle")
         root.addWidget(title)
         description = QLabel(
             "Выбери установленную локальную модель Ollama или подключи облачный "
             "сервис через OpenAI-compatible API."
         )
+        description.setObjectName("dialogDescription")
         description.setWordWrap(True)
         root.addWidget(description)
 
