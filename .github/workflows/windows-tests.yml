@@ -50,6 +50,11 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m unittest discover -s tests -p "test_model_providers.py" -v
 
+      - name: Run application and model settings UI tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -p "test_ui_settings_dialogs.py" -v
+
       - name: Run system diagnostics tests
         env:
           QT_QPA_PLATFORM: offscreen
