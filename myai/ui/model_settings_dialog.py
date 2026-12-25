@@ -100,13 +100,17 @@ class ModelSettingsDialog(QDialog):
         self.pages.setCurrentIndex(self.provider_combo.currentIndex())
         footer = QHBoxLayout()
         footer.addStretch()
-        cancel = QPushButton("Отмена")
-        cancel.clicked.connect(self.reject)
-        footer.addWidget(cancel)
-        save = QPushButton("Сохранить")
-        save.setDefault(True)
-        save.clicked.connect(self.save)
-        footer.addWidget(save)
+        self.operation_status = QLabel("")
+        self.operation_status.setWordWrap(True)
+        root.addWidget(self.operation_status)
+
+        self.cancel_button = QPushButton("Отмена")
+        self.cancel_button.clicked.connect(self.reject)
+        footer.addWidget(self.cancel_button)
+        self.save_button = QPushButton("Сохранить")
+        self.save_button.setDefault(True)
+        self.save_button.clicked.connect(self.save)
+        footer.addWidget(self.save_button)
         root.addLayout(footer)
 
         self.setStyleSheet(dialog_stylesheet(theme))
@@ -123,9 +127,11 @@ class ModelSettingsDialog(QDialog):
         self.local_status.setText("Получаю список моделей Ollama в фоновом режиме…")
         self._model_fetch_worker = ModelFetchWorker(self)
         self._model_fetch_worker.ready.connect(self._on_local_models_loaded)
+        self._model_fetch_worker.finished.connect(self._update_action_buttons)
         self._model_fetch_worker.finished.connect(
             lambda: self.local_refresh_button.setEnabled(True)
         )
+        self._update_action_buttons()
         self._model_fetch_worker.start()
 
     def _on_local_models_loaded(self, names, error):
@@ -174,7 +180,36 @@ class ModelSettingsDialog(QDialog):
         self._cloud_verify_worker.finished.connect(
             lambda: self.verify_button.setText("Проверить соединение")
         )
+        self._cloud_verify_worker.finished.connect(self._update_action_buttons)
+        self._update_action_buttons()
         self._cloud_verify_worker.start()
+
+    def _workers_running(self):
+        return any(
+            worker is not None and worker.isRunning()
+            for worker in (self._model_fetch_worker, self._cloud_verify_worker)
+        )
+
+    def _update_action_buttons(self):
+        running = self._workers_running()
+        self.save_button.setEnabled(not running)
+        self.cancel_button.setEnabled(not running)
+        if running:
+            self.operation_status.setText(
+                "Выполняется фоновая операция. Закрыть настройки можно после её завершения."
+            )
+        else:
+            self.operation_status.clear()
+
+    def done(self, result):
+        # QThread is owned by this dialog. Never destroy the dialog while a
+        # worker is running: Qt would otherwise abort the process.
+        if self._workers_running():
+            self.operation_status.setText(
+                "Подожди завершения фоновой операции, затем закрой это окно."
+            )
+            return
+        super().done(result)
 
     def _on_cloud_verify_completed(self, success, error):
         if success:
@@ -187,6 +222,11 @@ class ModelSettingsDialog(QDialog):
             )
 
     def save(self):
+        if self._workers_running():
+            self.operation_status.setText(
+                "Сохранение временно недоступно: дождись завершения фоновой операции."
+            )
+            return
         provider = self.provider_combo.currentData()
         if provider == "ollama":
             local_model = self.local_model_combo.currentText().strip()
