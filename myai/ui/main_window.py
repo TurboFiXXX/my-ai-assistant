@@ -338,6 +338,21 @@ class MainWindow(QMainWindow):
 
     # --- Интерфейс ---
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._update_header_actions_visibility()
+
+    def _update_header_actions_visibility(self):
+        compact = self.width() < 1320
+        for button in (
+            self.personality_button,
+            self.capabilities_button,
+            self.voice_settings_button,
+            self.model_settings_button,
+        ):
+            button.setVisible(not compact)
+        self.more_button.setVisible(compact)
+
     def build_ui(self):
         central = QWidget()
         central.setObjectName("central")
@@ -486,6 +501,20 @@ class MainWindow(QMainWindow):
         self.theme_button.setToolTip("Переключить светлую и тёмную тему")
         self.theme_button.clicked.connect(self.toggle_theme)
         header_layout.addWidget(self.theme_button)
+
+        # На компактной ширине переносим второстепенные действия в меню,
+        # чтобы заголовок чата и выбор модели не вытеснялись за край окна.
+        self.more_button = QPushButton("•••")
+        self.more_button.setObjectName("iconButton")
+        self.more_button.setToolTip("Дополнительные настройки")
+        self.more_menu = QMenu(self)
+        self.more_menu.addAction("Характер ассистента", self.open_personality_settings)
+        self.more_menu.addAction("Возможности приложения", self.open_capabilities)
+        self.more_menu.addAction("Настройки голоса", self.open_voice_settings)
+        self.more_menu.addAction("Настройки моделей", self.open_model_settings)
+        self.more_button.setMenu(self.more_menu)
+        header_layout.addWidget(self.more_button)
+        self._update_header_actions_visibility()
         main_layout.addWidget(header)
 
         self.chat_scroll = QScrollArea()
