@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..core.memory import (dedupe_memory_rows, find_duplicate_groups,
-                            export_memory_backup, parse_memory_backup, merge_memory_backup)
+                            export_memory_backup, save_memory_backup, parse_memory_backup, merge_memory_backup)
 from .styles import dialog_stylesheet
 
 
@@ -109,11 +109,12 @@ class MemoryDialog(QDialog):
             return
         try:
             from pathlib import Path
-            Path(path).write_text(export_memory_backup(self.rows), encoding="utf-8")
+            save_memory_backup(path, self.rows)
         except OSError as exc:
             QMessageBox.critical(self, "Ошибка экспорта", f"Не удалось сохранить копию памяти:\n{exc}")
             return
-        QMessageBox.information(self, "Экспорт завершён", f"Сохранено записей: {len(self.rows)}.")
+        exported_count = sum(1 for row in self.rows if str(row.get("content", "")).strip())
+        QMessageBox.information(self, "Экспорт завершён", f"Сохранено записей: {exported_count}.")
 
     def import_backup(self):
         path, _ = QFileDialog.getOpenFileName(self, "Импорт долговременной памяти", "", "Резервная копия памяти (*.json)")

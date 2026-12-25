@@ -310,3 +310,29 @@ def merge_memory_backup(existing_rows, imported_rows):
         known.add(key)
         added += 1
     return merged, added
+
+def save_memory_backup(path, rows):
+    """Атомарно записывает JSON-копию: сбой не оставит частично записанный файл."""
+    import os
+    import tempfile
+    from pathlib import Path
+    target = Path(path)
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", newline="\n",
+            prefix=target.name + ".", suffix=".tmp",
+            dir=str(target.parent), delete=False
+        ) as stream:
+            temporary_path = Path(stream.name)
+            stream.write(export_memory_backup(rows))
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(str(temporary_path), str(target))
+        temporary_path = None
+    finally:
+        if temporary_path is not None:
+            try:
+                temporary_path.unlink()
+            except OSError:
+                pass

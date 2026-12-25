@@ -321,6 +321,17 @@ class MemoryBackupTests(unittest.TestCase):
         self.assertEqual(merged[1]["content"], "Другой факт")
 
 
+    def test_backup_writer_creates_valid_file_atomically(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "memory.json"
+            memory.save_memory_backup(target, [{"category": "Проекты", "content": "Мой проект"}])
+            restored = memory.parse_memory_backup(target.read_bytes())
+            self.assertEqual(len(restored), 1)
+            self.assertEqual(restored[0]["content"], "Мой проект")
+            self.assertEqual([p.name for p in Path(folder).iterdir()], ["memory.json"])
+
 class ChatContextTests(unittest.TestCase):
     def test_context_char_budget_reserves_space_for_output_and_safety(self):
         self.assertEqual(memory.context_char_budget(4096, 2048), 4800)
