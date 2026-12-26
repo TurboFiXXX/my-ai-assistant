@@ -81,10 +81,11 @@ class BridgeHttpTests(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.previous = {
             "TOKEN": srv.TOKEN, "DB_PATH": srv.DB_PATH,
-            "USER_FILES_DIR": srv.USER_FILES_DIR,
+            "USER_FILES_DIR": srv.USER_FILES_DIR, "TASKS_PATH": srv.TASKS_PATH,
         }
         srv.TOKEN = "test-token"
         srv.DB_PATH = Path(cls.tmp.name) / "test_bridge_http.db"
+        srv.TASKS_PATH = Path(cls.tmp.name) / "tasks.json"
         srv.USER_FILES_DIR = Path(cls.tmp.name) / "Files"
         srv.USER_FILES_DIR.mkdir(exist_ok=True)
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), BridgeHandler)
@@ -161,6 +162,31 @@ class BridgeHttpTests(unittest.TestCase):
         code, files = self.request("/api/files")
         self.assertEqual(code, 200)
         self.assertEqual(files["files"], [])
+
+    def test_tasks_endpoint(self):
+        code, _ = self.request("/api/tasks", method="POST", payload={"tasks": "bad"})
+        self.assertEqual(code, 400)
+        code, data = self.request("/api/tasks", method="POST", payload={
+            "tasks": [{"title": "Тестовая задача", "done": True, "progress": 100}]
+        })
+        self.assertEqual(code, 200)
+        self.assertEqual(data["tasks"][0]["title"], "Тестовая задача")
+        code, data = self.request("/api/tasks")
+        self.assertEqual(code, 200)
+        self.assertEqual(len(data["tasks"]), 1)
+
+    def test_computer_tools_and_homeassistant_endpoints(self):
+        code, computer = self.request("/api/computer")
+        self.assertEqual(code, 200)
+        for key in ("available", "os", "cpu_count", "uptime", "top_processes"):
+            self.assertIn(key, computer)
+        code, tools = self.request("/api/tools")
+        self.assertEqual(code, 200)
+        for key in ("version", "capabilities", "backups"):
+            self.assertIn(key, tools)
+        code, ha = self.request("/api/homeassistant")
+        self.assertEqual(code, 200)
+        self.assertFalse(ha["configured"])
 
 
 if __name__ == "__main__":

@@ -471,6 +471,12 @@
   .model-row.selected { background: var(--active-bg); border-color: var(--glass-highlight); }
   .model-dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--text-faint); flex: none; }
   .model-row.selected .model-dot { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px var(--glass-bg-strong); }
+  .kv-row { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--divider); font-size: 13px; }
+  .kv-row:last-child { border-bottom: none; }
+  .kv-row span:first-child { color: var(--text-dim); width: 160px; flex: none; }
+  .kv-row span:last-child { font-weight: 560; }
+  .cap-box { white-space: pre-wrap; font-size: 12.5px; line-height: 1.55; color: var(--text-dim); max-height: 220px; overflow-y: auto; }
+  .tool-row { display: flex; align-items: center; gap: 12px; padding: 11px 13px; border-radius: 14px; background: var(--tile-bg); border: 1px solid var(--chip-border); }
 
   /* В Tauri за окном — настоящий рабочий стол, фон прозрачный */
   html, body { background: transparent !important; }
@@ -628,12 +634,8 @@
 
       <div class="row-low">
         <section class="glass card">
-          <div class="card-title"><svg class="icon"><use href="#i-layers"/></svg>Проекты и задачи</div>
-          <div class="task-list">
-            <div class="task"><span class="check done" data-task><svg class="icon"><use href="#i-check"/></svg></span><span class="task-name">Курсовой проект</span><span class="progress"><i style="width:80%"></i></span><span class="task-pct">80%</span></div>
-            <div class="task"><span class="check" data-task><svg class="icon"><use href="#i-check"/></svg></span><span class="task-name">Практика (отчёт)</span><span class="progress"><i style="width:60%"></i></span><span class="task-pct">60%</span></div>
-            <div class="task"><span class="check" data-task><svg class="icon"><use href="#i-check"/></svg></span><span class="task-name">Развитие ассистента 6.0</span><span class="progress"><i style="width:35%"></i></span><span class="task-pct">35%</span></div>
-          </div>
+          <div class="card-title"><svg class="icon"><use href="#i-layers"/></svg>Проекты и задачи <button class="action-btn" id="taskAdd" style="margin-left:auto;padding:4px 10px;font-size:11.5px">+ Задача</button></div>
+          <div class="task-list" id="taskList"><div class="empty-note" style="padding:10px">Загрузка задач...</div></div>
         </section>
 
         <section class="glass card">
@@ -739,6 +741,35 @@
         </div>
         <div class="glass panel-scroll" id="filesList"><div class="empty-note">Загрузка файлов...</div></div>
       </div>
+
+      <div class="view" id="computerView" hidden>
+        <div class="glass screen-header">
+          <button class="back-btn" data-go="home" title="На главную"><svg class="icon"><use href="#i-home"/></svg></button>
+          <div class="screen-title">Компьютер</div>
+          <span class="pill" id="computerOs">—</span>
+          <button class="action-btn" id="computerRefresh">Обновить</button>
+        </div>
+        <div class="glass panel-scroll" id="computerPanel"><div class="empty-note">Загрузка сведений о системе...</div></div>
+      </div>
+
+      <div class="view" id="toolsView" hidden>
+        <div class="glass screen-header">
+          <button class="back-btn" data-go="home" title="На главную"><svg class="icon"><use href="#i-home"/></svg></button>
+          <div class="screen-title">Инструменты</div>
+          <span class="pill" id="toolsVersion">—</span>
+          <button class="action-btn" id="backupCreate">Создать бэкап</button>
+        </div>
+        <div class="glass panel-scroll" id="toolsPanel"><div class="empty-note">Загрузка инструментов...</div></div>
+      </div>
+
+      <div class="view" id="homeassistantView" hidden>
+        <div class="glass screen-header">
+          <button class="back-btn" data-go="home" title="На главную"><svg class="icon"><use href="#i-home"/></svg></button>
+          <div class="screen-title">Home Assistant</div>
+          <span class="pill">Не подключено</span>
+        </div>
+        <div class="glass panel-scroll" id="haPanel"><div class="empty-note">Загрузка...</div></div>
+      </div>
     </main>
 
     <!-- Правая колонка -->
@@ -775,13 +806,13 @@
 
       <section class="glass card actions-card">
         <div class="card-title"><svg class="icon"><use href="#i-tools"/></svg>Быстрые действия</div>
-        <div class="action-grid">
-          <div class="action-tile"><svg class="icon"><use href="#i-gear"/></svg>Диагностика</div>
-          <div class="action-tile"><svg class="icon"><use href="#i-refresh"/></svg>Обновления</div>
-          <div class="action-tile"><svg class="icon"><use href="#i-cube"/></svg>Модели</div>
-          <div class="action-tile"><svg class="icon"><use href="#i-shot"/></svg>Скриншот</div>
-          <div class="action-tile"><svg class="icon"><use href="#i-term"/></svg>Команды</div>
-          <div class="action-tile"><svg class="icon"><use href="#i-dots"/></svg>Ещё</div>
+        <div class="action-grid" id="quickActions">
+          <div class="action-tile" data-action="diagnostics"><svg class="icon"><use href="#i-gear"/></svg>Диагностика</div>
+          <div class="action-tile" data-action="updates"><svg class="icon"><use href="#i-refresh"/></svg>Обновления</div>
+          <div class="action-tile" data-action="models"><svg class="icon"><use href="#i-cube"/></svg>Модели</div>
+          <div class="action-tile" data-action="screenshot"><svg class="icon"><use href="#i-shot"/></svg>Скриншот</div>
+          <div class="action-tile" data-action="commands"><svg class="icon"><use href="#i-term"/></svg>Команды</div>
+          <div class="action-tile" data-action="more"><svg class="icon"><use href="#i-dots"/></svg>Ещё</div>
         </div>
       </section>
     </aside>
@@ -928,6 +959,7 @@
         renderDashboard(await res.json());
       };
       await fetchDashboard();
+      loadTasks();
       setInterval(() => fetchDashboard().catch(console.error), 4000);
     } catch (err) {
       console.error('[myai-bridge]', err);
@@ -940,12 +972,13 @@
   connectBridge();
 
   // --- Экраны: Главная / Диалоги / Чат ---
-  const VIEWS = ['home', 'history', 'chat', 'memory', 'models', 'settings', 'diagnostics', 'files'];
+  const VIEWS = ['home', 'history', 'chat', 'memory', 'models', 'settings', 'diagnostics', 'files', 'computer', 'tools', 'homeassistant'];
   function showView(name) {
     for (const v of VIEWS) $(`${v}View`).hidden = v !== name;
     const loaders = {
-      history: loadConversations, memory: loadMemory, models: loadModels,
+      home: loadTasks, history: loadConversations, memory: loadMemory, models: loadModels,
       settings: loadSettings, diagnostics: loadDiagnostics, files: loadFiles,
+      computer: loadComputer, tools: loadTools, homeassistant: loadHomeAssistant,
     };
     if (loaders[name]) loaders[name]();
   }
@@ -1332,11 +1365,98 @@
     }
   }
 
+  // --- Компьютер ---
+  async function loadComputer() {
+    try {
+      const res = await apiFetch('/api/computer');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const c = await res.json();
+      const m = c.ram || {};
+      $('computerOs').textContent = c.os || '—';
+      $('computerPanel').innerHTML = `
+        <div class="panel-card"><h3>Система</h3>
+          <div class="kv-row"><span>ОС</span><span>${escapeHtml(c.os || '—')}</span></div>
+          <div class="kv-row"><span>Логических ядер</span><span>${c.cpu_count ?? '—'}</span></div>
+          <div class="kv-row"><span>Частота CPU</span><span>${c.cpu_freq_mhz ? c.cpu_freq_mhz + ' МГц' : '—'}</span></div>
+          <div class="kv-row"><span>Время работы</span><span>${escapeHtml(c.uptime || '—')}</span></div>
+          <div class="kv-row"><span>ОЗУ</span><span>${m.ram_used_gb ?? '—'} / ${m.ram_total_gb ?? '—'} ГБ (${m.ram ?? 0}%)</span></div>
+        </div>
+        <div class="panel-card"><h3>Топ процессов по памяти</h3>
+          ${(c.top_processes || []).map(p =>
+            `<div class="kv-row"><span>${escapeHtml(p.name)} (${p.pid})</span><span>${p.mem_mb} МБ</span></div>`).join('')}
+        </div>`;
+    } catch (err) {
+      $('computerPanel').innerHTML = `<div class="empty-note">Ошибка: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+  $('computerRefresh').addEventListener('click', loadComputer);
+
+  // --- Инструменты, бэкапы и обновления ---
+  async function loadTools() {
+    try {
+      const res = await apiFetch('/api/tools');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const d = await res.json();
+      $('toolsVersion').textContent = d.version;
+      $('toolsPanel').innerHTML = `
+        <div class="panel-card"><h3>Обновления</h3>
+          <div id="updatesBox"><div class="empty-note" style="padding:6px">Проверка GitHub Release...</div></div></div>
+        <div class="panel-card"><h3>Резервные копии</h3>
+          ${(d.backups || []).length
+            ? d.backups.map(b => `<div class="tool-row"><svg class="icon" style="color:var(--text-dim)"><use href="#i-db"/></svg><span style="flex:1;font-size:13.5px">${escapeHtml(b.name)}</span><span class="pill">${b.size_kb} КБ</span></div>`).join('')
+            : '<div class="empty-note" style="padding:6px">Копий пока нет</div>'}
+        </div>
+        <div class="panel-card"><h3>Карта возможностей</h3><div class="cap-box">${escapeHtml(d.capabilities)}</div></div>`;
+      loadUpdates();
+    } catch (err) {
+      $('toolsPanel').innerHTML = `<div class="empty-note">Ошибка: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+  async function loadUpdates() {
+    const box = $('updatesBox');
+    if (!box) return;
+    try {
+      const res = await apiFetch('/api/updates');
+      const d = await res.json();
+      box.innerHTML = d.release
+        ? `<div class="kv-row"><span>Текущая версия</span><span>${escapeHtml(d.current)}</span></div>
+           <div class="kv-row"><span>Последний релиз GitHub</span><span>${escapeHtml(d.release.tag)}</span></div>
+           <div class="diag-desc" style="margin-top:8px">${escapeHtml(d.release.name)}</div>`
+        : `<div class="diag-desc">${escapeHtml(d.error || 'Нет данных о релизах')}</div>`;
+    } catch (err) {
+      box.innerHTML = `<div class="diag-desc">${escapeHtml(err.message)}</div>`;
+    }
+  }
+  $('backupCreate').addEventListener('click', async e => {
+    try {
+      const res = await apiFetch('/api/backup', { method: 'POST' });
+      const d = await res.json();
+      toast(e.target, d.name ? 'Бэкап создан' : 'Ошибка');
+      if (d.name) loadTools();
+    } catch (err) { toast(e.target, 'Ошибка'); }
+  });
+
+  // --- Home Assistant (честный статус интеграции) ---
+  async function loadHomeAssistant() {
+    try {
+      const res = await apiFetch('/api/homeassistant');
+      const d = await res.json();
+      $('haPanel').innerHTML = `<div class="panel-card"><h3>Home Assistant</h3>
+        <div class="diag-row"><span class="diag-mark warn">!</span><div>
+          <div class="diag-name">Интеграция не настроена</div>
+          <div class="diag-desc">${escapeHtml(d.note)}</div>
+        </div></div></div>`;
+    } catch (err) {
+      $('haPanel').innerHTML = `<div class="empty-note">Ошибка: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
   // Активный пункт навигации
   const NAV_VIEWS = {
     'Главная': 'home', 'Диалоги': 'history', 'Память': 'memory',
     'Файлы': 'files', 'Диагностика': 'diagnostics',
     'Модели (Ollama)': 'models', 'Настройки': 'settings',
+    'Инструменты': 'tools', 'Компьютер': 'computer', 'Home Assistant': 'homeassistant',
   };
   document.querySelectorAll('.nav-item').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -1347,10 +1467,90 @@
     });
   });
 
-  // Чекбоксы задач
-  document.querySelectorAll('[data-task]').forEach(box => {
-    box.addEventListener('click', () => box.classList.toggle('done'));
+  // --- Проекты и задачи (сохраняются в %APPDATA%\MyAIAssistant\tasks.json) ---
+  let tasks = [];
+  async function loadTasks() {
+    try {
+      const res = await apiFetch('/api/tasks');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      tasks = (await res.json()).tasks || [];
+      renderTasks();
+    } catch (err) {
+      $('taskList').innerHTML = `<div class="empty-note" style="padding:10px">Ошибка: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  function renderTasks() {
+    $('taskList').innerHTML = tasks.map((t, i) => `
+      <div class="task" data-index="${i}">
+        <span class="check ${t.done ? 'done' : ''}" data-toggle><svg class="icon"><use href="#i-check"/></svg></span>
+        <span class="task-name" data-edit title="Изменить название">${escapeHtml(t.title)}</span>
+        <span class="progress"><i style="width:${t.progress}%"></i></span>
+        <span class="task-pct">${t.progress}%</span>
+        <button class="history-del" data-remove title="Удалить задачу"><svg class="icon" style="width:14px;height:14px"><use href="#i-close"/></svg></button>
+      </div>`).join('') || `<div class="empty-note" style="padding:10px">Задач пока нет</div>`;
+    $('taskList').querySelectorAll('.task').forEach(row => {
+      const i = Number(row.dataset.index);
+      row.querySelector('[data-toggle]').addEventListener('click', async () => {
+        tasks[i].done = !tasks[i].done;
+        tasks[i].progress = tasks[i].done ? 100 : 50;
+        renderTasks();
+        await saveTasks();
+      });
+      row.querySelector('[data-edit]').addEventListener('click', async () => {
+        const next = window.prompt('Название задачи:', tasks[i].title);
+        if (next && next.trim()) { tasks[i].title = next.trim(); renderTasks(); await saveTasks(); }
+      });
+      row.querySelector('[data-remove]').addEventListener('click', async () => {
+        tasks.splice(i, 1); renderTasks(); await saveTasks();
+      });
+    });
+  }
+
+  async function saveTasks() {
+    const res = await apiFetch('/api/tasks', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tasks }),
+    });
+    if (res.ok) tasks = (await res.json()).tasks;
+  }
+
+  $('taskAdd').addEventListener('click', async () => {
+    const title = window.prompt('Новая задача:');
+    if (title && title.trim()) {
+      tasks.unshift({ id: String(Date.now()), title: title.trim(), done: false, progress: 0 });
+      renderTasks();
+      await saveTasks();
+    }
   });
+
+  // --- Быстрые действия ---
+  $('quickActions').querySelectorAll('[data-action]').forEach(tile => {
+    tile.addEventListener('click', async () => {
+      const action = tile.dataset.action;
+      if (action === 'diagnostics') { selectNav('Диагностика'); showView('diagnostics'); }
+      else if (action === 'models') { selectNav('Модели (Ollama)'); showView('models'); }
+      else if (action === 'updates') { selectNav('Инструменты'); showView('tools'); loadUpdates(); }
+      else if (action === 'more') { selectNav('Настройки'); showView('settings'); }
+      else if (action === 'commands') {
+        startNewChat();
+        $('chatInput').value = '/';
+        $('chatInput').focus();
+      } else if (action === 'screenshot') {
+        try {
+          const res = await apiFetch('/api/screenshot', { method: 'POST' });
+          const data = await res.json();
+          actionToast(tile, data.name ? 'Снимок сохранён' : 'Ошибка');
+        } catch (err) { actionToast(tile, 'Ошибка'); }
+      }
+    });
+  });
+
+  function actionToast(tile, text) {
+    if (!tile.dataset.originalHtml) tile.dataset.originalHtml = tile.innerHTML;
+    tile.textContent = text;
+    setTimeout(() => { tile.innerHTML = tile.dataset.originalHtml; }, 1600);
+  }
 
   // Живое время
   const clock = document.getElementById('clock');

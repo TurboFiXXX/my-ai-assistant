@@ -6,6 +6,7 @@
 
 import argparse
 import json
+import platform
 import subprocess
 import sys
 import threading
@@ -15,8 +16,10 @@ import urllib.error
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from ..capabilities import build_capability_report
 from ..config import (
     APP_DIR,
+    APP_VERSION,
     DATA_DIR,
     DB_PATH,
     DEFAULT_GENERATION_SETTINGS,
@@ -35,8 +38,10 @@ from ..config import (
     save_theme_setting,
     save_voice_settings,
 )
+from ..core.backup import create_data_backup
 from ..core.database import Database
 from ..core.diagnostics import check_ollama, check_sqlite, run_diagnostics
+from ..core.updater import check_latest_release
 from ..core.memory import (
     context_char_budget,
     history_context,
@@ -56,7 +61,14 @@ TOKEN = ""
 STARTED_AT = time.time()
 GPU_CACHE = {"time": 0.0, "value": None}
 ACTIVE_STREAMS = {}
+TASKS_PATH = DATA_DIR / "tasks.json"
+SCREENSHOTS_DIR = DATA_DIR / "Screenshots"
 DAY_NAMES = ("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+DEFAULT_TASKS = [
+    {"id": "1", "title": "Курсовой проект", "done": True, "progress": 80},
+    {"id": "2", "title": "Практика (отчёт)", "done": False, "progress": 60},
+    {"id": "3", "title": "Развитие ассистента 6.0", "done": False, "progress": 35},
+]
 
 
 def gpu_usage():
@@ -306,6 +318,83 @@ def user_files():
     return files
 
 
+def load_tasks():
+    try:
+        if TASKS_PATH.is_file():
+            data = json.loads(TASKS_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return [t for t in data if isinstance(t, dict) and t.get("title")]
+    except Exception:
+        pass
+    return [dict(t) for t in DEFAULT_TASKS]
+
+
+def save_tasks(tasks):
+    import os
+    import tempfile
+    TASKS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(TASKS_PATH.parent), prefix=".tasks.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(tasks, handle, ensure_ascii=False, indent=2)
+        os.replace(tmp, TASKS_PATH)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def computer_info():
+    if psutil is None:
+        return {"available": False}
+    boot = datetime.fromtimestamp(psutil.boot_time())
+    uptime = datetime.now() - boot
+    processes = []
+    for proc in psutil.process_iter(["name", "pid", "memory_info"]):
+        try:
+            info = proc.info
+            processes.append({
+                "name": info.get("name") or "—",
+                "pid": info.get("pid"),
+                "mem_mb": round((info["memory_info"].rss if info.get("memory_info") else 0) / (1024 ** 2), 1),
+            })
+        except (psutil.AccessDenied, psutil.NoSuchProcess):
+            continue
+    processes.sort(key=lambda p: p["mem_mb"], reverse=True)
+    return {
+        "available": True,
+        "os": platform.platform(),
+        "cpu_count": psutil.cpu_count(logical=True),
+        "cpu_freq_mhz": round(psutil.cpu_freq().current) if psutil.cpu_freq() else None,
+        "uptime": f"{uptime.days} дн. {uptime.seconds // 3600} ч. {uptime.seconds // 60 % 60} мин.",
+        "ram": system_metrics(),
+        "top_processes": processes[:6],
+    }
+
+
+def tools_info():
+    backups = []
+    try:
+        backup_dir = DATA_DIR / "Backups"
+        if backup_dir.exists():
+            for path in sorted(backup_dir.glob("*.zip"), key=lambda p: p.stat().st_mtime, reverse=True)[:5]:
+                backups.append({
+                    "name": path.name,
+                    "size_kb": round(path.stat().st_size / 1024, 1),
+                    "modified": datetime.fromtimestamp(path.stat().st_mtime).isoformat(timespec="seconds"),
+                })
+    except OSError:
+        pass
+    return {"version": APP_VERSION, "capabilities": build_capability_report(), "backups": backups}
+
+
+def take_screenshot():
+    from PIL import ImageGrab
+    SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
+    path = SCREENSHOTS_DIR / f"screen_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
+    ImageGrab.grab().save(path)
+    return {"path": str(path), "name": path.name, "size_kb": round(path.stat().st_size / 1024, 1)}
+
+
 class BridgeHandler(BaseHTTPRequestHandler):
     def _cors(self):
         self.send_header("Access-Control-Allow-Origin", "*")
@@ -407,6 +496,35 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if path == "/api/files":
             self._json(200, {"files": user_files()})
             return
+        if path == "/api/tasks":
+            self._json(200, {"tasks": load_tasks()})
+            return
+        if path == "/api/computer":
+            try:
+                self._json(200, computer_info())
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+        if path == "/api/tools":
+            try:
+                self._json(200, tools_info())
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+        if path == "/api/updates":
+            try:
+                latest = check_latest_release()
+                self._json(200, {"current": APP_VERSION, "release": latest, "error": ""})
+            except Exception as exc:
+                self._json(200, {"current": APP_VERSION, "release": None, "error": str(exc)})
+            return
+        if path == "/api/homeassistant":
+            self._json(200, {
+                "configured": False,
+                "note": "Интеграция с Home Assistant в этой версии ещё не реализована. "
+                        "Раздел зарезервирован под настройку адреса и токена.",
+            })
+            return
         self._json(404, {"error": "not found"})
 
     def do_POST(self):
@@ -452,6 +570,54 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if path == "/api/settings":
             try:
                 self._json(200, apply_settings(body))
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/tasks":
+            tasks = body.get("tasks")
+            if not isinstance(tasks, list):
+                self._json(400, {"error": "Ожидается список задач"})
+                return
+            clean = []
+            for i, task in enumerate(tasks):
+                if not isinstance(task, dict):
+                    continue
+                title = str(task.get("title") or "").strip()
+                if not title:
+                    continue
+                try:
+                    progress = max(0, min(100, int(task.get("progress", 0))))
+                except (TypeError, ValueError):
+                    progress = 0
+                clean.append({
+                    "id": str(task.get("id") or i + 1),
+                    "title": title,
+                    "done": bool(task.get("done")),
+                    "progress": progress,
+                })
+            try:
+                save_tasks(clean)
+                self._json(200, {"tasks": clean})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/backup":
+            try:
+                path_out = create_data_backup()
+                self._json(200, {
+                    "path": str(path_out),
+                    "name": path_out.name,
+                    "size_kb": round(path_out.stat().st_size / 1024, 1),
+                })
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/screenshot":
+            try:
+                self._json(200, take_screenshot())
             except Exception as exc:
                 self._json(500, {"error": str(exc)})
             return
