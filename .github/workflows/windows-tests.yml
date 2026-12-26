@@ -85,6 +85,11 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m unittest discover -s tests -p "test_compatibility_511.py" -v
 
+      - name: Run desktop bridge tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -p "test_bridge.py" -v
+
       - name: Build Windows application with PyInstaller
         run: >
           python -m PyInstaller --noconfirm --clean
