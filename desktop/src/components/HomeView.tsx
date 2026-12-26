@@ -1,8 +1,11 @@
 import { useCallback, useState } from "react";
 import { useApp } from "../AppContext";
-import { useBridgeLoad } from "../useBridgeLoad";
 import { apiFetch, postJson, type ActivityPoint, type TaskItem } from "../api";
+import { useBridgeLoad } from "../useBridgeLoad";
 import { Icon } from "./Icon";
+
+type RangeKey = "day" | "week" | "month";
+const RANGE_LABELS: Record<RangeKey, string> = { day: "За день", week: "За неделю", month: "За месяц" };
 
 const DEFAULT_TASKS: TaskItem[] = [
   { id: "1", title: "Курсовой проект", done: true, progress: 80 },
@@ -10,7 +13,7 @@ const DEFAULT_TASKS: TaskItem[] = [
   { id: "3", title: "Развитие ассистента 6.0", done: false, progress: 35 },
 ];
 
-function ActivityChart({ series }: { series: ActivityPoint[] }) {
+function ActivityChart({ series, dayMode }: { series: ActivityPoint[]; dayMode: boolean }) {
   if (!series.length) return null;
   const x0 = 36, x1 = 492, y0 = 140, span = 118;
   const xs = series.map((_, i) => x0 + i * ((x1 - x0) / (series.length - 1)));
@@ -21,13 +24,13 @@ function ActivityChart({ series }: { series: ActivityPoint[] }) {
     const half = (xs[i + 1] - xs[i]) / 2;
     line += ` C${xs[i] + half} ${ys[i]}, ${xs[i + 1] - half} ${ys[i + 1]}, ${xs[i + 1]} ${ys[i + 1]}`;
   }
-  const peak = series.reduce((a, b) => (b.count > a.count ? b : a), series[0]);
-  const pi = series.indexOf(peak);
+  const peakIdx = series.reduce((best, p, i) => (p.count > series[best].count ? i : best), 0);
+  const step = dayMode ? 4 : series.length > 10 ? 5 : 1;
   return (
     <div className="chart-wrap">
       <div className="chart-area">
-        <div className="chart-tip" style={{ left: `${(xs[pi] / 500) * 100}%`, top: `${Math.max(0, (ys[pi] / 150) * 100 - 15)}%` }}>
-          {peak.count > 0 ? `${peak.count} сообщ.` : "нет сообщений"}
+        <div className="chart-tip" style={{ left: `${(xs[peakIdx] / 500) * 100}%`, top: `${Math.max(0, (ys[peakIdx] / 150) * 100 - 15)}%` }}>
+          {series[peakIdx].count > 0 ? `${series[peakIdx].count} сообщ.` : "нет сообщений"}
         </div>
         <svg className="chart-svg" viewBox="0 0 500 150" preserveAspectRatio="none">
           <defs>
@@ -49,11 +52,13 @@ function ActivityChart({ series }: { series: ActivityPoint[] }) {
           </g>
           <path d={`${line} L${x1} 148 L${x0} 148 Z`} fill="url(#fill)" />
           <path d={line} fill="none" stroke="url(#line)" strokeWidth="2.6" strokeLinecap="round" />
-          <circle cx={xs[pi]} cy={ys[pi]} r="6" fill="var(--glass-bg-strong)" />
-          <circle cx={xs[pi]} cy={ys[pi]} r="10" fill="none" stroke="var(--accent)" strokeWidth="2" />
+          <circle cx={xs[peakIdx]} cy={ys[peakIdx]} r="6" fill="var(--glass-bg-strong)" />
+          <circle cx={xs[peakIdx]} cy={ys[peakIdx]} r="10" fill="none" stroke="var(--accent)" strokeWidth="2" />
         </svg>
       </div>
-      <div className="chart-days">{series.map((p) => <span key={p.date}>{p.label}</span>)}</div>
+      <div className="chart-days">
+        {series.map((p, i) => <span key={p.date}>{i % step === 0 ? p.label : ""}</span>)}
+      </div>
     </div>
   );
 }
@@ -63,10 +68,14 @@ export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
   const [tasks, setTasks] = useState<TaskItem[]>(DEFAULT_TASKS);
   const [input, setInput] = useState("");
   const [hint, setHint] = useState("");
+  const [range, setRange] = useState<RangeKey>("week");
+  const [series, setSeries] = useState<ActivityPoint[]>(dashboard?.activity ?? []);
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const flash = useCallback((text: string) => {
     setHint(text);
-    setTimeout(() => setHint(""), 1600);
+    setTimeout(() => setHint(""), 1800);
   }, []);
 
   const refreshTasks = useCallback(async () => {
@@ -76,10 +85,28 @@ export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
     } catch (err) { console.error("[tasks]", err); }
   }, []);
 
-  useBridgeLoad(refreshTasks);
+  const refreshActivity = useCallback(async (key: RangeKey) => {
+    try {
+      const data = await apiFetch<{ activity: ActivityPoint[] }>(`/api/activity?range=${key}`);
+      setSeries(data.activity);
+    } catch (err) { console.error("[activity]", err); }
+  }, []);
 
-  const saveTasks = async (next: TaskItem[]) => {
+  const loadHome = useCallback(() => {
+    void refreshTasks();
+    void refreshActivity(range);
+  }, [refreshTasks, refreshActivity, range]);
+  useBridgeLoad(loadHome);
+
+  const changeRange = (key: RangeKey) => {
+    setRange(key);
+    setRangeOpen(false);
+    void refreshActivity(key);
+  };
+
+  const saveTasks = async (next: TaskItem[], message?: string) => {
     setTasks(next);
+    if (message) flash(message);
     try {
       const data = await postJson<{ tasks: TaskItem[] }>("/api/tasks", { tasks: next });
       setTasks(data.tasks);
@@ -103,7 +130,7 @@ export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
   const handleAttach = async () => {
     try {
       const res = await postJson<{ files: string[] }>("/api/files/attach", {});
-      if (res.files?.length) flash(`Добавлено: ${res.files.length}`);
+      if (res.files?.length) flash(`Добавлено файлов: ${res.files.length}`);
     } catch (err) { console.error("[attach]", err); }
   };
 
@@ -115,11 +142,17 @@ export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
     } catch (err) { console.error("[mic]", err); }
   };
 
+  const goTo = (label: string, view: Parameters<typeof showView>[0]) => {
+    setMenuOpen(false);
+    selectNav(label);
+    showView(view);
+  };
+
   const quickAccess = [
-    { key: "files", icon: "doc", label: "Работа с файлами", go: () => { selectNav("Файлы"); showView("files"); } },
+    { key: "files", icon: "doc", label: "Работа с файлами", go: () => goTo("Файлы", "files") },
     { key: "search", icon: "globe", label: "Поиск в интернете", go: onOpenSearch },
-    { key: "pc", icon: "monitor", label: "Управление ПК", go: () => { selectNav("Компьютер"); showView("computer"); } },
-    { key: "hassistant", icon: "hass", label: "Home Assistant", go: () => { selectNav("Home Assistant"); showView("homeassistant"); } },
+    { key: "pc", icon: "monitor", label: "Управление ПК", go: () => goTo("Компьютер", "computer") },
+    { key: "hassistant", icon: "hass", label: "Home Assistant", go: () => goTo("Home Assistant", "homeassistant") },
   ];
 
   return (
@@ -138,11 +171,42 @@ export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
 
       <div className="row-mid">
         <section className="glass card">
-          <div className="card-title"><Icon name="chart" />Активность <span className="chip">За неделю ⌄</span></div>
-          <ActivityChart series={dashboard?.activity ?? []} />
+          <div className="card-title">
+            <Icon name="chart" />Активность
+            <div className="card-menu-holder" style={{ marginLeft: "auto" }}>
+              <button className="chip" onClick={() => setRangeOpen((v) => !v)}>{RANGE_LABELS[range]} ⌄</button>
+              {rangeOpen && (
+                <div className="dropdown" style={{ top: 34, right: 0 }}>
+                  {(["day", "week", "month"] as RangeKey[]).map((key) => (
+                    <button className="dropdown-item" key={key} onClick={() => changeRange(key)}>
+                      {RANGE_LABELS[key]}{range === key ? " ✓" : ""}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+          <ActivityChart series={series.length ? series : (dashboard?.activity ?? [])} dayMode={range === "day"} />
         </section>
+
         <section className="glass card">
-          <div className="card-title"><Icon name="dots" />Быстрый доступ</div>
+          <div className="card-title">
+            <div className="card-menu-holder">
+              <button className="card-icon-btn" title="Меню быстрого доступа" onClick={() => setMenuOpen((v) => !v)}>
+                <Icon name="dots" />
+              </button>
+              {menuOpen && (
+                <div className="dropdown" style={{ top: 30, left: 0, right: "auto" }}>
+                  <button className="dropdown-item" onClick={() => goTo("Файлы", "files")}><Icon name="doc" />Работа с файлами</button>
+                  <button className="dropdown-item" onClick={() => { setMenuOpen(false); onOpenSearch(); }}><Icon name="globe" />Поиск в интернете</button>
+                  <button className="dropdown-item" onClick={() => goTo("Компьютер", "computer")}><Icon name="monitor" />Компьютер</button>
+                  <button className="dropdown-item" onClick={() => goTo("Home Assistant", "homeassistant")}><Icon name="hass" />Home Assistant</button>
+                  <button className="dropdown-item" onClick={() => goTo("Настройки", "settings")}><Icon name="gear" />Настройки</button>
+                </div>
+              )}
+            </div>
+            Быстрый доступ
+          </div>
           <div className="tile-grid">
             {quickAccess.map((tile) => (
               <div className="tile" key={tile.key} onClick={tile.go}>
@@ -160,29 +224,33 @@ export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
             <button className="action-btn" style={{ marginLeft: "auto", padding: "4px 10px", fontSize: 11.5 }}
               onClick={() => {
                 const title = window.prompt("Новая задача:");
-                if (title?.trim()) void saveTasks([{ id: String(Date.now()), title: title.trim(), done: false, progress: 0 }, ...tasks]);
+                if (title?.trim()) void saveTasks([{ id: String(Date.now()), title: title.trim(), done: false, progress: 0 }, ...tasks], "Задача добавлена");
               }}>+ Задача</button>
           </div>
+          <div className="task-hint">Нажми на строку: галочка = выполнено, прогресс 100% · по названию — переименовать</div>
           <div className="task-list">
             {tasks.map((task, i) => (
-              <div className="task" key={task.id}>
-                <span className={`check ${task.done ? "done" : ""}`}
-                  onClick={() => {
-                    const next = tasks.map((t, j) => j === i ? { ...t, done: !t.done, progress: !t.done ? 100 : 50 } : t);
-                    void saveTasks(next);
-                  }}>
-                  <Icon name="check" />
-                </span>
-                <span className="task-name" title="Изменить название"
-                  onClick={() => {
+              <div className={`task ${task.done ? "done" : ""}`} key={task.id}
+                onClick={() => {
+                  const done = !task.done;
+                  void saveTasks(
+                    tasks.map((t, j) => j === i ? { ...t, done, progress: done ? 100 : 50 } : t),
+                    `${task.title}: ${done ? "выполнено ✓" : "отметка снята"}`,
+                  );
+                }}>
+                <span className={`check ${task.done ? "done" : ""}`}><Icon name="check" /></span>
+                <span className="task-name" title="Нажми, чтобы переименовать"
+                  onClick={(e) => {
+                    e.stopPropagation();
                     const title = window.prompt("Название задачи:", task.title);
-                    if (title?.trim()) void saveTasks(tasks.map((t, j) => j === i ? { ...t, title: title.trim() } : t));
+                    if (title?.trim()) void saveTasks(tasks.map((t, j) => j === i ? { ...t, title: title.trim() } : t), "Название обновлено");
                   }}>{task.title}</span>
                 <span className="progress"><i style={{ width: `${task.progress}%` }} /></span>
                 <span className="task-pct">{task.progress}%</span>
-                <button className="history-del" title="Удалить задачу" onClick={() => void saveTasks(tasks.filter((_, j) => j !== i))}>
-                  <Icon name="close" style={{ width: 14, height: 14 }} />
-                </button>
+                <button className="history-del" title="Удалить задачу" onClick={(e) => {
+                  e.stopPropagation();
+                  void saveTasks(tasks.filter((_, j) => j !== i), "Задача удалена");
+                }}><Icon name="close" style={{ width: 14, height: 14 }} /></button>
               </div>
             ))}
           </div>

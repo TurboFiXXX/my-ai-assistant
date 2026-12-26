@@ -165,6 +165,16 @@ class BridgeHttpTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(files["files"], [])
 
+    def test_activity_range_endpoint(self):
+        for key, expected in (("day", 24), ("week", 7), ("month", 30)):
+            code, data = self.request(f"/api/activity?range={key}")
+            self.assertEqual(code, 200)
+            self.assertEqual(data["range"], key)
+            self.assertEqual(len(data["activity"]), expected)
+        code, data = self.request("/api/activity?range=unknown")
+        self.assertEqual(code, 200)
+        self.assertEqual(data["range"], "week")
+
     def test_tasks_endpoint(self):
         code, _ = self.request("/api/tasks", method="POST", payload={"tasks": "bad"})
         self.assertEqual(code, 400)

@@ -145,6 +145,47 @@ def activity_series(db, days=7):
     return series
 
 
+def activity_range(db, range_key="week"):
+    """Активность по часам (день), дням (неделя) или 30 дням (месяц)."""
+    if range_key == "day":
+        today = datetime.now().replace(minute=0, second=0, microsecond=0)
+        start = today - timedelta(hours=23)
+        with db.connect() as con:
+            rows = con.execute(
+                "SELECT substr(created_at, 12, 2) AS h, COUNT(*) FROM messages "
+                "WHERE created_at >= ? GROUP BY h",
+                (start.isoformat(timespec="seconds"),),
+            ).fetchall()
+        counts = {row[0]: row[1] for row in rows}
+        return [
+            {
+                "date": (start + timedelta(hours=i)).isoformat(timespec="hours"),
+                "label": f"{(start + timedelta(hours=i)).hour:02d}",
+                "count": counts.get(f"{(start + timedelta(hours=i)).hour:02d}", 0),
+            }
+            for i in range(24)
+        ]
+    days = 30 if range_key == "month" else 7
+    today = datetime.now().date()
+    start = today - timedelta(days=days - 1)
+    with db.connect() as con:
+        rows = con.execute(
+            "SELECT substr(created_at, 1, 10) AS d, COUNT(*) FROM messages "
+            "WHERE created_at >= ? GROUP BY d",
+            (start.isoformat(),),
+        ).fetchall()
+    counts = {row[0]: row[1] for row in rows}
+    series = []
+    for offset in range(days):
+        day = start + timedelta(days=offset)
+        series.append({
+            "date": day.isoformat(),
+            "label": str(day.day) if days == 30 else DAY_NAMES[day.weekday()],
+            "count": counts.get(day.isoformat(), 0),
+        })
+    return series
+
+
 def relative_time(iso_text):
     try:
         dt = datetime.fromisoformat(str(iso_text))
@@ -623,6 +664,16 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/tasks":
             self._json(200, {"tasks": load_tasks()})
+            return
+        if path == "/api/activity":
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            key = q.get("range", ["week"])[0]
+            if key not in ("day", "week", "month"):
+                key = "week"
+            try:
+                self._json(200, {"range": key, "activity": activity_range(Database(DB_PATH), key)})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
             return
         if path == "/api/computer":
             try:

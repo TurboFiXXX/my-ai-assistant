@@ -1,4 +1,4 @@
-/* РќРµР№С‚СЂР°Р»СЊРЅС‹Р№ РјР°С‚РµСЂРёР°Р» СЃС‚РµРєР»Р°: С†РІРµС‚ Р·Р°РґР°С‘С‚ РЅРµ РїР°РЅРµР»СЊ, Р° СЂР°Р·РјС‹С‚РѕРµ РѕРєСЂСѓР¶РµРЅРёРµ Р·Р° РЅРµР№ */
+/* Нейтральный материал стекла: цвет задаёт не панель, а размытое окружение за ней */
   :root {
     --text: #24211e;
     --text-dim: rgba(36, 33, 30, 0.64);
@@ -30,7 +30,7 @@
     --blur: 32px;
   }
 
-  /* РўРѕ Р¶Рµ СЃС‚РµРєР»Рѕ РІ С…РѕР»РѕРґРЅРѕРј РѕРєСЂСѓР¶РµРЅРёРё вЂ” РїР°РЅРµР»Рё РЅРµ РїРµСЂРµРєСЂР°С€РёРІР°СЋС‚СЃСЏ, РјРµРЅСЏРµС‚СЃСЏ С‚РѕР»СЊРєРѕ С„РѕРЅ Рё РєРѕРЅС‚СЂР°СЃС‚ С‚РµРєСЃС‚Р° */
+  /* То же стекло в холодном окружении — панели не перекрашиваются, меняется только фон и контраст текста */
   html[data-env="cool"] {
     --text: #ffffff;
     --text-dim: rgba(255, 255, 255, 0.78);
@@ -67,7 +67,7 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  /* РћРєСЂСѓР¶РµРЅРёРµ: С‚С‘РїР»Р°СЏ РєРѕРјРЅР°С‚Р° СЃРѕ СЃРІРµС‚РѕРј РёР· РѕРєРЅР° (РїРѕ РІС‚РѕСЂРѕРјСѓ СЂРµС„РµСЂРµРЅСЃСѓ) */
+  /* Окружение: тёплая комната со светом из окна (по второму референсу) */
   .wallpaper {
     position: fixed; inset: -90px; z-index: 0;
     background: radial-gradient(ellipse at 58% 28%, #eee8dc 0%, #d3c9b8 46%, #a99c8a 100%);
@@ -82,7 +82,7 @@
   .wallpaper .b4 { width: 660px; height: 440px; right: 0%; bottom: -22%; background: radial-gradient(circle, rgba(154,108,84,.42), transparent 70%); }
   .wallpaper .b5 { width: 360px; height: 420px; right: 8%; top: 8%; background: radial-gradient(circle, rgba(176,196,212,.52), transparent 70%); }
 
-  /* РђР»СЊС‚РµСЂРЅР°С‚РёРІРЅРѕРµ С…РѕР»РѕРґРЅРѕРµ РѕРєСЂСѓР¶РµРЅРёРµ */
+  /* Альтернативное холодное окружение */
   html[data-env="cool"] body { background: #0d1729; }
   html[data-env="cool"] .wallpaper {
     background: radial-gradient(ellipse at 50% 38%, #3d5878 0%, #20334e 55%, #0e192b 100%);
@@ -119,7 +119,7 @@
   }
   html[data-env="cool"] .glass::before { background: linear-gradient(180deg, rgba(255,255,255,0.09), transparent 34%); }
 
-  /* Р’РµСЂС…РЅСЏСЏ РїР°СЂСЏС‰Р°СЏ РїР°РЅРµР»СЊ */
+  /* Верхняя парящая панель */
   .topbar { height: 46px; display: flex; align-items: center; justify-content: space-between; padding: 0 4px; flex: none; }
   .brand { display: flex; align-items: center; gap: 12px; }
   .brand-logo {
@@ -147,7 +147,7 @@
     gap: 14px;
   }
 
-  /* Р›РµРІР°СЏ РїР°РЅРµР»СЊ */
+  /* Левая панель */
   .sidebar { padding: 18px 14px 16px; display: flex; flex-direction: column; gap: 10px; border-radius: var(--radius-lg); }
   .profile { display: flex; align-items: center; gap: 12px; padding: 2px 6px 12px; }
   .orb {
@@ -193,7 +193,7 @@
   .model-status { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--text-dim); }
   .model-name { display: flex; align-items: center; justify-content: space-between; margin-top: 5px; font-size: 14px; font-weight: 600; }
 
-  /* Р¦РµРЅС‚СЂР°Р»СЊРЅР°СЏ РєРѕР»РѕРЅРєР° */
+  /* Центральная колонка */
   .center { display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; }
   .hero { height: 186px; padding: 18px 22px; display: flex; align-items: center; gap: 22px; border-radius: var(--radius-lg); flex: none; }
   .hero-text { flex: 1; min-width: 0; }
@@ -219,7 +219,7 @@
     cursor: pointer;
   }
 
-  /* Р“СЂР°С„РёРє Р°РєС‚РёРІРЅРѕСЃС‚Рё */
+  /* График активности */
   .chart-wrap { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; }
   .chart-area { position: relative; flex: 1; }
   .chart-svg { width: 100%; height: 100%; overflow: visible; display: block; }
@@ -233,7 +233,7 @@
   }
   .chart-days { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-faint); padding-top: 6px; }
 
-  /* РџР»РёС‚РєРё Р±С‹СЃС‚СЂРѕРіРѕ РґРѕСЃС‚СѓРїР° */
+  /* Плитки быстрого доступа */
   .tile-grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 10px; min-height: 0; }
   .tile {
     border-radius: 15px; padding: 12px; display: flex; flex-direction: column; justify-content: space-between;
@@ -245,7 +245,7 @@
   .tile svg.icon { width: 22px; height: 22px; color: var(--text); opacity: .82; }
   .tile-label { font-size: 13px; font-weight: 560; line-height: 1.25; }
 
-  /* Р—Р°РґР°С‡Рё */
+  /* Задачи */
   .task-list { display: flex; flex-direction: column; gap: 12px; flex: 1; justify-content: center; }
   .task { display: flex; align-items: center; gap: 11px; font-size: 13.5px; }
   .check {
@@ -260,14 +260,14 @@
   .progress { flex: 1; height: 7px; border-radius: 99px; background: var(--gauge-track); overflow: hidden; }
   .progress i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent-light)); }
 
-  /* РџРѕСЃР»РµРґРЅСЏСЏ Р°РєС‚РёРІРЅРѕСЃС‚СЊ */
+  /* Последняя активность */
   .activity-list { display: flex; flex-direction: column; gap: 11px; flex: 1; justify-content: center; }
   .activity-row { display: flex; align-items: center; gap: 11px; font-size: 13.5px; }
   .activity-row svg.icon { width: 17px; height: 17px; color: var(--text-dim); }
   .activity-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .activity-time { font-size: 12px; color: var(--text-faint); flex: none; }
 
-  /* РџРѕР»Рµ РІРІРѕРґР° вЂ” С‚С‘РјРЅРѕРµ РіСЂР°С„РёС‚РѕРІР°СЏ СЃС‚РµРєР»Рѕ, РєР°Рє СЃС‚СЂРѕРєР° РїРѕРёСЃРєР° РІ visionOS Messages */
+  /* Поле ввода — тёмное графитовая стекло, как строка поиска в visionOS Messages */
   .input-bar {
     height: 64px; border-radius: 18px; flex: none;
     padding: 0 12px 0 10px; display: flex; align-items: center; gap: 8px;
@@ -289,7 +289,7 @@
   }
   .send-btn:hover { transform: translateY(-1px); box-shadow: 0 10px 26px rgba(20,16,12,.30), inset 0 1px 0 rgba(255,255,255,.3); }
 
-  /* РџСЂР°РІР°СЏ РєРѕР»РѕРЅРєР° */
+  /* Правая колонка */
   .right { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
   .sys-card { flex: 1.25; }
   .status-list { display: flex; flex-direction: column; gap: 7px; }
@@ -337,7 +337,7 @@
   .action-tile:hover { transform: translateY(-2px); border-color: var(--glass-highlight); }
   .action-tile svg.icon { width: 21px; height: 21px; color: var(--text-dim); }
 
-  /* --- Р­РєСЂР°РЅС‹: Р“Р»Р°РІРЅР°СЏ / Р”РёР°Р»РѕРіРё / Р§Р°С‚ --- */
+  /* --- Экраны: Главная / Диалоги / Чат --- */
   .view { display: flex; flex-direction: column; gap: 14px; flex: 1; min-height: 0; animation: viewIn .28s cubic-bezier(.2,.8,.2,1); }
   .view[hidden] { display: none; }
   @keyframes viewIn { from { opacity: 0; transform: translateY(8px) scale(.995); } to { opacity: 1; transform: none; } }
@@ -364,7 +364,7 @@
   .stop-btn:hover { background: rgba(224,107,107,.32); }
   .stop-btn[hidden] { display: none; }
 
-  /* РЎРїРёСЃРѕРє РґРёР°Р»РѕРіРѕРІ */
+  /* Список диалогов */
   .history-list { flex: 1; min-height: 0; padding: 10px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; border-radius: var(--radius); }
   .history-row {
     display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 15px;
@@ -382,7 +382,7 @@
   .history-del:hover { background: rgba(224,107,107,.20); color: #e06b6b; }
   .empty-note { padding: 40px 20px; text-align: center; color: var(--text-dim); font-size: 14px; }
 
-  /* РЎРѕРѕР±С‰РµРЅРёСЏ РІ СЃС‚РёР»Рµ visionOS Messages */
+  /* Сообщения в стиле visionOS Messages */
   .chat-messages {
     flex: 1; min-height: 0; border-radius: var(--radius); padding: 18px 20px;
     display: flex; flex-direction: column; gap: 14px; overflow-y: auto;
@@ -430,7 +430,7 @@
   }
   .composer textarea::placeholder { color: rgba(247,243,237,.52); }
 
-  /* --- РџР°РјСЏС‚СЊ / РќР°СЃС‚СЂРѕР№РєРё / РњРѕРґРµР»Рё / Р”РёР°РіРЅРѕСЃС‚РёРєР° / Р¤Р°Р№Р»С‹ --- */
+  /* --- Память / Настройки / Модели / Диагностика / Файлы --- */
   .panel-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px; border-radius: var(--radius); display: flex; flex-direction: column; gap: 10px; scrollbar-width: thin; }
   .panel-card { padding: 14px 16px; border-radius: 16px; background: var(--tile-bg); border: 1px solid var(--chip-border); box-shadow: inset 0 1px 0 rgba(255,255,255,.18); }
   .panel-card h3 { font-size: 14px; font-weight: 620; margin-bottom: 12px; }
@@ -476,5 +476,33 @@
   .overlay-card input { width: 100%; background: var(--status-bg); border: 1px solid var(--chip-border); border-radius: 12px; color: var(--text); font: inherit; font-size: 14.5px; padding: 11px 13px; outline: none; }
   .overlay-card input:focus { border-color: var(--glass-highlight); }
 
-  /* Р’ Tauri Р·Р° РѕРєРЅРѕРј вЂ” РЅР°СЃС‚РѕСЏС‰РёР№ СЂР°Р±РѕС‡РёР№ СЃС‚РѕР», С„РѕРЅ РїСЂРѕР·СЂР°С‡РЅС‹Р№ */
+  .dropdown {
+    position: absolute; z-index: 15; top: 38px; right: 12px; min-width: 190px;
+    padding: 7px; border-radius: 15px; display: flex; flex-direction: column; gap: 3px;
+    background: var(--glass-bg-strong); backdrop-filter: blur(28px) saturate(140%);
+    border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow);
+  }
+  .dropdown-item {
+    padding: 8px 11px; border-radius: 10px; font-size: 13px; text-align: left;
+    color: var(--text); background: transparent; border: none; cursor: pointer;
+    display: flex; align-items: center; gap: 9px;
+  }
+  .dropdown-item:hover { background: var(--active-bg); }
+  .card-icon-btn {
+    border: none; background: transparent; color: var(--text-dim); cursor: pointer;
+    display: grid; place-items: center; padding: 3px; border-radius: 8px;
+  }
+  .card-icon-btn:hover { background: var(--chip-bg); color: var(--text); }
+  .card-menu-holder { position: relative; display: flex; align-items: center; gap: 8px; }
+  .task.done .task-name { text-decoration: line-through; color: var(--text-faint); }
+  .task-hint { font-size: 11.5px; color: var(--text-faint); margin-top: -4px; }
+  .notif-popover {
+    position: absolute; z-index: 16; top: 44px; right: 110px; width: 320px;
+    padding: 14px; border-radius: 18px;
+    background: var(--glass-bg-strong); backdrop-filter: blur(28px) saturate(140%);
+    border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow);
+  }
+  .top-actions { position: relative; }
+
+  /* В Tauri за окном — настоящий рабочий стол, фон прозрачный */
   html, body { background: transparent !important; }

@@ -64,7 +64,7 @@ export function Sidebar() {
       </nav>
 
       <div className="spacer" />
-      <div className="model-card">
+      <div className="model-card" title="Выбрать модель Ollama" onClick={() => handle("Модели (Ollama)")}>
         <div className="model-status">
           <span className="dot-online" style={ollamaOk ? undefined : { background: "#e06b6b", boxShadow: "0 0 8px #e06b6b" }} />
           {bridgeError ? "Мост не запущен" : ollamaOk ? "Ollama: подключено" : "Ollama: не запущена"}
