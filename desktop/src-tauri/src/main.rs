@@ -206,7 +206,8 @@ fn find_python() -> Option<String> {
 
 #[tauri::command]
 fn start_bridge(state: tauri::State<'_, BridgeState>) -> Result<BridgeInfo, String> {
-    if let Some(info) = state.info.lock().map_err(|e| e.to_string())?.clone() {
+    let mut info_guard = state.info.lock().map_err(|e| e.to_string())?;
+    if let Some(info) = info_guard.clone() {
         return Ok(info);
     }
 
@@ -260,7 +261,7 @@ fn start_bridge(state: tauri::State<'_, BridgeState>) -> Result<BridgeInfo, Stri
 
     let info = BridgeInfo { port, token };
     *state.child.lock().map_err(|e| e.to_string())? = Some(child);
-    *state.info.lock().map_err(|e| e.to_string())? = Some(info.clone());
+    *info_guard = Some(info.clone());
     println!("[myai-desktop] bridge ready on 127.0.0.1:{}", port);
     Ok(info)
 }

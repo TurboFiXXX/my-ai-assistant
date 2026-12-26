@@ -1,0 +1,194 @@
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import {
+  apiFetch, connectBridge, enableAcrylic, postJson, streamChat,
+  type ChatMessage, type Dashboard, type SSEEvent, type ViewName,
+} from "./api";
+
+interface AppContextValue {
+  view: ViewName;
+  navLabel: string;
+  env: "warm" | "cool";
+  bridgeReady: boolean;
+  bridgeError: boolean;
+  dashboard: Dashboard | null;
+  currentModel: string;
+  generating: boolean;
+  activeConversationId: string | null;
+  chatTitle: string;
+  messages: ChatMessage[];
+  streamingText: string;
+  notice: string;
+  showView: (view: ViewName, navLabel?: string) => void;
+  selectNav: (label: string) => void;
+  toggleEnv: () => void;
+  refreshDashboard: () => Promise<void>;
+  setCurrentModel: (model: string) => void;
+  startNewChat: () => void;
+  openConversation: (id: string) => Promise<void>;
+  sendMessage: (text: string) => Promise<void>;
+  stopGeneration: () => void;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [view, setView] = useState<ViewName>("home");
+  const [navLabel, setNavLabel] = useState("Главная");
+  const [env, setEnv] = useState<"warm" | "cool">("warm");
+  const [bridgeReady, setBridgeReady] = useState(false);
+  const [bridgeError, setBridgeError] = useState(false);
+  const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  const [currentModel, setCurrentModel] = useState("qwen3:8b");
+  const [generating, setGenerating] = useState(false);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [chatTitle, setChatTitle] = useState("Новый чат");
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [streamingText, setStreamingText] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const generatingRef = useRef(false);
+  const convIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    document.documentElement.dataset.env = env;
+  }, [env]);
+
+  const toggleEnv = useCallback(() => setEnv((e) => (e === "warm" ? "cool" : "warm")), []);
+
+  const refreshDashboard = useCallback(async () => {
+    try {
+      const data = await apiFetch<Dashboard>("/api/dashboard");
+      setDashboard(data);
+      setCurrentModel(data.ollama.model);
+    } catch (err) {
+      console.error("[dashboard]", err);
+    }
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const status = await enableAcrylic();
+        if (alive) {
+          document.documentElement.dataset.acrylic = status;
+          if (status.includes("theme=dark")) setEnv("cool");
+        }
+      } catch (err) { console.error("[acrylic]", err); }
+      try {
+        await connectBridge();
+        if (!alive) return;
+        setBridgeReady(true);
+        await refreshDashboard();
+        const timer = window.setInterval(() => { void refreshDashboard(); }, 4000);
+        return () => window.clearInterval(timer);
+      } catch (err) {
+        console.error("[myai-bridge]", err);
+        if (alive) setBridgeError(true);
+      }
+    })();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && e.key.toLowerCase() === "t") toggleEnv();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => { alive = false; window.removeEventListener("keydown", onKey); };
+  }, [refreshDashboard, toggleEnv]);
+
+  const selectNav = useCallback((label: string) => setNavLabel(label), []);
+  const showView = useCallback((next: ViewName, label?: string) => {
+    setView(next);
+    if (label) setNavLabel(label);
+  }, []);
+
+  const startNewChat = useCallback(() => {
+    convIdRef.current = null;
+    setActiveConversationId(null);
+    setChatTitle("Новый чат");
+    setMessages([]);
+    setStreamingText("");
+    setNotice("");
+    setNavLabel("Новый чат");
+    setView("chat");
+  }, []);
+
+  const openConversation = useCallback(async (id: string) => {
+    try {
+      const data = await apiFetch<{ id: string; title: string; messages: ChatMessage[] }>(
+        `/api/conversations/${encodeURIComponent(id)}`,
+      );
+      convIdRef.current = data.id;
+      setActiveConversationId(data.id);
+      setChatTitle(data.title);
+      setMessages(data.messages);
+      setStreamingText("");
+      setNotice("");
+      setNavLabel("Диалоги");
+      setView("chat");
+    } catch (err) { console.error("[openConversation]", err); }
+  }, []);
+
+  const stopGeneration = useCallback(() => {
+    void postJson("/api/chat/stop", { conversation_id: convIdRef.current }).catch(console.error);
+  }, []);
+
+  const sendMessage = useCallback(async (raw: string) => {
+    const prompt = raw.trim();
+    if (!prompt || generatingRef.current) return;
+    setView("chat");
+    setNavLabel("Новый чат");
+    setMessages((prev) => [...prev, { role: "user", content: prompt }]);
+    setStreamingText("");
+    setNotice("");
+    generatingRef.current = true;
+    setGenerating(true);
+
+    let answer = "";
+    let errText = "";
+    let stopped = false;
+    try {
+      await streamChat(
+        { message: prompt, conversation_id: convIdRef.current, model: currentModel },
+        (evt: SSEEvent) => {
+          if (evt.delta) { answer += evt.delta; setStreamingText(answer); }
+          if (evt.done && evt.conversation_id) {
+            convIdRef.current = evt.conversation_id;
+            setActiveConversationId(evt.conversation_id);
+            if (evt.title) setChatTitle(evt.title);
+          }
+          if (evt.stopped) stopped = true;
+          if (evt.error) errText = evt.error;
+        },
+      );
+      if (!answer && !errText && !stopped) errText = "Ответ не получен. Проверьте, запущена ли Ollama.";
+    } catch (err) {
+      errText = err instanceof Error ? err.message : String(err);
+    } finally {
+      generatingRef.current = false;
+      setGenerating(false);
+      setStreamingText("");
+      setNotice(errText ? `⚠️ ${errText}` : stopped ? "[Генерация остановлена]" : "");
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", content: answer || (errText ? `⚠️ ${errText}` : "[Генерация остановлена]") },
+      ]);
+      void refreshDashboard();
+    }
+  }, [currentModel, refreshDashboard]);
+
+  return (
+    <AppContext.Provider value={{
+      view, navLabel, env, bridgeReady, bridgeError, dashboard, currentModel, generating,
+      activeConversationId, chatTitle, messages, streamingText, notice,
+      showView, selectNav, toggleEnv, refreshDashboard, setCurrentModel,
+      startNewChat, openConversation, sendMessage, stopGeneration,
+    }}>
+      {children}
+    </AppContext.Provider>
+  );
+}
+
+export function useApp(): AppContextValue {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error("useApp must be used inside AppProvider");
+  return ctx;
+}

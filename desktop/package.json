@@ -1,18 +1,24 @@
 {
-  "name": "myai-glass-spike",
-  "version": "0.1.0",
+  "name": "my-ai-assistant-desktop",
+  "version": "6.0.0-alpha1",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "tsc -b && vite build",
     "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2",
+    "react": "^19",
+    "react-dom": "^19"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^4",
+    "typescript": "^5",
     "vite": "^6"
-  },
-  "dependencies": {
-    "@tauri-apps/api": "^2"
   }
 }
