@@ -10,13 +10,30 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
+import urllib.error
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from ..config import DB_PATH, OLLAMA_URL, load_model_settings
+from ..config import (
+    DB_PATH,
+    DEFAULT_MODEL,
+    OLLAMA_URL,
+    build_system_prompt,
+    load_generation_settings,
+    load_model_settings,
+    load_personality_settings,
+)
 from ..core.database import Database
 from ..core.diagnostics import check_ollama, check_sqlite
-from ..core.ollama import fetch_models
+from ..core.memory import (
+    context_char_budget,
+    history_context,
+    limit_chat_messages,
+    maybe_remember_explicitly,
+    memory_context,
+)
+from ..core.ollama import build_chat_request, fetch_models, open_chat_response, read_error_message
 
 try:
     import psutil
@@ -27,6 +44,7 @@ except ImportError:
 TOKEN = ""
 STARTED_AT = time.time()
 GPU_CACHE = {"time": 0.0, "value": None}
+ACTIVE_STREAMS = {}
 DAY_NAMES = ("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
 
 
@@ -117,9 +135,20 @@ def relative_time(iso_text):
         return ""
 
 
+def conversation_list(db):
+    with db.connect() as con:
+        rows = con.execute(
+            "SELECT id, title, updated_at FROM conversations ORDER BY updated_at DESC"
+        ).fetchall()
+    return [
+        {"id": row[0], "title": row[1], "updated_at": row[2], "time": relative_time(row[2])}
+        for row in rows
+    ]
+
+
 def build_dashboard():
     settings = load_model_settings()
-    selected_model = settings.get("local_model", "qwen3:8b")
+    selected_model = settings.get("local_model", DEFAULT_MODEL)
     ollama_check = check_ollama(OLLAMA_URL, timeout=2)
     db_check = check_sqlite(DB_PATH)
     models = []
@@ -167,44 +196,214 @@ def build_dashboard():
     }
 
 
+def build_chat_messages(db, conv_id, prompt):
+    """Собирает запрос к Ollama так же, как ChatWorker в PySide6-версии."""
+    settings = load_model_settings()
+    generation = load_generation_settings()
+    personality = load_personality_settings()
+    memory = memory_context(db.get_memory_rows(), prompt)
+    past = history_context(db, prompt, conv_id)
+    extra = "\n\n".join(part for part in (memory, past) if part)
+    system_prompt = build_system_prompt(personality)
+    if extra:
+        system_prompt += "\n\n" + extra
+
+    rows = db.get_messages(conv_id)
+    messages = [{"role": role, "content": content} for role, content in rows]
+    messages.insert(0, {"role": "system", "content": system_prompt})
+    budget = context_char_budget(generation["num_ctx"], generation["max_tokens"])
+    return limit_chat_messages(messages, max_total_chars=budget), generation
+
+
 class BridgeHandler(BaseHTTPRequestHandler):
+    def _cors(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers", "X-Bridge-Token, Content-Type")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+
     def _json(self, code, payload):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        # WebView2 запрашивает CORS для fetch с dev-сервера Vite
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "X-Bridge-Token, Content-Type")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self._cors()
         self.end_headers()
         self.wfile.write(body)
+
+    def _sse(self, event):
+        chunk = ("data: " + json.dumps(event, ensure_ascii=False) + "\n\n").encode("utf-8")
+        self.wfile.write(chunk)
+        self.wfile.flush()
+
+    def _body(self):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            return json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+        except Exception:
+            return {}
 
     def _authorized(self):
         return TOKEN and self.headers.get("X-Bridge-Token") == TOKEN
 
     def do_OPTIONS(self):
         self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "X-Bridge-Token, Content-Type")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self._cors()
         self.end_headers()
 
     def do_GET(self):
         if not self._authorized():
             self._json(401, {"error": "unauthorized"})
             return
-        if self.path == "/api/health":
+        path = urllib.parse.urlparse(self.path).path
+        if path == "/api/health":
             self._json(200, {"ok": True, "uptime": round(time.time() - STARTED_AT)})
             return
-        if self.path == "/api/dashboard":
+        if path == "/api/dashboard":
             try:
                 self._json(200, build_dashboard())
             except Exception as exc:
                 self._json(500, {"error": str(exc)})
             return
+        if path == "/api/conversations":
+            try:
+                self._json(200, {"conversations": conversation_list(Database(DB_PATH))})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+        if path.startswith("/api/conversations/"):
+            conv_id = urllib.parse.unquote(path[len("/api/conversations/"):])
+            try:
+                db = Database(DB_PATH)
+                title = db.get_conversation_title(conv_id)
+                if title is None:
+                    self._json(404, {"error": "conversation not found"})
+                    return
+                messages = [
+                    {"role": role, "content": content}
+                    for role, content in db.get_messages(conv_id)
+                ]
+                self._json(200, {"id": conv_id, "title": title, "messages": messages})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
         self._json(404, {"error": "not found"})
+
+    def do_POST(self):
+        if not self._authorized():
+            self._json(401, {"error": "unauthorized"})
+            return
+        path = urllib.parse.urlparse(self.path).path
+        body = self._body()
+
+        if path == "/api/conversations":
+            try:
+                conv_id = Database(DB_PATH).create_conversation()
+                self._json(200, {"id": conv_id, "title": "Новый чат"})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/chat/stop":
+            conv_id = str(body.get("conversation_id") or "")
+            stop_event = ACTIVE_STREAMS.get(conv_id)
+            if stop_event:
+                stop_event.set()
+            self._json(200, {"stopped": True})
+            return
+
+        if path == "/api/chat":
+            prompt = str(body.get("message") or "").strip()
+            if not prompt:
+                self._json(400, {"error": "Пустое сообщение"})
+                return
+            if len(prompt) > 20000:
+                self._json(400, {"error": "Сообщение слишком длинное"})
+                return
+            self._stream_chat(body, prompt)
+            return
+
+        self._json(404, {"error": "not found"})
+
+    def do_DELETE(self):
+        if not self._authorized():
+            self._json(401, {"error": "unauthorized"})
+            return
+        path = urllib.parse.urlparse(self.path).path
+        if path.startswith("/api/conversations/"):
+            conv_id = urllib.parse.unquote(path[len("/api/conversations/"):])
+            try:
+                Database(DB_PATH).delete_conversation(conv_id)
+                self._json(200, {"ok": True})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+        self._json(404, {"error": "not found"})
+
+    def _stream_chat(self, body, prompt):
+        db = Database(DB_PATH)
+        conv_id = str(body.get("conversation_id") or "") or db.create_conversation()
+        if db.get_conversation_title(conv_id) is None:
+            self._json(404, {"error": "conversation not found"})
+            return
+
+        maybe_remember_explicitly(db, prompt)
+        db.save_message(conv_id, "user", prompt)
+        messages, generation = build_chat_messages(db, conv_id, prompt)
+        model = str(body.get("model") or load_model_settings().get("local_model") or DEFAULT_MODEL)
+        options = {
+            "temperature": float(generation.get("temperature", 0.7)),
+            "top_p": float(generation.get("top_p", 0.9)),
+            "num_ctx": int(generation.get("num_ctx", 4096)),
+            "num_predict": int(generation.get("max_tokens", 2048)),
+        }
+
+        stop_event = threading.Event()
+        ACTIVE_STREAMS[conv_id] = stop_event
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Conversation-Id", conv_id)
+        self._cors()
+        self.end_headers()
+
+        answer = ""
+        completed = False
+        try:
+            request = build_chat_request(model, messages, stream=True, options=options)
+            with open_chat_response(request, timeout=600) as response:
+                for raw_line in response:
+                    if stop_event.is_set():
+                        break
+                    if not raw_line.strip():
+                        continue
+                    item = json.loads(raw_line.decode("utf-8"))
+                    part = item.get("message", {}).get("content", "")
+                    if part:
+                        answer += part
+                        self._sse({"delta": part})
+                    if item.get("done") is True:
+                        completed = True
+                        break
+            if stop_event.is_set():
+                self._sse({"stopped": True, "conversation_id": conv_id})
+            elif not completed:
+                self._sse({"error": "Поток ответа Ollama завершился рано; частичный ответ не сохранён."})
+            else:
+                db.save_message(conv_id, "assistant", answer)
+                self._sse({
+                    "done": True,
+                    "conversation_id": conv_id,
+                    "title": db.get_conversation_title(conv_id),
+                })
+        except urllib.error.HTTPError as exc:
+            if not stop_event.is_set():
+                self._sse({"error": "Не удалось получить ответ от Ollama:\n" + read_error_message(exc)})
+        except (OSError, ValueError, RuntimeError) as exc:
+            if not stop_event.is_set():
+                self._sse({"error": "Не удалось получить ответ от Ollama:\n" + str(exc)})
+        finally:
+            ACTIVE_STREAMS.pop(conv_id, None)
 
     def log_message(self, fmt, *args):
         # Не засорять консоль Rust каждым опросом

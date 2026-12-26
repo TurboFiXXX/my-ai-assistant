@@ -344,6 +344,99 @@
   .action-tile:hover { transform: translateY(-2px); border-color: var(--glass-highlight); }
   .action-tile svg.icon { width: 21px; height: 21px; color: var(--text-dim); }
 
+  /* --- Экраны: Главная / Диалоги / Чат --- */
+  .view { display: flex; flex-direction: column; gap: 14px; flex: 1; min-height: 0; animation: viewIn .28s cubic-bezier(.2,.8,.2,1); }
+  .view[hidden] { display: none; }
+  @keyframes viewIn { from { opacity: 0; transform: translateY(8px) scale(.995); } to { opacity: 1; transform: none; } }
+
+  .screen-header {
+    height: 60px; border-radius: 18px; padding: 0 16px; flex: none;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .back-btn {
+    width: 34px; height: 34px; border-radius: 11px; border: 1px solid var(--chip-border);
+    background: var(--chip-bg); color: var(--text); display: grid; place-items: center; cursor: pointer;
+    transition: background .16s, border-color .16s;
+  }
+  .back-btn:hover { background: var(--active-bg); border-color: var(--glass-highlight); }
+  .screen-title { font-size: 18px; font-weight: 650; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pill {
+    font-size: 12px; color: var(--text-dim); padding: 6px 12px; border-radius: 999px;
+    background: var(--chip-bg); border: 1px solid var(--chip-border); white-space: nowrap;
+  }
+  .stop-btn {
+    padding: 7px 13px; border-radius: 11px; font: inherit; font-size: 12.5px; cursor: pointer;
+    background: rgba(224,107,107,.22); border: 1px solid rgba(224,107,107,.40); color: var(--text);
+  }
+  .stop-btn:hover { background: rgba(224,107,107,.32); }
+  .stop-btn[hidden] { display: none; }
+
+  /* Список диалогов */
+  .history-list { flex: 1; min-height: 0; padding: 10px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; border-radius: var(--radius); }
+  .history-row {
+    display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 15px;
+    background: var(--tile-bg); border: 1px solid var(--chip-border);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.18);
+    cursor: pointer; transition: transform .16s, border-color .16s;
+  }
+  .history-row:hover { transform: translateY(-1px); border-color: var(--glass-highlight); }
+  .history-title { flex: 1; font-size: 14px; font-weight: 560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .history-time { font-size: 12px; color: var(--text-faint); }
+  .history-del {
+    width: 28px; height: 28px; border-radius: 9px; border: none; background: transparent;
+    color: var(--text-faint); display: grid; place-items: center; cursor: pointer; flex: none;
+  }
+  .history-del:hover { background: rgba(224,107,107,.20); color: #e06b6b; }
+  .empty-note { padding: 40px 20px; text-align: center; color: var(--text-dim); font-size: 14px; }
+
+  /* Сообщения в стиле visionOS Messages */
+  .chat-messages {
+    flex: 1; min-height: 0; border-radius: var(--radius); padding: 18px 20px;
+    display: flex; flex-direction: column; gap: 14px; overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .msg-row { display: flex; align-items: flex-end; gap: 10px; max-width: 86%; animation: viewIn .22s ease; }
+  .msg-row.user { align-self: flex-end; flex-direction: row-reverse; }
+  .msg-row.assistant { align-self: flex-start; }
+  .avatar {
+    width: 34px; height: 34px; border-radius: 50%; flex: none; display: grid; place-items: center;
+    font-size: 14px; font-weight: 700; color: #2b2a35;
+    box-shadow: inset 0 1px 2px rgba(255,255,255,.7), 0 3px 10px rgba(30,25,20,.12);
+  }
+  .avatar.alex { background: linear-gradient(145deg, #e7e1fb, #a8c6e6); }
+  .avatar.me { background: linear-gradient(145deg, #d9f2df, #b6dcc6); }
+  .bubble {
+    padding: 11px 15px; border-radius: 18px; font-size: 14px; line-height: 1.55;
+    background: var(--tile-bg); border: 1px solid var(--chip-border);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.18);
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .msg-row.user .bubble { background: var(--active-bg); border-color: var(--glass-highlight); border-bottom-right-radius: 6px; }
+  .msg-row.assistant .bubble { border-bottom-left-radius: 6px; }
+  .bubble strong { font-weight: 680; }
+  .bubble code { padding: 1px 5px; border-radius: 5px; background: rgba(0,0,0,.16); font-family: Consolas, monospace; font-size: 12.5px; }
+  .bubble pre.code { margin: 6px 0; padding: 10px 12px; border-radius: 10px; background: rgba(0,0,0,.22); overflow-x: auto; font-family: Consolas, monospace; font-size: 12.5px; white-space: pre; }
+  .bubble .cursor { display: inline-block; width: 2px; height: 15px; margin-left: 3px; vertical-align: -2px; background: var(--accent); animation: blink .9s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .welcome { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; }
+  .welcome h2 { font-size: 26px; font-weight: 660; letter-spacing: -.5px; }
+  .welcome p { color: var(--text-dim); font-size: 14px; }
+  .suggestions { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; margin-top: 4px; }
+  .suggestion {
+    padding: 9px 14px; border-radius: 999px; font-size: 13px; cursor: pointer;
+    background: var(--tile-bg); border: 1px solid var(--chip-border); color: var(--text);
+    transition: transform .16s, border-color .16s;
+  }
+  .suggestion:hover { transform: translateY(-1px); border-color: var(--glass-highlight); }
+
+  .composer { height: 64px; border-radius: 18px; flex: none; padding: 0 12px 0 10px; display: flex; align-items: center; gap: 8px; }
+  .composer textarea {
+    flex: 1; background: transparent; border: none; outline: none; resize: none;
+    color: var(--input-text); font: inherit; font-size: 15px; line-height: 1.4;
+    max-height: 52px; padding: 8px 0;
+  }
+  .composer textarea::placeholder { color: rgba(247,243,237,.52); }
+
   /* В Tauri за окном — настоящий рабочий стол, фон прозрачный */
   html, body { background: transparent !important; }
 </style>
@@ -441,6 +534,7 @@
 
     <!-- Центр -->
     <main class="center">
+      <div class="view" id="homeView">
       <section class="glass hero">
         <div class="orb"></div>
         <div class="hero-text">
@@ -521,6 +615,41 @@
         <button class="icon-btn" title="Голосовой ввод"><svg class="icon"><use href="#i-mic"/></svg></button>
         <button class="icon-btn" title="Параметры"><svg class="icon"><use href="#i-sliders"/></svg></button>
         <button class="send-btn" title="Отправить"><svg class="icon"><use href="#i-send"/></svg></button>
+      </div>
+      </div>
+
+      <div class="view" id="historyView" hidden>
+        <div class="glass screen-header">
+          <button class="back-btn" data-go="home" title="На главную"><svg class="icon"><use href="#i-home"/></svg></button>
+          <div class="screen-title">Диалоги</div>
+          <span class="pill" id="historyCount">—</span>
+          <button class="back-btn" data-go="newchat" title="Новый чат"><svg class="icon"><use href="#i-plus-chat"/></svg></button>
+        </div>
+        <div class="glass history-list" id="historyList">
+          <div class="empty-note">Загрузка истории...</div>
+        </div>
+        <div class="glass input-bar">
+          <button class="icon-btn" data-go="newchat" title="Новый чат"><svg class="icon"><use href="#i-plus-chat"/></svg></button>
+          <input type="text" id="historySearch" placeholder="Поиск по диалогам..." aria-label="Поиск" />
+        </div>
+      </div>
+
+      <div class="view" id="chatView" hidden>
+        <div class="glass screen-header">
+          <button class="back-btn" data-go="home" title="На главную"><svg class="icon"><use href="#i-home"/></svg></button>
+          <button class="back-btn" data-go="history" title="Все диалоги"><svg class="icon"><use href="#i-chat"/></svg></button>
+          <div class="screen-title" id="chatTitle">Новый чат</div>
+          <span class="pill" id="chatModelPill">qwen3:8b</span>
+          <button class="stop-btn" id="chatStop" hidden>Остановить</button>
+          <button class="back-btn" data-go="newchat" title="Новый чат"><svg class="icon"><use href="#i-plus-chat"/></svg></button>
+        </div>
+        <div class="glass chat-messages" id="chatMessages"></div>
+        <div class="glass composer input-bar" id="chatComposer">
+          <button class="icon-btn" title="Прикрепить файл"><svg class="icon"><use href="#i-paperclip"/></svg></button>
+          <textarea id="chatInput" rows="1" placeholder="Спросите что угодно..." aria-label="Сообщение"></textarea>
+          <button class="icon-btn" title="Голосовой ввод"><svg class="icon"><use href="#i-mic"/></svg></button>
+          <button class="send-btn" id="chatSend" title="Отправить"><svg class="icon"><use href="#i-send"/></svg></button>
+        </div>
       </div>
     </main>
 
@@ -629,6 +758,8 @@
     const weekday = now.toLocaleDateString('ru-RU', { weekday: 'short' }).replace('.', '');
     $('todayDate').textContent = `${now.getDate()} ${month} ${now.getFullYear()}, ${weekday}`;
 
+    currentModel = d.ollama.model;
+    $('chatModelPill').textContent = d.ollama.model;
     $('modelName').textContent = d.ollama.model;
     $('sidebarOllama').textContent = d.ollama.ok ? 'Ollama: подключено' : 'Ollama: не запущена';
     $('sidebarDot').style.background = d.ollama.ok ? 'var(--green)' : '#e06b6b';
@@ -678,14 +809,33 @@
       ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   }
 
+  function formatMarkdown(text) {
+    return escapeHtml(text)
+      .replace(/```([\s\S]*?)```/g, (_, code) => `<pre class="code">${code.trim()}</pre>`)
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>');
+  }
+
+  let BRIDGE = null;
+  let activeConversationId = null;
+  let currentModel = 'qwen3:8b';
+  let generating = false;
+  let conversations = [];
+
+  const apiFetch = (path, options = {}) => {
+    if (!BRIDGE) return Promise.reject(new Error('Мост не подключён'));
+    return fetch(`http://127.0.0.1:${BRIDGE.port}${path}`, {
+      ...options,
+      headers: { 'X-Bridge-Token': BRIDGE.token, ...(options.headers || {}) },
+    });
+  };
+
   async function connectBridge() {
     try {
-      const bridge = await invoke('start_bridge');
+      BRIDGE = await invoke('start_bridge');
       document.documentElement.dataset.bridge = 'connected';
       const fetchDashboard = async () => {
-        const res = await fetch(`http://127.0.0.1:${bridge.port}/api/dashboard`, {
-          headers: { 'X-Bridge-Token': bridge.token },
-        });
+        const res = await apiFetch('/api/dashboard');
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         renderDashboard(await res.json());
       };
@@ -701,11 +851,203 @@
   }
   connectBridge();
 
+  // --- Экраны: Главная / Диалоги / Чат ---
+  function showView(name) {
+    for (const v of ['home', 'history', 'chat']) $(`${v}View`).hidden = v !== name;
+    if (name === 'history') loadConversations();
+  }
+
+  function selectNav(label) {
+    document.querySelectorAll('.nav-item').forEach(b => {
+      b.classList.toggle('active', b.textContent.trim() === label);
+    });
+  }
+
+  function setGenerating(state) {
+    generating = state;
+    $('chatSend').style.opacity = state ? '.45' : '1';
+    $('chatSend').style.pointerEvents = state ? 'none' : '';
+    $('chatStop').hidden = !state;
+  }
+
+  function renderWelcome() {
+    $('chatMessages').innerHTML = `
+      <div class="welcome">
+        <div class="orb" style="width:104px;height:104px"></div>
+        <h2>Я — Алекс 👋</h2>
+        <p>Локальный ИИ на базе ${escapeHtml(currentModel)}. Диалоги и память сохраняются автоматически.</p>
+        <div class="suggestions">
+          <button class="suggestion" data-prompt="Привет! Расскажи коротко, что ты умеешь.">Что ты умеешь?</button>
+          <button class="suggestion" data-prompt="Помоги составить план на сегодня">План на сегодня</button>
+          <button class="suggestion" data-prompt="Что у меня сохранено в долговременной памяти?">Что ты помнишь обо мне?</button>
+        </div>
+      </div>`;
+    $('chatMessages').querySelectorAll('.suggestion').forEach(b =>
+      b.addEventListener('click', () => sendMessage(b.dataset.prompt)));
+  }
+
+  function scrollChat() {
+    const el = $('chatMessages');
+    el.scrollTop = el.scrollHeight;
+  }
+
+  function appendMessage(role, content, stream = false) {
+    $('chatMessages').querySelector('.welcome')?.remove();
+    const row = document.createElement('div');
+    row.className = `msg-row ${role}`;
+    const avatar = document.createElement('div');
+    avatar.className = `avatar ${role === 'user' ? 'me' : 'alex'}`;
+    avatar.textContent = role === 'user' ? 'М' : 'А';
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.innerHTML = formatMarkdown(content) + (stream ? '<span class="cursor"></span>' : '');
+    row.append(avatar, bubble);
+    $('chatMessages').appendChild(row);
+    scrollChat();
+    return bubble;
+  }
+
+  async function loadConversations() {
+    try {
+      const res = await apiFetch('/api/conversations');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      conversations = (await res.json()).conversations || [];
+      renderConversations();
+    } catch (err) {
+      $('historyList').innerHTML = `<div class="empty-note">Ошибка загрузки: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  function renderConversations() {
+    const q = ($('historySearch').value || '').trim().toLowerCase();
+    const items = conversations.filter(c => !q || String(c.title || '').toLowerCase().includes(q));
+    $('historyCount').textContent = `${conversations.length} чатов`;
+    $('historyList').innerHTML = items.length
+      ? items.map(c => `
+          <div class="history-row" data-id="${escapeHtml(c.id)}">
+            <svg class="icon" style="color:var(--text-dim)"><use href="#i-chat"/></svg>
+            <span class="history-title">${escapeHtml(c.title)}</span>
+            <span class="history-time">${escapeHtml(c.time)}</span>
+            <button class="history-del" data-del="${escapeHtml(c.id)}" title="Удалить диалог"><svg class="icon" style="width:16px;height:16px"><use href="#i-close"/></svg></button>
+          </div>`).join('')
+      : `<div class="empty-note">${q ? 'Ничего не найдено' : 'Диалогов пока нет'}</div>`;
+    $('historyList').querySelectorAll('.history-row').forEach(row =>
+      row.addEventListener('click', () => openConversation(row.dataset.id)));
+    $('historyList').querySelectorAll('.history-del').forEach(btn =>
+      btn.addEventListener('click', async e => {
+        e.stopPropagation();
+        const res = await apiFetch(`/api/conversations/${encodeURIComponent(btn.dataset.del)}`, { method: 'DELETE' });
+        if (res.ok) loadConversations();
+      }));
+  }
+
+  async function openConversation(id) {
+    try {
+      const res = await apiFetch(`/api/conversations/${encodeURIComponent(id)}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      activeConversationId = data.id;
+      $('chatTitle').textContent = data.title;
+      $('chatMessages').innerHTML = '';
+      for (const m of data.messages) appendMessage(m.role, m.content);
+      if (!data.messages.length) renderWelcome();
+      selectNav('Диалоги');
+      showView('chat');
+    } catch (err) {
+      console.error('[openConversation]', err);
+    }
+  }
+
+  function startNewChat() {
+    activeConversationId = null;
+    $('chatTitle').textContent = 'Новый чат';
+    $('chatMessages').innerHTML = '';
+    renderWelcome();
+    selectNav('Новый чат');
+    showView('chat');
+    $('chatInput').focus();
+  }
+
+  async function sendMessage(text) {
+    const prompt = String(text ?? $('chatInput').value).trim();
+    if (!prompt || generating) return;
+    $('chatInput').value = '';
+    appendMessage('user', prompt);
+    setGenerating(true);
+    const bubble = appendMessage('assistant', '', true);
+    let answer = '';
+    let notice = '';
+    const paint = () => {
+      bubble.innerHTML = formatMarkdown(answer + (notice ? '\n\n' + notice : '')) +
+        (generating ? '<span class="cursor"></span>' : '');
+      scrollChat();
+    };
+    try {
+      const res = await apiFetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: prompt, conversation_id: activeConversationId, model: currentModel }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const frames = buffer.split('\n\n');
+        buffer = frames.pop();
+        for (const frame of frames) {
+          const line = frame.split('\n').find(l => l.startsWith('data: '));
+          if (!line) continue;
+          const evt = JSON.parse(line.slice(6));
+          if (evt.delta) { answer += evt.delta; paint(); }
+          if (evt.done) {
+            activeConversationId = evt.conversation_id;
+            $('chatTitle').textContent = evt.title || $('chatTitle').textContent;
+          }
+          if (evt.stopped) notice = '[Генерация остановлена]';
+          if (evt.error) notice = `⚠️ ${evt.error}`;
+        }
+      }
+      if (!answer && !notice) notice = '⚠️ Ответ не получен. Проверьте, запущена ли Ollama.';
+    } catch (err) {
+      notice = `⚠️ ${err.message}`;
+    } finally {
+      setGenerating(false);
+      paint();
+    }
+  }
+
+  $('chatSend').addEventListener('click', () => sendMessage());
+  $('chatInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  });
+  $('chatStop').addEventListener('click', () => {
+    apiFetch('/api/chat/stop', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ conversation_id: activeConversationId }),
+    }).catch(console.error);
+  });
+  $('historySearch').addEventListener('input', renderConversations);
+  document.querySelectorAll('[data-go]').forEach(btn =>
+    btn.addEventListener('click', () => {
+      const go = btn.dataset.go;
+      if (go === 'home') { selectNav('Главная'); showView('home'); }
+      else if (go === 'history') { selectNav('Диалоги'); showView('history'); }
+      else if (go === 'newchat') startNewChat();
+    }));
+
   // Активный пункт навигации
   document.querySelectorAll('.nav-item').forEach(btn => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
+      const label = btn.textContent.trim();
+      selectNav(label);
+      if (label === 'Главная') showView('home');
+      else if (label === 'Диалоги') showView('history');
+      else if (label === 'Новый чат') startNewChat();
     });
   });
 
