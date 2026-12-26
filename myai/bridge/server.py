@@ -16,16 +16,27 @@ from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ..config import (
+    APP_DIR,
+    DATA_DIR,
     DB_PATH,
+    DEFAULT_GENERATION_SETTINGS,
     DEFAULT_MODEL,
     OLLAMA_URL,
+    USER_FILES_DIR,
     build_system_prompt,
     load_generation_settings,
     load_model_settings,
     load_personality_settings,
+    load_theme_setting,
+    load_voice_settings,
+    save_generation_settings,
+    save_model_settings,
+    save_personality_settings,
+    save_theme_setting,
+    save_voice_settings,
 )
 from ..core.database import Database
-from ..core.diagnostics import check_ollama, check_sqlite
+from ..core.diagnostics import check_ollama, check_sqlite, run_diagnostics
 from ..core.memory import (
     context_char_budget,
     history_context,
@@ -215,6 +226,86 @@ def build_chat_messages(db, conv_id, prompt):
     return limit_chat_messages(messages, max_total_chars=budget), generation
 
 
+def read_settings():
+    models = []
+    ollama_ok = check_ollama(OLLAMA_URL, timeout=2)["status"] == "OK"
+    if ollama_ok:
+        try:
+            models = fetch_models(OLLAMA_URL, timeout=2)
+        except Exception:
+            models = []
+    return {
+        "model": load_model_settings(),
+        "generation": load_generation_settings(),
+        "personality": load_personality_settings(),
+        "theme": load_theme_setting(),
+        "voice": load_voice_settings(),
+        "models": models,
+        "ollama_ok": ollama_ok,
+    }
+
+
+def apply_settings(body):
+    if "model" in body and isinstance(body["model"], dict):
+        m = body["model"]
+        save_model_settings({
+            "provider": "ollama",
+            "local_model": str(m.get("local_model") or DEFAULT_MODEL),
+        })
+    if "generation" in body and isinstance(body["generation"], dict):
+        g = body["generation"]
+        clean = {}
+        for key in DEFAULT_GENERATION_SETTINGS:
+            try:
+                value = g.get(key, DEFAULT_GENERATION_SETTINGS[key])
+                clean[key] = float(value) if key in ("temperature", "top_p") else int(value)
+            except (TypeError, ValueError):
+                clean[key] = DEFAULT_GENERATION_SETTINGS[key]
+        save_generation_settings(clean)
+    if "personality" in body and isinstance(body["personality"], dict):
+        current = load_personality_settings()
+        for key in current:
+            if key in body["personality"]:
+                if key == "emotion_level":
+                    try:
+                        current[key] = max(0, min(100, int(body["personality"][key])))
+                    except (TypeError, ValueError):
+                        pass
+                else:
+                    current[key] = str(body["personality"][key])
+        save_personality_settings(current)
+    if "theme" in body and body["theme"] in ("light", "dark"):
+        save_theme_setting(body["theme"])
+    if "voice" in body and isinstance(body["voice"], dict):
+        current = load_voice_settings()
+        v = body["voice"]
+        current["voice"] = str(v.get("voice", current["voice"]))
+        for key in ("rate", "volume"):
+            if key in v:
+                try:
+                    current[key] = int(v[key])
+                except (TypeError, ValueError):
+                    pass
+        save_voice_settings(current)
+    return read_settings()
+
+
+def user_files():
+    files = []
+    try:
+        for item in sorted(USER_FILES_DIR.iterdir(), key=lambda p: p.name.lower()):
+            if item.is_file():
+                stat = item.stat()
+                files.append({
+                    "name": item.name,
+                    "size_kb": round(stat.st_size / 1024, 1),
+                    "modified": datetime.fromtimestamp(stat.st_mtime).isoformat(timespec="seconds"),
+                })
+    except OSError:
+        pass
+    return files
+
+
 class BridgeHandler(BaseHTTPRequestHandler):
     def _cors(self):
         self.send_header("Access-Control-Allow-Origin", "*")
@@ -287,6 +378,35 @@ class BridgeHandler(BaseHTTPRequestHandler):
             except Exception as exc:
                 self._json(500, {"error": str(exc)})
             return
+        if path == "/api/memory":
+            try:
+                self._json(200, {"rows": Database(DB_PATH).get_memory_rows()})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+        if path == "/api/settings":
+            try:
+                self._json(200, read_settings())
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+        if path == "/api/diagnostics":
+            try:
+                results = run_diagnostics(
+                    OLLAMA_URL,
+                    load_model_settings().get("local_model", DEFAULT_MODEL),
+                    DB_PATH,
+                    DATA_DIR.parent,
+                    DATA_DIR,
+                    APP_DIR,
+                )
+                self._json(200, {"results": results})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+        if path == "/api/files":
+            self._json(200, {"files": user_files()})
+            return
         self._json(404, {"error": "not found"})
 
     def do_POST(self):
@@ -300,6 +420,38 @@ class BridgeHandler(BaseHTTPRequestHandler):
             try:
                 conv_id = Database(DB_PATH).create_conversation()
                 self._json(200, {"id": conv_id, "title": "Новый чат"})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/memory":
+            rows = body.get("rows")
+            if not isinstance(rows, list):
+                self._json(400, {"error": "Ожидается список записей"})
+                return
+            clean = []
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                content = " ".join(str(row.get("content") or "").split()).strip()
+                if content:
+                    clean.append({
+                        "id": row.get("id"),
+                        "category": str(row.get("category") or "Общее").strip() or "Общее",
+                        "content": content,
+                        "source": str(row.get("source") or "manual"),
+                    })
+            try:
+                db = Database(DB_PATH)
+                db.save_memory_rows(clean)
+                self._json(200, {"rows": db.get_memory_rows()})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/settings":
+            try:
+                self._json(200, apply_settings(body))
             except Exception as exc:
                 self._json(500, {"error": str(exc)})
             return

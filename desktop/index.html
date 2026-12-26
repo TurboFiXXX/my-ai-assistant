@@ -437,6 +437,41 @@
   }
   .composer textarea::placeholder { color: rgba(247,243,237,.52); }
 
+  /* --- Память / Настройки / Модели / Диагностика / Файлы --- */
+  .panel-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px; border-radius: var(--radius); display: flex; flex-direction: column; gap: 10px; scrollbar-width: thin; }
+  .panel-card { padding: 14px 16px; border-radius: 16px; background: var(--tile-bg); border: 1px solid var(--chip-border); box-shadow: inset 0 1px 0 rgba(255,255,255,.18); }
+  .panel-card h3 { font-size: 14px; font-weight: 620; margin-bottom: 12px; }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--text-dim); }
+  .field.full { grid-column: 1 / -1; }
+  .field input, .field select, .field textarea, .mem-row select, .mem-row textarea {
+    background: var(--status-bg); border: 1px solid var(--chip-border); border-radius: 10px;
+    color: var(--text); font: inherit; font-size: 13.5px; padding: 8px 10px; outline: none;
+  }
+  .field input:focus, .field select:focus, .field textarea:focus, .mem-row textarea:focus { border-color: var(--glass-highlight); }
+  .field input[type="range"] { padding: 0; border: none; background: transparent; }
+  .action-btn {
+    padding: 8px 14px; border-radius: 11px; font: inherit; font-size: 13px; cursor: pointer;
+    background: var(--active-bg); border: 1px solid var(--glass-highlight); color: var(--text);
+    transition: transform .15s, border-color .15s;
+  }
+  .action-btn:hover { transform: translateY(-1px); border-color: var(--glass-highlight); }
+  .mem-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 14px; background: var(--tile-bg); border: 1px solid var(--chip-border); }
+  .mem-row select { width: 130px; flex: none; font-size: 12.5px; padding: 7px 8px; }
+  .mem-row textarea { flex: 1; resize: vertical; min-height: 44px; font-size: 13px; line-height: 1.4; }
+  .diag-row { display: flex; gap: 11px; align-items: flex-start; padding: 11px 13px; border-radius: 14px; background: var(--tile-bg); border: 1px solid var(--chip-border); }
+  .diag-mark { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: 12px; font-weight: 700; }
+  .diag-mark.ok { background: rgba(72,168,115,.20); color: var(--green); }
+  .diag-mark.warn { background: rgba(230,170,70,.20); color: #e0a23c; }
+  .diag-mark.err { background: rgba(224,107,107,.20); color: #e06b6b; }
+  .diag-name { font-size: 14px; font-weight: 600; }
+  .diag-desc { font-size: 12.5px; color: var(--text-dim); margin-top: 3px; }
+  .diag-rec { font-size: 12px; color: var(--text-faint); margin-top: 4px; }
+  .model-row { display: flex; align-items: center; gap: 12px; padding: 13px 15px; border-radius: 14px; background: var(--tile-bg); border: 1px solid var(--chip-border); cursor: pointer; }
+  .model-row.selected { background: var(--active-bg); border-color: var(--glass-highlight); }
+  .model-dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--text-faint); flex: none; }
+  .model-row.selected .model-dot { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px var(--glass-bg-strong); }
+
   /* В Tauri за окном — настоящий рабочий стол, фон прозрачный */
   html, body { background: transparent !important; }
 </style>
@@ -651,6 +686,59 @@
           <button class="send-btn" id="chatSend" title="Отправить"><svg class="icon"><use href="#i-send"/></svg></button>
         </div>
       </div>
+
+      <div class="view" id="memoryView" hidden>
+        <div class="glass screen-header">
+          <button class="back-btn" data-go="home" title="На главную"><svg class="icon"><use href="#i-home"/></svg></button>
+          <div class="screen-title">Долговременная память</div>
+          <span class="pill" id="memoryCount">—</span>
+          <button class="action-btn" id="memoryAdd">+ Запись</button>
+          <button class="action-btn" id="memorySave">Сохранить</button>
+        </div>
+        <div class="glass panel-scroll" id="memoryFilters" style="flex:none;flex-direction:row;align-items:center;gap:10px;padding:10px 14px">
+          <input id="memorySearch" placeholder="Поиск по памяти..." style="flex:1;background:var(--status-bg);border:1px solid var(--chip-border);border-radius:10px;color:var(--text);font:inherit;font-size:13.5px;padding:8px 11px;outline:none" />
+          <select id="memoryCategory" style="background:var(--status-bg);border:1px solid var(--chip-border);border-radius:10px;color:var(--text);font:inherit;font-size:13px;padding:8px 10px;outline:none"><option value="">Все категории</option></select>
+        </div>
+        <div class="glass panel-scroll" id="memoryList"><div class="empty-note">Загрузка памяти...</div></div>
+      </div>
+
+      <div class="view" id="modelsView" hidden>
+        <div class="glass screen-header">
+          <button class="back-btn" data-go="home" title="На главную"><svg class="icon"><use href="#i-home"/></svg></button>
+          <div class="screen-title">Модели (Ollama)</div>
+          <span class="pill" id="modelsStatus">—</span>
+          <button class="action-btn" id="modelApply">Применить</button>
+        </div>
+        <div class="glass panel-scroll" id="modelsList"><div class="empty-note">Загрузка моделей...</div></div>
+      </div>
+
+      <div class="view" id="settingsView" hidden>
+        <div class="glass screen-header">
+          <button class="back-btn" data-go="home" title="На главную"><svg class="icon"><use href="#i-home"/></svg></button>
+          <div class="screen-title">Настройки</div>
+          <button class="action-btn" id="settingsSave">Сохранить</button>
+        </div>
+        <div class="glass panel-scroll" id="settingsPanel"><div class="empty-note">Загрузка настроек...</div></div>
+      </div>
+
+      <div class="view" id="diagnosticsView" hidden>
+        <div class="glass screen-header">
+          <button class="back-btn" data-go="home" title="На главную"><svg class="icon"><use href="#i-home"/></svg></button>
+          <div class="screen-title">Диагностика</div>
+          <span class="pill" id="diagSummary">—</span>
+          <button class="action-btn" id="diagRun">Повторить</button>
+        </div>
+        <div class="glass panel-scroll" id="diagList"><div class="empty-note">Загрузка проверок...</div></div>
+      </div>
+
+      <div class="view" id="filesView" hidden>
+        <div class="glass screen-header">
+          <button class="back-btn" data-go="home" title="На главную"><svg class="icon"><use href="#i-home"/></svg></button>
+          <div class="screen-title">Файлы</div>
+          <span class="pill" id="filesCount">—</span>
+        </div>
+        <div class="glass panel-scroll" id="filesList"><div class="empty-note">Загрузка файлов...</div></div>
+      </div>
     </main>
 
     <!-- Правая колонка -->
@@ -852,9 +940,14 @@
   connectBridge();
 
   // --- Экраны: Главная / Диалоги / Чат ---
+  const VIEWS = ['home', 'history', 'chat', 'memory', 'models', 'settings', 'diagnostics', 'files'];
   function showView(name) {
-    for (const v of ['home', 'history', 'chat']) $(`${v}View`).hidden = v !== name;
-    if (name === 'history') loadConversations();
+    for (const v of VIEWS) $(`${v}View`).hidden = v !== name;
+    const loaders = {
+      history: loadConversations, memory: loadMemory, models: loadModels,
+      settings: loadSettings, diagnostics: loadDiagnostics, files: loadFiles,
+    };
+    if (loaders[name]) loaders[name]();
   }
 
   function selectNav(label) {
@@ -1040,14 +1133,217 @@
       else if (go === 'newchat') startNewChat();
     }));
 
+  // --- Память ---
+  let memoryRows = [];
+  function toast(btn, text) {
+    const old = btn.textContent;
+    btn.textContent = text;
+    setTimeout(() => { btn.textContent = old; }, 1600);
+  }
+
+  async function loadMemory() {
+    try {
+      const res = await apiFetch('/api/memory');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      memoryRows = (await res.json()).rows || [];
+      const cats = [...new Set(memoryRows.map(r => r.category || 'Общее'))].sort();
+      const sel = $('memoryCategory');
+      const current = sel.value;
+      sel.innerHTML = '<option value="">Все категории</option>' +
+        cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      sel.value = current;
+      renderMemory();
+    } catch (err) {
+      $('memoryList').innerHTML = `<div class="empty-note">Ошибка: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  function renderMemory() {
+    const q = ($('memorySearch').value || '').trim().toLowerCase();
+    const cat = $('memoryCategory').value;
+    const allCats = ['Обо мне', 'Предпочтения', 'Проекты', 'Техника', 'Учёба', 'Работа', 'Общее', 'Из разговора'];
+    const visible = memoryRows.map((r, i) => ({ r, i })).filter(({ r }) =>
+      (!cat || r.category === cat) && (!q || String(r.content + ' ' + r.category).toLowerCase().includes(q)));
+    $('memoryCount').textContent = `${memoryRows.length} записей`;
+    $('memoryList').innerHTML = visible.length
+      ? visible.map(({ r, i }) => `
+          <div class="mem-row" data-index="${i}">
+            <select class="mem-cat">${[...new Set([r.category || 'Общее', ...allCats])]
+              .map(c => `<option ${c === r.category ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}</select>
+            <textarea class="mem-text" rows="2">${escapeHtml(r.content)}</textarea>
+            <button class="history-del mem-del" title="Удалить запись"><svg class="icon" style="width:16px;height:16px"><use href="#i-close"/></svg></button>
+          </div>`).join('')
+      : `<div class="empty-note">${q || cat ? 'Ничего не найдено' : 'Записей пока нет'}</div>`;
+    $('memoryList').querySelectorAll('.mem-row').forEach(row => {
+      const idx = Number(row.dataset.index);
+      row.querySelector('.mem-cat').addEventListener('change', e => { memoryRows[idx].category = e.target.value; });
+      row.querySelector('.mem-text').addEventListener('input', e => { memoryRows[idx].content = e.target.value; });
+      row.querySelector('.mem-del').addEventListener('click', () => { memoryRows.splice(idx, 1); renderMemory(); });
+    });
+  }
+  $('memoryAdd').addEventListener('click', () => {
+    memoryRows.unshift({ category: 'Общее', content: '', source: 'manual' });
+    renderMemory();
+    $('memoryList').querySelector('textarea')?.focus();
+  });
+  $('memorySave').addEventListener('click', async e => {
+    try {
+      const res = await apiFetch('/api/memory', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rows: memoryRows }),
+      });
+      memoryRows = (await res.json()).rows;
+      renderMemory();
+      toast(e.target, 'Сохранено');
+    } catch (err) { toast(e.target, 'Ошибка'); }
+  });
+  $('memorySearch').addEventListener('input', renderMemory);
+  $('memoryCategory').addEventListener('change', renderMemory);
+
+  // --- Модели Ollama ---
+  let settingsData = null;
+  let selectedModelName = '';
+  async function loadModels() {
+    try {
+      const res = await apiFetch('/api/settings');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      settingsData = await res.json();
+      selectedModelName = settingsData.model.local_model;
+      $('modelsStatus').textContent = settingsData.ollama_ok ? 'Ollama работает' : 'Ollama не запущена';
+      $('modelsList').innerHTML = settingsData.models.length
+        ? settingsData.models.map(m => `
+            <div class="model-row ${m === selectedModelName ? 'selected' : ''}" data-model="${escapeHtml(m)}">
+              <span class="model-dot"></span><span style="font-size:14.5px;font-weight:580">${escapeHtml(m)}</span>
+              ${m === selectedModelName ? '<span class="pill" style="margin-left:auto">выбрана</span>' : ''}
+            </div>`).join('')
+        : `<div class="empty-note">${settingsData.ollama_ok ? 'Модели не установлены' : 'Запустите Ollama'}</div>`;
+      $('modelsList').querySelectorAll('.model-row').forEach(row =>
+        row.addEventListener('click', () => { selectedModelName = row.dataset.model; loadModels(); }));
+    } catch (err) {
+      $('modelsList').innerHTML = `<div class="empty-note">Ошибка: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+  $('modelApply').addEventListener('click', async e => {
+    try {
+      const res = await apiFetch('/api/settings', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: { local_model: selectedModelName } }),
+      });
+      settingsData = await res.json();
+      currentModel = settingsData.model.local_model;
+      $('chatModelPill').textContent = currentModel;
+      $('modelName').textContent = currentModel;
+      toast(e.target, 'Применено');
+    } catch (err) { toast(e.target, 'Ошибка'); }
+  });
+
+  // --- Настройки ---
+  async function loadSettings() {
+    try {
+      const res = await apiFetch('/api/settings');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      settingsData = await res.json();
+      const p = settingsData.personality, g = settingsData.generation, v = settingsData.voice;
+      $('settingsPanel').innerHTML = `
+        <div class="panel-card"><h3>Личность Алекса</h3><div class="form-grid">
+          <label class="field">Имя<input id="setName" value="${escapeHtml(p.name)}" /></label>
+          <label class="field">Эмоциональность (<span id="emoLabel">${p.emotion_level}</span>/100)<input id="setEmotion" type="range" min="0" max="100" value="${p.emotion_level}" /></label>
+          <label class="field full">Стиль общения<textarea id="setStyle" rows="2">${escapeHtml(p.style)}</textarea></label>
+          <label class="field full">Дополнительные пожелания<textarea id="setCustom" rows="2">${escapeHtml(p.custom || '')}</textarea></label>
+        </div></div>
+        <div class="panel-card"><h3>Генерация (Ollama)</h3><div class="form-grid">
+          <label class="field">Temperature<input id="setTemp" type="number" step="0.05" min="0" max="2" value="${g.temperature}" /></label>
+          <label class="field">Top P<input id="setTopP" type="number" step="0.05" min="0" max="1" value="${g.top_p}" /></label>
+          <label class="field">Контекст (num_ctx)<input id="setCtx" type="number" step="256" min="512" value="${g.num_ctx}" /></label>
+          <label class="field">Макс. токенов<input id="setMax" type="number" step="128" min="64" value="${g.max_tokens}" /></label>
+        </div></div>
+        <div class="panel-card"><h3>Оформление и голос</h3><div class="form-grid">
+          <label class="field">Тема<select id="setTheme"><option value="dark" ${settingsData.theme === 'dark' ? 'selected' : ''}>Тёмная</option><option value="light" ${settingsData.theme === 'light' ? 'selected' : ''}>Светлая</option></select></label>
+          <label class="field">Голос (Windows TTS)<input id="setVoice" value="${escapeHtml(v.voice)}" /></label>
+          <label class="field">Скорость (<span id="rateLabel">${v.rate}</span>)<input id="setRate" type="range" min="-10" max="10" value="${v.rate}" /></label>
+          <label class="field">Громкость (<span id="volLabel">${v.volume}</span>)%<input id="setVolume" type="range" min="0" max="100" value="${v.volume}" /></label>
+        </div></div>`;
+      $('setEmotion').addEventListener('input', e => $('emoLabel').textContent = e.target.value);
+      $('setRate').addEventListener('input', e => $('rateLabel').textContent = e.target.value);
+      $('setVolume').addEventListener('input', e => $('volLabel').textContent = e.target.value);
+    } catch (err) {
+      $('settingsPanel').innerHTML = `<div class="empty-note">Ошибка: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+  $('settingsSave').addEventListener('click', async e => {
+    try {
+      const res = await apiFetch('/api/settings', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          personality: {
+            name: $('setName').value, style: $('setStyle').value,
+            custom: $('setCustom').value, emotion_level: Number($('setEmotion').value),
+          },
+          generation: {
+            temperature: Number($('setTemp').value), top_p: Number($('setTopP').value),
+            num_ctx: Number($('setCtx').value), max_tokens: Number($('setMax').value),
+          },
+          theme: $('setTheme').value,
+          voice: { voice: $('setVoice').value, rate: Number($('setRate').value), volume: Number($('setVolume').value) },
+        }),
+      });
+      settingsData = await res.json();
+      document.documentElement.dataset.env = settingsData.theme === 'dark' ? 'cool' : 'warm';
+      toast(e.target, 'Сохранено');
+    } catch (err) { toast(e.target, 'Ошибка'); }
+  });
+
+  // --- Диагностика ---
+  async function loadDiagnostics() {
+    try {
+      const res = await apiFetch('/api/diagnostics');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const results = (await res.json()).results || [];
+      $('diagSummary').textContent = `${results.filter(r => r.status === 'OK').length} / ${results.length} OK`;
+      $('diagList').innerHTML = results.map(r => {
+        const mark = r.status === 'OK' ? 'ok' : r.status === 'WARNING' ? 'warn' : 'err';
+        return `<div class="diag-row"><span class="diag-mark ${mark}">${r.status === 'OK' ? '✓' : '!'}</span><div>
+          <div class="diag-name">${escapeHtml(r.name)}</div>
+          <div class="diag-desc">${escapeHtml(r.description)}</div>
+          ${r.recommendation ? `<div class="diag-rec">${escapeHtml(r.recommendation)}</div>` : ''}
+        </div></div>`;
+      }).join('');
+    } catch (err) {
+      $('diagList').innerHTML = `<div class="empty-note">Ошибка: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+  $('diagRun').addEventListener('click', loadDiagnostics);
+
+  // --- Файлы ---
+  async function loadFiles() {
+    try {
+      const res = await apiFetch('/api/files');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const files = (await res.json()).files || [];
+      $('filesCount').textContent = `${files.length} файлов`;
+      $('filesList').innerHTML = files.length
+        ? files.map(f => `
+            <div class="history-row"><svg class="icon" style="color:var(--text-dim)"><use href="#i-doc"/></svg>
+            <span class="history-title">${escapeHtml(f.name)}</span>
+            <span class="history-time">${f.size_kb} КБ</span></div>`).join('')
+        : `<div class="empty-note">Папка пользовательских файлов пока пуста</div>`;
+    } catch (err) {
+      $('filesList').innerHTML = `<div class="empty-note">Ошибка: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
   // Активный пункт навигации
+  const NAV_VIEWS = {
+    'Главная': 'home', 'Диалоги': 'history', 'Память': 'memory',
+    'Файлы': 'files', 'Диагностика': 'diagnostics',
+    'Модели (Ollama)': 'models', 'Настройки': 'settings',
+  };
   document.querySelectorAll('.nav-item').forEach(btn => {
     btn.addEventListener('click', () => {
       const label = btn.textContent.trim();
       selectNav(label);
-      if (label === 'Главная') showView('home');
-      else if (label === 'Диалоги') showView('history');
-      else if (label === 'Новый чат') startNewChat();
+      if (label === 'Новый чат') startNewChat();
+      else if (NAV_VIEWS[label]) showView(NAV_VIEWS[label]);
     });
   });
 

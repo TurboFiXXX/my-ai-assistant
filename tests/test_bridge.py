@@ -78,8 +78,15 @@ class BridgeHttpTests(unittest.TestCase):
     def setUpClass(cls):
         import myai.bridge.server as srv
         cls.srv = srv
-        cls.previous_token = srv.TOKEN
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.previous = {
+            "TOKEN": srv.TOKEN, "DB_PATH": srv.DB_PATH,
+            "USER_FILES_DIR": srv.USER_FILES_DIR,
+        }
         srv.TOKEN = "test-token"
+        srv.DB_PATH = Path(cls.tmp.name) / "test_bridge_http.db"
+        srv.USER_FILES_DIR = Path(cls.tmp.name) / "Files"
+        srv.USER_FILES_DIR.mkdir(exist_ok=True)
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), BridgeHandler)
         cls.port = cls.server.server_address[1]
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
@@ -90,7 +97,9 @@ class BridgeHttpTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.server.shutdown()
         cls.server.server_close()
-        cls.srv.TOKEN = cls.previous_token
+        for key, value in cls.previous.items():
+            setattr(cls.srv, key, value)
+        cls.tmp.cleanup()
 
     def request(self, path, method="GET", payload=None, token="test-token"):
         headers = {"X-Bridge-Token": token}
@@ -128,6 +137,30 @@ class BridgeHttpTests(unittest.TestCase):
     def test_chat_validation(self):
         code, _ = self.request("/api/chat", method="POST", payload={"message": "   "})
         self.assertEqual(code, 400)
+
+    def test_memory_save_and_load(self):
+        code, _ = self.request("/api/memory", method="POST", payload={"rows": "invalid"})
+        self.assertEqual(code, 400)
+        code, data = self.request("/api/memory", method="POST", payload={
+            "rows": [{"category": "Проекты", "content": "Тестовая запись моста", "source": "manual"}]
+        })
+        self.assertEqual(code, 200)
+        self.assertTrue(any(r["content"] == "Тестовая запись моста" for r in data["rows"]))
+        code, data = self.request("/api/memory")
+        self.assertEqual(code, 200)
+        self.assertEqual(len(data["rows"]), 1)
+
+    def test_settings_and_diagnostics_endpoints(self):
+        code, settings = self.request("/api/settings")
+        self.assertEqual(code, 200)
+        for key in ("model", "generation", "personality", "theme", "voice", "models", "ollama_ok"):
+            self.assertIn(key, settings)
+        code, diagnostics = self.request("/api/diagnostics")
+        self.assertEqual(code, 200)
+        self.assertTrue(isinstance(diagnostics["results"], list) and diagnostics["results"])
+        code, files = self.request("/api/files")
+        self.assertEqual(code, 200)
+        self.assertEqual(files["files"], [])
 
 
 if __name__ == "__main__":
