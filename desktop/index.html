@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="ru" data-env="warm">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>My AI Assistant 6.0 — visionOS Frosted Glass</title>
+<style>
+  /* Нейтральный материал стекла: цвет задаёт не панель, а размытое окружение за ней */
+  :root {
+    --text: #24211e;
+    --text-dim: rgba(36, 33, 30, 0.64);
+    --text-faint: rgba(36, 33, 30, 0.42);
+    --glass-bg: linear-gradient(155deg, rgba(255,255,255,0.44) 0%, rgba(255,255,255,0.24) 55%, rgba(255,255,255,0.15) 100%);
+    --glass-bg-strong: linear-gradient(155deg, rgba(255,255,255,0.52) 0%, rgba(255,255,255,0.28) 100%);
+    --glass-border: rgba(255,255,255,0.48);
+    --glass-highlight: rgba(255,255,255,0.72);
+    --glass-shadow: 0 24px 62px rgba(38, 30, 22, 0.20), 0 4px 14px rgba(38, 30, 22, 0.09), inset 0 1px 0 var(--glass-highlight), inset 0 -1px 0 rgba(70,58,46,0.05);
+    --tile-bg: linear-gradient(150deg, rgba(255,255,255,0.40), rgba(255,255,255,0.16));
+    --divider: rgba(36, 33, 30, 0.12);
+    --chip-bg: rgba(255,255,255,0.34);
+    --chip-border: rgba(255,255,255,0.42);
+    --status-bg: rgba(255,255,255,0.24);
+    --active-bg: rgba(255,255,255,0.60);
+    --active-shadow: 0 6px 20px rgba(40,32,24,0.11), inset 0 1px 0 rgba(255,255,255,0.88);
+    --input-bg: linear-gradient(150deg, rgba(52,47,43,0.74), rgba(66,60,54,0.60));
+    --input-text: #f7f3ed;
+    --input-border: rgba(255,255,255,0.16);
+    --accent: #6b8fb5;
+    --accent-soft: rgba(107,143,181,0.20);
+    --accent-light: #b6cde5;
+    --gauge-fill: #7797b8;
+    --gauge-track: rgba(36, 33, 30, 0.10);
+    --gauge-inner: rgba(255,255,255,0.34);
+    --green: #48a873;
+    --radius: 22px;
+    --radius-lg: 26px;
+    --blur: 32px;
+  }
+
+  /* То же стекло в холодном окружении — панели не перекрашиваются, меняется только фон и контраст текста */
+  html[data-env="cool"] {
+    --text: #ffffff;
+    --text-dim: rgba(255, 255, 255, 0.78);
+    --text-faint: rgba(255, 255, 255, 0.52);
+    --glass-bg: linear-gradient(155deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.06) 55%, rgba(255,255,255,0.035) 100%);
+    --glass-bg-strong: linear-gradient(155deg, rgba(255,255,255,0.26), rgba(255,255,255,0.11));
+    --glass-border: rgba(255,255,255,0.20);
+    --glass-highlight: rgba(255,255,255,0.30);
+    --glass-shadow: 0 24px 62px rgba(4, 12, 28, 0.32), 0 4px 14px rgba(4, 12, 28, 0.14), inset 0 1px 0 var(--glass-highlight);
+    --tile-bg: linear-gradient(150deg, rgba(255,255,255,0.13), rgba(255,255,255,0.045));
+    --divider: rgba(255,255,255,0.11);
+    --chip-bg: rgba(255,255,255,0.09);
+    --chip-border: rgba(255,255,255,0.12);
+    --status-bg: rgba(255,255,255,0.065);
+    --active-bg: rgba(255,255,255,0.22);
+    --active-shadow: 0 6px 20px rgba(4,12,28,0.20), inset 0 1px 0 rgba(255,255,255,0.32);
+    --gauge-fill: #a8c4e0;
+    --gauge-track: rgba(255,255,255,0.13);
+    --gauge-inner: rgba(18,30,50,0.52);
+    --green: #5ec48b;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  svg.icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  body {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    font-family: "Segoe UI Variable Display", "Segoe UI", Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+    color: var(--text);
+    background: #b9afa0;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Окружение: тёплая комната со светом из окна (по второму референсу) */
+  .wallpaper {
+    position: fixed; inset: -90px; z-index: 0;
+    background: radial-gradient(ellipse at 58% 28%, #eee8dc 0%, #d3c9b8 46%, #a99c8a 100%);
+    filter: blur(52px) saturate(104%);
+    overflow: hidden;
+    transition: background .5s ease;
+  }
+  .wallpaper span { position: absolute; border-radius: 50%; filter: blur(30px); }
+  .wallpaper .b1 { width: 420px; height: 900px; right: 14%; top: -26%; background: linear-gradient(180deg, rgba(255,253,244,.95), rgba(222,215,200,.24)); transform: rotate(6deg); }
+  .wallpaper .b2 { width: 620px; height: 560px; left: -6%; top: -10%; background: radial-gradient(circle, rgba(248,240,224,.85), transparent 70%); }
+  .wallpaper .b3 { width: 700px; height: 420px; left: 2%; bottom: -20%; background: radial-gradient(circle, rgba(105,87,68,.52), transparent 72%); }
+  .wallpaper .b4 { width: 660px; height: 440px; right: 0%; bottom: -22%; background: radial-gradient(circle, rgba(154,108,84,.42), transparent 70%); }
+  .wallpaper .b5 { width: 360px; height: 420px; right: 8%; top: 8%; background: radial-gradient(circle, rgba(176,196,212,.52), transparent 70%); }
+
+  /* Альтернативное холодное окружение */
+  html[data-env="cool"] body { background: #0d1729; }
+  html[data-env="cool"] .wallpaper {
+    background: radial-gradient(ellipse at 50% 38%, #3d5878 0%, #20334e 55%, #0e192b 100%);
+  }
+  html[data-env="cool"] .wallpaper .b1 { background: linear-gradient(180deg, rgba(185,215,248,.52), rgba(80,125,190,.10)); transform: rotate(-10deg); left: 28%; right: auto; }
+  html[data-env="cool"] .wallpaper .b2 { background: radial-gradient(circle, rgba(130,178,235,.42), transparent 70%); }
+  html[data-env="cool"] .wallpaper .b3 { background: radial-gradient(circle, rgba(178,140,104,.34), transparent 70%); }
+  html[data-env="cool"] .wallpaper .b4 { background: radial-gradient(circle, rgba(196,152,112,.32), transparent 70%); }
+  html[data-env="cool"] .wallpaper .b5 { background: radial-gradient(circle, rgba(120,180,240,.36), transparent 70%); right: 22%; }
+
+  .app {
+    position: relative; z-index: 1;
+    width: 100vw;
+    height: 100vh;
+    padding: 20px 22px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .glass {
+    background: var(--glass-bg);
+    backdrop-filter: blur(var(--blur)) saturate(125%);
+    -webkit-backdrop-filter: blur(var(--blur)) saturate(125%);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+    border-radius: var(--radius);
+    position: relative;
+    overflow: hidden;
+  }
+  .glass::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: linear-gradient(180deg, rgba(255,255,255,0.16), transparent 34%);
+  }
+  html[data-env="cool"] .glass::before { background: linear-gradient(180deg, rgba(255,255,255,0.09), transparent 34%); }
+
+  /* Верхняя парящая панель */
+  .topbar { height: 46px; display: flex; align-items: center; justify-content: space-between; padding: 0 4px; flex: none; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-logo {
+    width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+    background: radial-gradient(circle at 30% 25%, #c6dcf4, #7096c0 65%, #3e5f87);
+    box-shadow: inset 0 1px 2px rgba(255,255,255,.7), 0 0 18px rgba(120,160,205,.32);
+    font-weight: 800; font-size: 18px; color: #fff; letter-spacing: -.5px;
+  }
+  .brand-name { font-size: 20px; font-weight: 640; letter-spacing: -.25px; text-shadow: 0 1px 10px rgba(255,255,255,.22); }
+  html[data-env="cool"] .brand-name { text-shadow: 0 1px 12px rgba(0,0,0,.25); }
+  .top-actions { display: flex; align-items: center; gap: 6px; }
+  .icon-btn {
+    position: relative; width: 36px; height: 36px; border-radius: 12px;
+    border: 1px solid transparent; background: transparent; color: var(--text-dim);
+    display: grid; place-items: center; cursor: pointer;
+    transition: background .18s, color .18s, border-color .18s;
+  }
+  .icon-btn:hover { background: rgba(255,255,255,.18); color: var(--text); border-color: var(--glass-border); }
+  .icon-btn .badge { position: absolute; top: 5px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: #e06b6b; box-shadow: 0 0 7px rgba(224,107,107,.6); }
+
+  .layout {
+    flex: 1; min-height: 0;
+    display: grid;
+    grid-template-columns: 244px minmax(0, 1fr) 326px;
+    gap: 14px;
+  }
+
+  /* Левая панель */
+  .sidebar { padding: 18px 14px 16px; display: flex; flex-direction: column; gap: 10px; border-radius: var(--radius-lg); }
+  .profile { display: flex; align-items: center; gap: 12px; padding: 2px 6px 12px; }
+  .orb {
+    position: relative; width: 108px; height: 108px; border-radius: 50%; flex: none; overflow: hidden;
+    background:
+      radial-gradient(circle at 30% 26%, rgba(255,255,255,.96), rgba(236,230,255,.58) 22%, transparent 54%),
+      radial-gradient(circle at 74% 78%, rgba(152,184,220,.52), transparent 58%),
+      conic-gradient(from 205deg, #e7e1fb, #a8c6e6, #f4e9dc, #bfcee2, #e7e1fb);
+    box-shadow: inset -10px -12px 26px rgba(70,64,78,.32), inset 7px 9px 20px rgba(255,255,255,.72), 0 0 36px rgba(178,196,224,.45), 0 14px 28px rgba(40,34,28,.16);
+  }
+  .orb::after {
+    content: ""; position: absolute; left: -18%; top: 20%; width: 136%; height: 34%;
+    border-radius: 50%; transform: rotate(-24deg);
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.68), rgba(205,220,240,.36), transparent);
+    filter: blur(2px);
+  }
+  .orb--sm { width: 46px; height: 46px; box-shadow: inset -4px -5px 12px rgba(70,64,78,.30), inset 3px 4px 9px rgba(255,255,255,.72), 0 0 15px rgba(178,196,224,.36); }
+  .profile-name { font-size: 16px; font-weight: 650; display: flex; align-items: center; gap: 7px; }
+  .dot-online { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .profile-sub { font-size: 12.5px; color: var(--text-dim); margin-top: 3px; }
+
+  .nav { display: flex; flex-direction: column; gap: 2px; }
+  .nav-item {
+    display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px;
+    border-radius: 12px; border: 1px solid transparent; background: transparent;
+    color: var(--text-dim); font: inherit; font-size: 14px; font-weight: 500;
+    cursor: pointer; text-align: left; transition: all .18s ease;
+  }
+  .nav-item:hover { background: rgba(255,255,255,.16); color: var(--text); }
+  .nav-item.active {
+    background: var(--active-bg); color: var(--text); font-weight: 620;
+    border-color: var(--glass-border); box-shadow: var(--active-shadow);
+  }
+  .nav-divider { height: 1px; background: var(--divider); margin: 8px 8px; }
+  .spacer { flex: 1; }
+  .model-card {
+    border-radius: 15px; padding: 10px 12px; cursor: pointer;
+    background: var(--tile-bg); border: 1px solid var(--chip-border);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.24);
+    transition: transform .18s, border-color .18s;
+  }
+  .model-card:hover { transform: translateY(-1px); border-color: var(--glass-highlight); }
+  .model-status { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--text-dim); }
+  .model-name { display: flex; align-items: center; justify-content: space-between; margin-top: 5px; font-size: 14px; font-weight: 600; }
+
+  /* Центральная колонка */
+  .center { display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; }
+  .hero { height: 186px; padding: 18px 22px; display: flex; align-items: center; gap: 22px; border-radius: var(--radius-lg); flex: none; }
+  .hero-text { flex: 1; min-width: 0; }
+  .hero-title { font-size: 34px; font-weight: 680; letter-spacing: -.8px; line-height: 1.15; }
+  .hero-sub { margin-top: 10px; font-size: 15px; color: var(--text-dim); line-height: 1.45; }
+  .time-card {
+    width: 174px; height: 114px; border-radius: 18px; padding: 14px 16px; flex: none;
+    background: var(--tile-bg); border: 1px solid var(--chip-border);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.24);
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .time-date { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-dim); }
+  .time-value { font-size: 32px; font-weight: 660; letter-spacing: -.6px; line-height: 1; }
+
+  .row-mid { display: grid; grid-template-columns: 1.36fr 1fr; gap: 14px; flex: 1.05; min-height: 0; }
+  .row-low { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; flex: 0.92; min-height: 0; }
+  .card { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .card-title { display: flex; align-items: center; gap: 9px; font-size: 15.5px; font-weight: 620; }
+  .card-title svg.icon { width: 18px; height: 18px; color: var(--text-dim); }
+  .chip {
+    margin-left: auto; font-size: 12px; color: var(--text-dim); padding: 5px 10px;
+    border-radius: 9px; background: var(--chip-bg); border: 1px solid var(--chip-border);
+    cursor: pointer;
+  }
+
+  /* График активности */
+  .chart-wrap { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .chart-area { position: relative; flex: 1; }
+  .chart-svg { width: 100%; height: 100%; overflow: visible; display: block; }
+  .chart-grid { stroke: var(--divider); stroke-width: 1; }
+  .chart-axis { fill: var(--text-faint); font-size: 10px; font-family: "Segoe UI", sans-serif; }
+  .chart-tip {
+    position: absolute; left: 62.5%; top: 4%; transform: translateX(-50%);
+    padding: 4px 10px; border-radius: 9px; font-size: 12px; font-weight: 650; color: var(--text);
+    background: var(--active-bg); border: 1px solid var(--glass-highlight);
+    backdrop-filter: blur(12px); box-shadow: 0 6px 18px rgba(30,25,20,.12);
+  }
+  .chart-days { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-faint); padding-top: 6px; }
+
+  /* Плитки быстрого доступа */
+  .tile-grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 10px; min-height: 0; }
+  .tile {
+    border-radius: 15px; padding: 12px; display: flex; flex-direction: column; justify-content: space-between;
+    background: var(--tile-bg); border: 1px solid var(--chip-border);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.22);
+    cursor: pointer; transition: transform .18s, border-color .18s;
+  }
+  .tile:hover { transform: translateY(-2px); border-color: var(--glass-highlight); }
+  .tile svg.icon { width: 22px; height: 22px; color: var(--text); opacity: .82; }
+  .tile-label { font-size: 13px; font-weight: 560; line-height: 1.25; }
+
+  /* Задачи */
+  .task-list { display: flex; flex-direction: column; gap: 12px; flex: 1; justify-content: center; }
+  .task { display: flex; align-items: center; gap: 11px; font-size: 13.5px; }
+  .check {
+    width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid var(--text-faint);
+    background: var(--chip-bg); display: grid; place-items: center; cursor: pointer; flex: none;
+    transition: all .16s;
+  }
+  .check.done { background: linear-gradient(140deg, #8aa8c8, #5c7fa4); border-color: #9cb8d4; box-shadow: 0 0 10px rgba(107,143,181,.28); }
+  .check svg { width: 13px; height: 13px; stroke: #fff; stroke-width: 2.6; opacity: 0; }
+  .check.done svg { opacity: 1; }
+  .task-name { width: 170px; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .progress { flex: 1; height: 7px; border-radius: 99px; background: var(--gauge-track); overflow: hidden; }
+  .progress i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent-light)); }
+
+  /* Последняя активность */
+  .activity-list { display: flex; flex-direction: column; gap: 11px; flex: 1; justify-content: center; }
+  .activity-row { display: flex; align-items: center; gap: 11px; font-size: 13.5px; }
+  .activity-row svg.icon { width: 17px; height: 17px; color: var(--text-dim); }
+  .activity-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .activity-time { font-size: 12px; color: var(--text-faint); flex: none; }
+
+  /* Поле ввода — тёмное графитовая стекло, как строка поиска в visionOS Messages */
+  .input-bar {
+    height: 64px; border-radius: 18px; flex: none;
+    padding: 0 12px 0 10px; display: flex; align-items: center; gap: 8px;
+    background: var(--input-bg); border: 1px solid var(--input-border);
+    box-shadow: 0 10px 30px rgba(30,24,18,.16), inset 0 1px 0 rgba(255,255,255,.10);
+  }
+  .input-bar .icon-btn { color: rgba(247,243,237,.76); }
+  .input-bar .icon-btn:hover { background: rgba(255,255,255,.12); color: #fff; }
+  .input-bar input {
+    flex: 1; background: transparent; border: none; outline: none;
+    color: var(--input-text); font: inherit; font-size: 15px;
+  }
+  .input-bar input::placeholder { color: rgba(247,243,237,.52); }
+  .send-btn {
+    width: 44px; height: 44px; border-radius: 13px; border: 1px solid rgba(255,255,255,.20);
+    background: linear-gradient(145deg, rgba(74,69,64,.92), rgba(48,44,41,.94));
+    box-shadow: 0 8px 20px rgba(20,16,12,.22), inset 0 1px 0 rgba(255,255,255,.22);
+    color: #fff; display: grid; place-items: center; cursor: pointer; transition: transform .16s, box-shadow .16s;
+  }
+  .send-btn:hover { transform: translateY(-1px); box-shadow: 0 10px 26px rgba(20,16,12,.30), inset 0 1px 0 rgba(255,255,255,.3); }
+
+  /* Правая колонка */
+  .right { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .sys-card { flex: 1.25; }
+  .status-list { display: flex; flex-direction: column; gap: 7px; }
+  .status-row {
+    display: flex; align-items: center; gap: 9px; font-size: 13.5px;
+    padding: 5px 8px; border-radius: 9px; background: var(--status-bg);
+  }
+  .status-row .ok { width: 17px; height: 17px; border-radius: 50%; background: rgba(72,168,115,.20); color: var(--green); display: grid; place-items: center; }
+  .status-row .bad { width: 17px; height: 17px; border-radius: 50%; background: rgba(224,107,107,.20); color: #e06b6b; display: grid; place-items: center; }
+  .status-row .ok svg, .status-row .bad svg { width: 11px; height: 11px; stroke-width: 2.8; }
+  .status-row .val { margin-left: auto; color: var(--text-dim); font-size: 12.5px; }
+
+  .res-card { flex: 1.15; }
+  .gauges { display: flex; align-items: center; justify-content: space-around; flex: 1; }
+  .gauge {
+    --p: 0; --arc: var(--gauge-fill);
+    position: relative; width: 76px; height: 76px; border-radius: 50%;
+    background: conic-gradient(from -130deg, var(--arc) 0 calc(var(--p) * 2.6deg), var(--gauge-track) calc(var(--p) * 2.6deg) 260deg, transparent 260deg);
+    display: grid; place-items: center;
+  }
+  .gauge::after {
+    content: ""; position: absolute; inset: 7px; border-radius: 50%;
+    background: var(--gauge-inner); backdrop-filter: blur(6px); border: 1px solid var(--chip-border);
+  }
+  .gauge-label { position: relative; z-index: 1; text-align: center; line-height: 1.2; }
+  .gauge-label b { display: block; font-size: 15px; font-weight: 650; }
+  .gauge-label small { font-size: 10.5px; color: var(--text-dim); }
+  .ram-note { text-align: center; font-size: 12px; color: var(--text-faint); }
+
+  .disk-card { flex: .85; }
+  .disk-row { display: flex; flex-direction: column; gap: 7px; }
+  .disk-head { display: flex; font-size: 12.5px; }
+  .disk-head span:last-child { margin-left: auto; color: var(--text-dim); }
+  .disk-bar { height: 7px; border-radius: 99px; background: var(--gauge-track); overflow: hidden; }
+  .disk-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent-light)); }
+
+  .actions-card { flex: 1.35; }
+  .action-grid { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: 1fr 1fr; gap: 9px; }
+  .action-tile {
+    border-radius: 14px; background: var(--tile-bg); border: 1px solid var(--chip-border);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.22);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
+    font-size: 11.5px; text-align: center; cursor: pointer; transition: transform .18s, border-color .18s;
+  }
+  .action-tile:hover { transform: translateY(-2px); border-color: var(--glass-highlight); }
+  .action-tile svg.icon { width: 21px; height: 21px; color: var(--text-dim); }
+
+  /* В Tauri за окном — настоящий рабочий стол, фон прозрачный */
+  html, body { background: transparent !important; }
+</style>
+</head>
+<body>
+
+<svg style="display:none" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M9.5 20v-6h5v6"/></symbol>
+  <symbol id="i-plus-chat" viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.3A8.5 8.5 0 1 1 21 11.5Z"/><path d="M11 8.5v5M8.5 11h5"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.3A8.5 8.5 0 1 1 21 11.5Z"/></symbol>
+  <symbol id="i-brain" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><path d="M5.5 5.5 8 8M16 16l2.5 2.5M18.5 5.5 16 8M8 16l-2.5 2.5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
+  <symbol id="i-tools" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="i-hass" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M12 20v-6"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M2 12h4l2.5-6 4 12 2.5-6H22"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Z"/><path d="m3 7 9 5 9-5M12 12v10"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.9 1.9-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V20h-2.6v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1-1.9-1.9.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H4v-2.6h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1 1.9-1.9.1.1a1.7 1.7 0 0 0 1.9.3H10a1.7 1.7 0 0 0 1-1.5V4h2.6v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1 1.9 1.9-.1.1a1.7 1.7 0 0 0-.3 1.9V10a1.7 1.7 0 0 0 1.5 1H20v2.6h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V6M16 20v-7M22 20V4"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 12 9 5 9-5M3 17l9 5 9-5"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="M21 11.5 12.5 20a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L10 17.4a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="m21 3-9.5 18-2.2-7.3L2 11.5Z"/><path d="M21 3 9.3 13.7"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 20a2 2 0 0 1-3.4 0"/></symbol>
+  <symbol id="i-min" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-max" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6 18 18M18 6 6 18"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6"/><path d="M20 4v7h-7"/></symbol>
+  <symbol id="i-shot" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3.5"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 1v5M15 1v5M9 18v5M15 18v5M1 9h5M1 15h5M18 9h5M18 15h5"/></symbol>
+  <symbol id="i-hdd" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="6.5" cy="12" r="1"/><path d="M10 12h8"/></symbol>
+  <symbol id="i-env" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor" stroke="none"/></symbol>
+</svg>
+
+<div class="app" id="app">
+  <header class="topbar" data-tauri-drag-region>
+    <div class="brand" data-tauri-drag-region>
+      <div class="brand-logo">M</div>
+      <div class="brand-name">My AI Assistant 6.0</div>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="envToggle" title="Сменить окружение (Alt+T)"><svg class="icon"><use href="#i-env"/></svg></button>
+      <button class="icon-btn" title="Уведомления"><svg class="icon"><use href="#i-bell"/></svg><span class="badge"></span></button>
+      <button class="icon-btn" id="winMin" title="Свернуть"><svg class="icon"><use href="#i-min"/></svg></button>
+      <button class="icon-btn" id="winMax" title="Развернуть"><svg class="icon"><use href="#i-max"/></svg></button>
+      <button class="icon-btn" id="winClose" title="Закрыть"><svg class="icon"><use href="#i-close"/></svg></button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- Левая навигация -->
+    <aside class="glass sidebar">
+      <div class="profile">
+        <div class="orb orb--sm"></div>
+        <div>
+          <div class="profile-name">Алекс <span class="dot-online"></span></div>
+          <div class="profile-sub">Ваш ИИ-помощник</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-item active"><svg class="icon"><use href="#i-home"/></svg>Главная</button>
+        <button class="nav-item"><svg class="icon"><use href="#i-plus-chat"/></svg>Новый чат</button>
+        <button class="nav-item"><svg class="icon"><use href="#i-chat"/></svg>Диалоги</button>
+        <button class="nav-item"><svg class="icon"><use href="#i-brain"/></svg>Память</button>
+        <button class="nav-item"><svg class="icon"><use href="#i-folder"/></svg>Файлы</button>
+        <button class="nav-item"><svg class="icon"><use href="#i-tools"/></svg>Инструменты</button>
+        <button class="nav-item"><svg class="icon"><use href="#i-monitor"/></svg>Компьютер</button>
+        <button class="nav-item"><svg class="icon"><use href="#i-hass"/></svg>Home Assistant</button>
+        <button class="nav-item"><svg class="icon"><use href="#i-pulse"/></svg>Диагностика</button>
+      </nav>
+
+      <div class="nav-divider"></div>
+      <nav class="nav">
+        <button class="nav-item"><svg class="icon"><use href="#i-cube"/></svg>Модели (Ollama)</button>
+        <button class="nav-item"><svg class="icon"><use href="#i-gear"/></svg>Настройки</button>
+      </nav>
+
+      <div class="spacer"></div>
+
+      <div class="model-card">
+        <div class="model-status"><span class="dot-online" id="sidebarDot"></span><span id="sidebarOllama">Ollama: проверка...</span></div>
+        <div class="model-name"><span><svg class="icon" style="width:15px;height:15px;vertical-align:-2px;margin-right:6px"><use href="#i-db"/></svg><span id="modelName">Qwen3:8B</span></span><span style="color:var(--text-faint)">›</span></div>
+      </div>
+    </aside>
+
+    <!-- Центр -->
+    <main class="center">
+      <section class="glass hero">
+        <div class="orb"></div>
+        <div class="hero-text">
+          <div class="hero-title" id="greeting">Доброе утро, Михаил 👋</div>
+          <div class="hero-sub">Я — Алекс, ваш интеллектуальный помощник.<br>Чем могу помочь сегодня?</div>
+        </div>
+        <div class="time-card">
+          <div class="time-date"><svg class="icon" style="width:15px;height:15px"><use href="#i-calendar"/></svg><span id="todayDate">—</span></div>
+          <div class="time-value" id="clock">14:00</div>
+        </div>
+      </section>
+
+      <div class="row-mid">
+        <section class="glass card">
+          <div class="card-title"><svg class="icon"><use href="#i-chart"/></svg>Активность <span class="chip">За неделю ⌄</span></div>
+          <div class="chart-wrap">
+            <div class="chart-area">
+              <div class="chart-tip" id="chartTip">—</div>
+              <svg class="chart-svg" viewBox="0 0 500 150" preserveAspectRatio="none">
+                <defs>
+                  <linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#8aa8c8" stop-opacity="0.45"/>
+                    <stop offset="100%" stop-color="#8aa8c8" stop-opacity="0.02"/>
+                  </linearGradient>
+                  <linearGradient id="line" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stop-color="#6b8fb5"/><stop offset="100%" stop-color="#b6cde5"/>
+                  </linearGradient>
+                </defs>
+                <g class="chart-grid">
+                  <line x1="0" y1="10" x2="500" y2="10"/><line x1="0" y1="45" x2="500" y2="45"/>
+                  <line x1="0" y1="80" x2="500" y2="80"/><line x1="0" y1="115" x2="500" y2="115"/>
+                  <line x1="0" y1="148" x2="500" y2="148"/>
+                </g>
+                <g class="chart-axis">
+                  <text x="4" y="14">100%</text><text x="4" y="49">75%</text><text x="4" y="84">50%</text><text x="4" y="119">25%</text><text x="4" y="146">0%</text>
+                </g>
+                <path id="chartAreaPath" d="" fill="url(#fill)"/>
+                <path id="chartLinePath" d="" fill="none" stroke="url(#line)" stroke-width="2.6" stroke-linecap="round"/>
+                <circle id="chartDot" cx="312" cy="58" r="6" fill="var(--glass-bg-strong)"/><circle id="chartDotRing" cx="312" cy="58" r="10" fill="none" stroke="var(--accent)" stroke-width="2"/>
+              </svg>
+            </div>
+            <div class="chart-days" id="chartDays"></div>
+          </div>
+        </section>
+
+        <section class="glass card">
+          <div class="card-title"><svg class="icon"><use href="#i-dots"/></svg>Быстрый доступ</div>
+          <div class="tile-grid">
+            <div class="tile"><svg class="icon"><use href="#i-doc"/></svg><span class="tile-label">Работа с файлами</span></div>
+            <div class="tile"><svg class="icon"><use href="#i-globe"/></svg><span class="tile-label">Поиск в интернете</span></div>
+            <div class="tile"><svg class="icon"><use href="#i-monitor"/></svg><span class="tile-label">Управление ПК</span></div>
+            <div class="tile"><svg class="icon"><use href="#i-hass"/></svg><span class="tile-label">Home Assistant</span></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="row-low">
+        <section class="glass card">
+          <div class="card-title"><svg class="icon"><use href="#i-layers"/></svg>Проекты и задачи</div>
+          <div class="task-list">
+            <div class="task"><span class="check done" data-task><svg class="icon"><use href="#i-check"/></svg></span><span class="task-name">Курсовой проект</span><span class="progress"><i style="width:80%"></i></span><span class="task-pct">80%</span></div>
+            <div class="task"><span class="check" data-task><svg class="icon"><use href="#i-check"/></svg></span><span class="task-name">Практика (отчёт)</span><span class="progress"><i style="width:60%"></i></span><span class="task-pct">60%</span></div>
+            <div class="task"><span class="check" data-task><svg class="icon"><use href="#i-check"/></svg></span><span class="task-name">Развитие ассистента 6.0</span><span class="progress"><i style="width:35%"></i></span><span class="task-pct">35%</span></div>
+          </div>
+        </section>
+
+        <section class="glass card">
+          <div class="card-title"><svg class="icon"><use href="#i-clock"/></svg>Последняя активность</div>
+          <div class="activity-list" id="recentActivity">
+            <div class="activity-row"><svg class="icon"><use href="#i-chat"/></svg><span class="activity-label">Загрузка истории диалогов...</span><span class="activity-time"></span></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="glass input-bar">
+        <button class="icon-btn" title="Прикрепить файл"><svg class="icon"><use href="#i-paperclip"/></svg></button>
+        <input type="text" placeholder="Спросите что угодно..." aria-label="Сообщение" />
+        <button class="icon-btn" title="Голосовой ввод"><svg class="icon"><use href="#i-mic"/></svg></button>
+        <button class="icon-btn" title="Параметры"><svg class="icon"><use href="#i-sliders"/></svg></button>
+        <button class="send-btn" title="Отправить"><svg class="icon"><use href="#i-send"/></svg></button>
+      </div>
+    </main>
+
+    <!-- Правая колонка -->
+    <aside class="right">
+      <section class="glass card sys-card">
+        <div class="card-title"><svg class="icon"><use href="#i-pulse"/></svg>Состояние системы</div>
+        <div class="status-list">
+          <div class="status-row"><span class="ok" id="okOllama"><svg class="icon"><use href="#i-check"/></svg></span>Ollama<span class="val" id="valOllama">проверка...</span></div>
+          <div class="status-row"><span class="ok" id="okModel"><svg class="icon"><use href="#i-check"/></svg></span>Модель<span class="val" id="valModel">—</span></div>
+          <div class="status-row"><span class="ok" id="okDb"><svg class="icon"><use href="#i-check"/></svg></span>База данных<span class="val" id="valDb">SQLite</span></div>
+          <div class="status-row"><span class="ok" id="okMemory"><svg class="icon"><use href="#i-check"/></svg></span>Память<span class="val" id="valMemory">—</span></div>
+        </div>
+      </section>
+
+      <section class="glass card res-card">
+        <div class="card-title"><svg class="icon"><use href="#i-cpu"/></svg>Ресурсы ПК</div>
+        <div class="gauges">
+          <div class="gauge" id="ringCpu" style="--p:0"><div class="gauge-label"><b id="gaugeCpu">—</b><small>CPU</small></div></div>
+          <div class="gauge" id="ringRam" style="--p:0;--arc:#a9bdd4"><div class="gauge-label"><b id="gaugeRam">—</b><small>RAM</small></div></div>
+          <div class="gauge" id="ringGpu" style="--p:0"><div class="gauge-label"><b id="gaugeGpu">—</b><small>GPU</small></div></div>
+        </div>
+        <div class="ram-note" id="ramNote">—</div>
+      </section>
+
+      <section class="glass card disk-card">
+        <div class="card-title"><svg class="icon"><use href="#i-hdd"/></svg>Хранение</div>
+        <div class="disk-row">
+          <div class="disk-head"><span>Диск C:</span><span id="diskCFree">—</span></div>
+          <div class="disk-bar"><i id="diskCBar" style="width:0%"></i></div>
+          <div class="disk-head"><span>Диск F:</span><span id="diskFFree">—</span></div>
+          <div class="disk-bar"><i id="diskFBar" style="width:0%"></i></div>
+        </div>
+      </section>
+
+      <section class="glass card actions-card">
+        <div class="card-title"><svg class="icon"><use href="#i-tools"/></svg>Быстрые действия</div>
+        <div class="action-grid">
+          <div class="action-tile"><svg class="icon"><use href="#i-gear"/></svg>Диагностика</div>
+          <div class="action-tile"><svg class="icon"><use href="#i-refresh"/></svg>Обновления</div>
+          <div class="action-tile"><svg class="icon"><use href="#i-cube"/></svg>Модели</div>
+          <div class="action-tile"><svg class="icon"><use href="#i-shot"/></svg>Скриншот</div>
+          <div class="action-tile"><svg class="icon"><use href="#i-term"/></svg>Команды</div>
+          <div class="action-tile"><svg class="icon"><use href="#i-dots"/></svg>Ещё</div>
+        </div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<script type="module">
+  import { invoke } from '@tauri-apps/api/core';
+  import { getCurrentWindow } from '@tauri-apps/api/window';
+
+  const win = getCurrentWindow();
+  document.getElementById('winMin').addEventListener('click', () => win.minimize());
+  document.getElementById('winMax').addEventListener('click', () => win.toggleMaximize());
+  document.getElementById('winClose').addEventListener('click', () => win.close());
+
+  // Настоящий DWM Acrylic поверх рабочего стола
+  invoke('enable_acrylic').then(status => {
+    console.log('[myai-desktop]', status);
+    document.documentElement.dataset.acrylic = status;
+    document.documentElement.dataset.env = status.includes('theme=dark') ? 'cool' : 'warm';
+  }).catch(err => console.error('[acrylic error]', err));
+
+  // --- Живые данные из существующего myai.core через локальный Python-мост ---
+  const $ = id => document.getElementById(id);
+
+  function setStatus(okId, valId, ok, text) {
+    $(okId).className = ok ? 'ok' : 'bad';
+    $(valId).textContent = text;
+  }
+
+  function renderChart(series) {
+    if (!series || !series.length) return;
+    const x0 = 36, x1 = 492, y0 = 140, span = 118;
+    const xs = series.map((_, i) => x0 + i * ((x1 - x0) / (series.length - 1)));
+    const max = Math.max(...series.map(s => s.count), 1);
+    const ys = series.map(s => y0 - (s.count / max) * span);
+    let line = `M${xs[0]} ${ys[0]}`;
+    for (let i = 0; i < xs.length - 1; i++) {
+      const half = (xs[i + 1] - xs[i]) / 2;
+      line += ` C${xs[i] + half} ${ys[i]}, ${xs[i + 1] - half} ${ys[i + 1]}, ${xs[i + 1]} ${ys[i + 1]}`;
+    }
+    $('chartLinePath').setAttribute('d', line);
+    $('chartAreaPath').setAttribute('d', line + ` L${x1} 148 L${x0} 148 Z`);
+
+    const peak = series.reduce((a, b) => (b.count > a.count ? b : a), series[0]);
+    const pi = series.indexOf(peak);
+    $('chartTip').textContent = peak.count > 0 ? `${peak.count} сообщ.` : 'нет сообщений';
+    $('chartTip').style.left = `${(xs[pi] / 500) * 100}%`;
+    $('chartTip').style.top = `${Math.max(0, (ys[pi] / 150) * 100 - 15)}%`;
+    for (const id of ['chartDot', 'chartDotRing']) {
+      $(id).setAttribute('cx', xs[pi]);
+      $(id).setAttribute('cy', ys[pi]);
+    }
+    $('chartDays').innerHTML = series.map(s => `<span>${s.label}</span>`).join('');
+  }
+
+  function renderDashboard(d) {
+    const now = new Date();
+    const h = now.getHours();
+    $('greeting').textContent = `${h < 6 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер'}, Михаил 👋`;
+    const month = now.toLocaleDateString('ru-RU', { month: 'short' }).replace('.', '');
+    const weekday = now.toLocaleDateString('ru-RU', { weekday: 'short' }).replace('.', '');
+    $('todayDate').textContent = `${now.getDate()} ${month} ${now.getFullYear()}, ${weekday}`;
+
+    $('modelName').textContent = d.ollama.model;
+    $('sidebarOllama').textContent = d.ollama.ok ? 'Ollama: подключено' : 'Ollama: не запущена';
+    $('sidebarDot').style.background = d.ollama.ok ? 'var(--green)' : '#e06b6b';
+    $('sidebarDot').style.boxShadow = d.ollama.ok ? '0 0 8px var(--green)' : '0 0 8px #e06b6b';
+
+    setStatus('okOllama', 'valOllama', d.ollama.ok, d.ollama.ok ? 'Работает' : 'Не запущена');
+    setStatus('okModel', 'valModel', d.ollama.ok && d.ollama.model_present, d.ollama.model);
+    setStatus('okDb', 'valDb', d.database.ok, d.database.ok ? `SQLite (${d.database.conversations} чатов)` : 'Ошибка SQLite');
+    setStatus('okMemory', 'valMemory', d.memory.active, `Активна · ${d.memory.count}`);
+
+    const s = d.system;
+    $('ringCpu').style.setProperty('--p', s.cpu);
+    $('ringRam').style.setProperty('--p', s.ram);
+    $('ringGpu').style.setProperty('--p', s.gpu ?? 0);
+    $('gaugeCpu').textContent = `${s.cpu}%`;
+    $('gaugeRam').textContent = `${s.ram}%`;
+    $('gaugeGpu').textContent = s.gpu === null ? '—' : `${s.gpu}%`;
+    $('ramNote').textContent = `${s.ram_used_gb} / ${s.ram_total_gb} ГБ`;
+
+    for (const letter of ['C:', 'F:']) {
+      const disk = s.disks[letter];
+      const tag = letter[0];
+      if (!disk) {
+        $(`disk${tag}Free`).textContent = 'не найден';
+        $(`disk${tag}Bar`).style.width = '0%';
+      } else {
+        $(`disk${tag}Free`).textContent =
+          `${disk.free_gb >= 1024 ? (disk.free_gb / 1024).toFixed(1) + ' ТБ' : disk.free_gb + ' ГБ'} свободно`;
+        $(`disk${tag}Bar`).style.width = `${Math.round(disk.percent)}%`;
+      }
+    }
+
+    renderChart(d.activity);
+
+    $('recentActivity').innerHTML = d.recent.length
+      ? d.recent.map(r =>
+          `<div class="activity-row"><svg class="icon"><use href="#i-chat"/></svg>` +
+          `<span class="activity-label">Диалог: ${escapeHtml(r.title)}</span>` +
+          `<span class="activity-time">${escapeHtml(r.time)}</span></div>`
+        ).join('')
+      : `<div class="activity-row"><svg class="icon"><use href="#i-chat"/></svg>` +
+        `<span class="activity-label">История диалогов пока пуста</span><span class="activity-time"></span></div>`;
+  }
+
+  function escapeHtml(text) {
+    return String(text).replace(/[&<>"']/g, c =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  }
+
+  async function connectBridge() {
+    try {
+      const bridge = await invoke('start_bridge');
+      document.documentElement.dataset.bridge = 'connected';
+      const fetchDashboard = async () => {
+        const res = await fetch(`http://127.0.0.1:${bridge.port}/api/dashboard`, {
+          headers: { 'X-Bridge-Token': bridge.token },
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        renderDashboard(await res.json());
+      };
+      await fetchDashboard();
+      setInterval(() => fetchDashboard().catch(console.error), 4000);
+    } catch (err) {
+      console.error('[myai-bridge]', err);
+      document.documentElement.dataset.bridge = 'error';
+      $('sidebarOllama').textContent = 'Мост не запущен';
+      $('sidebarDot').style.background = '#e06b6b';
+      setStatus('okOllama', 'valOllama', false, 'Нет связи');
+    }
+  }
+  connectBridge();
+
+  // Активный пункт навигации
+  document.querySelectorAll('.nav-item').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+
+  // Чекбоксы задач
+  document.querySelectorAll('[data-task]').forEach(box => {
+    box.addEventListener('click', () => box.classList.toggle('done'));
+  });
+
+  // Живое время
+  const clock = document.getElementById('clock');
+  function tick() {
+    const d = new Date();
+    clock.textContent = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  }
+  tick(); setInterval(tick, 30000);
+
+  // Окружение: тёплая комната / холодный фон — один и тот же материал стекла
+  function toggleEnv() {
+    const root = document.documentElement;
+    root.dataset.env = root.dataset.env === 'warm' ? 'cool' : 'warm';
+  }
+  document.getElementById('envToggle').addEventListener('click', toggleEnv);
+  window.addEventListener('keydown', e => { if (e.altKey && e.key.toLowerCase() === 't') toggleEnv(); });
+</script>
+</body>
+</html>
