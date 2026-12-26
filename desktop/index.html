@@ -477,6 +477,11 @@
   .kv-row span:last-child { font-weight: 560; }
   .cap-box { white-space: pre-wrap; font-size: 12.5px; line-height: 1.55; color: var(--text-dim); max-height: 220px; overflow-y: auto; }
   .tool-row { display: flex; align-items: center; gap: 12px; padding: 11px 13px; border-radius: 14px; background: var(--tile-bg); border: 1px solid var(--chip-border); }
+  .overlay { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(6,10,18,.45); backdrop-filter: blur(6px); }
+  .overlay[hidden] { display: none; }
+  .overlay-card { width: 460px; padding: 20px 22px; border-radius: 22px; }
+  .overlay-card input { width: 100%; background: var(--status-bg); border: 1px solid var(--chip-border); border-radius: 12px; color: var(--text); font: inherit; font-size: 14.5px; padding: 11px 13px; outline: none; }
+  .overlay-card input:focus { border-color: var(--glass-highlight); }
 
   /* В Tauri за окном — настоящий рабочий стол, фон прозрачный */
   html, body { background: transparent !important; }
@@ -623,11 +628,11 @@
 
         <section class="glass card">
           <div class="card-title"><svg class="icon"><use href="#i-dots"/></svg>Быстрый доступ</div>
-          <div class="tile-grid">
-            <div class="tile"><svg class="icon"><use href="#i-doc"/></svg><span class="tile-label">Работа с файлами</span></div>
-            <div class="tile"><svg class="icon"><use href="#i-globe"/></svg><span class="tile-label">Поиск в интернете</span></div>
-            <div class="tile"><svg class="icon"><use href="#i-monitor"/></svg><span class="tile-label">Управление ПК</span></div>
-            <div class="tile"><svg class="icon"><use href="#i-hass"/></svg><span class="tile-label">Home Assistant</span></div>
+          <div class="tile-grid" id="quickAccess">
+            <div class="tile" data-access="files"><svg class="icon"><use href="#i-doc"/></svg><span class="tile-label">Работа с файлами</span></div>
+            <div class="tile" data-access="search"><svg class="icon"><use href="#i-globe"/></svg><span class="tile-label">Поиск в интернете</span></div>
+            <div class="tile" data-access="pc"><svg class="icon"><use href="#i-monitor"/></svg><span class="tile-label">Управление ПК</span></div>
+            <div class="tile" data-access="hassistant"><svg class="icon"><use href="#i-hass"/></svg><span class="tile-label">Home Assistant</span></div>
           </div>
         </section>
       </div>
@@ -646,12 +651,12 @@
         </section>
       </div>
 
-      <div class="glass input-bar">
-        <button class="icon-btn" title="Прикрепить файл"><svg class="icon"><use href="#i-paperclip"/></svg></button>
-        <input type="text" placeholder="Спросите что угодно..." aria-label="Сообщение" />
-        <button class="icon-btn" title="Голосовой ввод"><svg class="icon"><use href="#i-mic"/></svg></button>
-        <button class="icon-btn" title="Параметры"><svg class="icon"><use href="#i-sliders"/></svg></button>
-        <button class="send-btn" title="Отправить"><svg class="icon"><use href="#i-send"/></svg></button>
+      <div class="glass input-bar" id="homeInputBar">
+        <button class="icon-btn" id="homeAttach" title="Прикрепить файл"><svg class="icon"><use href="#i-paperclip"/></svg></button>
+        <input type="text" id="homeInput" placeholder="Спросите что угодно..." aria-label="Сообщение" />
+        <button class="icon-btn" id="homeMic" title="Голосовой ввод"><svg class="icon"><use href="#i-mic"/></svg></button>
+        <button class="icon-btn" id="homeSliders" title="Параметры генерации"><svg class="icon"><use href="#i-sliders"/></svg></button>
+        <button class="send-btn" id="homeSend" title="Отправить в чат"><svg class="icon"><use href="#i-send"/></svg></button>
       </div>
       </div>
 
@@ -738,6 +743,7 @@
           <button class="back-btn" data-go="home" title="На главную"><svg class="icon"><use href="#i-home"/></svg></button>
           <div class="screen-title">Файлы</div>
           <span class="pill" id="filesCount">—</span>
+          <button class="action-btn" id="filesOpen">Открыть папку</button>
         </div>
         <div class="glass panel-scroll" id="filesList"><div class="empty-note">Загрузка файлов...</div></div>
       </div>
@@ -747,6 +753,7 @@
           <button class="back-btn" data-go="home" title="На главную"><svg class="icon"><use href="#i-home"/></svg></button>
           <div class="screen-title">Компьютер</div>
           <span class="pill" id="computerOs">—</span>
+          <button class="action-btn" id="taskmgrOpen">Диспетчер задач</button>
           <button class="action-btn" id="computerRefresh">Обновить</button>
         </div>
         <div class="glass panel-scroll" id="computerPanel"><div class="empty-note">Загрузка сведений о системе...</div></div>
@@ -816,6 +823,18 @@
         </div>
       </section>
     </aside>
+  </div>
+</div>
+
+<div class="overlay" id="searchOverlay" hidden>
+  <div class="glass overlay-card">
+    <div class="card-title" style="margin-bottom:14px"><svg class="icon"><use href="#i-globe"/></svg>Поиск в интернете</div>
+    <input id="searchQuery" placeholder="Что найти в Яндексе?" autocomplete="off" />
+    <div style="display:flex;gap:9px;justify-content:flex-end;margin-top:14px">
+      <button class="action-btn" id="searchCancel">Отмена</button>
+      <button class="action-btn" id="searchGo">Открыть в браузере</button>
+    </div>
+    <div class="diag-rec" style="margin-top:10px">Поиск открывается в системном браузере — Алекс не получает доступ к интернету.</div>
   </div>
 </div>
 
@@ -1436,16 +1455,41 @@
     } catch (err) { toast(e.target, 'Ошибка'); }
   });
 
-  // --- Home Assistant (честный статус интеграции) ---
+  // --- Home Assistant: адрес, токен и реальная проверка /api/ ---
   async function loadHomeAssistant() {
     try {
       const res = await apiFetch('/api/homeassistant');
       const d = await res.json();
-      $('haPanel').innerHTML = `<div class="panel-card"><h3>Home Assistant</h3>
-        <div class="diag-row"><span class="diag-mark warn">!</span><div>
-          <div class="diag-name">Интеграция не настроена</div>
-          <div class="diag-desc">${escapeHtml(d.note)}</div>
-        </div></div></div>`;
+      const mark = d.connected ? 'ok' : d.configured ? 'err' : 'warn';
+      const title = d.connected ? 'Подключено' : d.configured ? 'Нет связи' : 'Не настроено';
+      const desc = d.error || d.note || d.message || '';
+      $('haPanel').innerHTML = `
+        <div class="panel-card"><h3>Подключение</h3>
+          <div class="diag-row" style="margin-bottom:14px"><span class="diag-mark ${mark}">${d.connected ? '✓' : '!'}</span><div>
+            <div class="diag-name">${title}</div>
+            <div class="diag-desc">${escapeHtml(desc)}</div>
+            ${d.entity_count !== null && d.entity_count !== undefined ? `<div class="diag-rec">Сущностей: ${d.entity_count}</div>` : ''}
+          </div></div>
+          <div class="form-grid">
+            <label class="field full">Адрес Home Assistant<input id="haUrl" placeholder="http://homeassistant.local:8123" value="${escapeHtml(d.url || '')}" /></label>
+            <label class="field full">Длинный токен доступа<input id="haToken" type="password" placeholder="${d.has_token ? '•••••••• (уже сохранён)' : 'Вставьте Long-Lived Access Token'}" /></label>
+          </div>
+          <div style="margin-top:14px;display:flex;gap:9px;justify-content:flex-end">
+            <button class="action-btn" id="haSave">Сохранить и проверить</button>
+          </div>
+        </div>`;
+      $('haSave').addEventListener('click', async e => {
+        try {
+          const r = await apiFetch('/api/homeassistant', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              url: $('haUrl').value.trim(),
+              token: $('haToken').value.trim(),
+            }),
+          });
+          if (r.ok) loadHomeAssistant();
+        } catch (err) { toast(e.target, 'Ошибка'); }
+      });
     } catch (err) {
       $('haPanel').innerHTML = `<div class="empty-note">Ошибка: ${escapeHtml(err.message)}</div>`;
     }
@@ -1545,6 +1589,72 @@
       }
     });
   });
+
+  // --- Быстрый доступ (4 плитки на главной) ---
+  $('quickAccess').querySelectorAll('[data-access]').forEach(tile => {
+    tile.addEventListener('click', () => {
+      const action = tile.dataset.access;
+      if (action === 'files') { selectNav('Файлы'); showView('files'); }
+      else if (action === 'pc') { selectNav('Компьютер'); showView('computer'); }
+      else if (action === 'hassistant') { selectNav('Home Assistant'); showView('homeassistant'); }
+      else if (action === 'search') {
+        $('searchOverlay').hidden = false;
+        $('searchQuery').value = '';
+        $('searchQuery').focus();
+      }
+    });
+  });
+
+  $('searchCancel').addEventListener('click', () => { $('searchOverlay').hidden = true; });
+  $('searchGo').addEventListener('click', async () => {
+    const query = $('searchQuery').value.trim();
+    if (!query) return;
+    try { await apiFetch('/api/open_search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query }) }); }
+    catch (err) { console.error(err); }
+    $('searchOverlay').hidden = true;
+  });
+  $('searchQuery').addEventListener('keydown', e => { if (e.key === 'Enter') $('searchGo').click(); });
+
+  // --- Нижняя строка ввода на главной ---
+  $('homeSend').addEventListener('click', async () => {
+    const text = $('homeInput').value.trim();
+    if (!text || generating) return;
+    $('homeInput').value = '';
+    startNewChat();
+    await sendMessage(text);
+  });
+  $('homeInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); $('homeSend').click(); }
+  });
+  $('homeSliders').addEventListener('click', () => { selectNav('Настройки'); showView('settings'); });
+  $('homeAttach').addEventListener('click', async e => {
+    const btn = e.currentTarget;
+    btn.style.opacity = '.45';
+    try {
+      const res = await apiFetch('/api/files/attach', { method: 'POST' });
+      const data = await res.json();
+      if (data.files && data.files.length) { loadFiles(); toast($('filesOpen'), `Добавлено: ${data.files.length}`); }
+    } catch (err) { console.error(err); }
+    finally { btn.style.opacity = ''; }
+  });
+  $('homeMic').addEventListener('click', async e => {
+    const btn = e.currentTarget;
+    btn.style.opacity = '.45';
+    try {
+      const res = await apiFetch('/api/voice/transcribe', { method: 'POST' });
+      const data = await res.json();
+      if (data.text) {
+        $('homeInput').value = data.text;
+        $('homeInput').focus();
+      } else if (data.error) {
+        toast($('homeSliders'), 'Модель голоса не найдена');
+      }
+    } catch (err) { console.error(err); }
+    finally { btn.style.opacity = ''; }
+  });
+
+  $('filesOpen').addEventListener('click', () => apiFetch('/api/files/open', { method: 'POST' }).catch(console.error));
+  $('taskmgrOpen').addEventListener('click', () => apiFetch('/api/pc/taskmgr', { method: 'POST' }).catch(console.error));
 
   function actionToast(tile, text) {
     if (!tile.dataset.originalHtml) tile.dataset.originalHtml = tile.innerHTML;

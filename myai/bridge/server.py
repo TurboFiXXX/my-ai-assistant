@@ -26,6 +26,7 @@ from ..config import (
     DEFAULT_MODEL,
     OLLAMA_URL,
     USER_FILES_DIR,
+    vosk_model_candidates,
     build_system_prompt,
     load_generation_settings,
     load_model_settings,
@@ -62,6 +63,7 @@ STARTED_AT = time.time()
 GPU_CACHE = {"time": 0.0, "value": None}
 ACTIVE_STREAMS = {}
 TASKS_PATH = DATA_DIR / "tasks.json"
+INTEGRATIONS_PATH = DATA_DIR / "integrations.json"
 SCREENSHOTS_DIR = DATA_DIR / "Screenshots"
 DAY_NAMES = ("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
 DEFAULT_TASKS = [
@@ -387,6 +389,129 @@ def tools_info():
     return {"version": APP_VERSION, "capabilities": build_capability_report(), "backups": backups}
 
 
+def load_integrations():
+    try:
+        if INTEGRATIONS_PATH.is_file():
+            data = json.loads(INTEGRATIONS_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return {"url": str(data.get("ha_url") or ""), "token": str(data.get("ha_token") or "")}
+    except Exception:
+        pass
+    return {"url": "", "token": ""}
+
+
+def save_integrations(data):
+    import os
+    import tempfile
+    INTEGRATIONS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(INTEGRATIONS_PATH.parent), prefix=".integrations.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, ensure_ascii=False, indent=2)
+        os.replace(tmp, INTEGRATIONS_PATH)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def homeassistant_status():
+    cfg = load_integrations()
+    url = cfg["url"].strip().rstrip("/")
+    result = {
+        "configured": bool(url),
+        "url": url,
+        "has_token": bool(cfg["token"]),
+        "connected": False,
+        "entity_count": None,
+        "note": "",
+        "error": "",
+    }
+    if not url:
+        result["note"] = (
+            "Укажите адрес Home Assistant и длинный токен доступа (Long-Lived Access Token), "
+            "чтобы проверить подключение. Данные хранятся только локально."
+        )
+        return result
+    if not url.startswith(("http://", "https://")):
+        result["error"] = "Адрес должен начинаться с http:// или https://"
+        return result
+    headers = {"Accept": "application/json"}
+    if cfg["token"]:
+        headers["Authorization"] = "Bearer " + cfg["token"]
+    try:
+        req = urllib.request.Request(url + "/api/", headers=headers)
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            message = json.loads(resp.read().decode("utf-8"))
+        result["connected"] = True
+        result["note"] = str(message.get("message", "Home Assistant доступен"))
+        try:
+            req_states = urllib.request.Request(url + "/api/states", headers=headers)
+            with urllib.request.urlopen(req_states, timeout=4) as resp_states:
+                result["entity_count"] = len(json.loads(resp_states.read().decode("utf-8")))
+        except Exception:
+            pass
+    except Exception as exc:
+        result["error"] = f"Не удалось подключиться: {exc}"
+    return result
+
+
+def transcribe_voice(timeout=8):
+    """Локальное распознавание речи через vosk (модель из vosk_model_candidates)."""
+    model_path = next((p for p in vosk_model_candidates() if p.is_dir()), None)
+    if model_path is None:
+        return {"text": "", "error": "Модель vosk-model-small-ru-0.22 не найдена"}
+    from vosk import KaldiRecognizer, Model
+    import queue
+    import sounddevice as sd
+    model = Model(str(model_path))
+    recognizer = KaldiRecognizer(model, 16000)
+    audio_queue = queue.Queue()
+    deadline = time.time() + timeout
+
+    def callback(indata, _frames, _time_info, _status):
+        if time.time() < deadline:
+            audio_queue.put(bytes(indata))
+
+    with sd.RawInputStream(
+        samplerate=16000, blocksize=8000, dtype="int16", channels=1, callback=callback
+    ):
+        while time.time() < deadline:
+            try:
+                data = audio_queue.get(timeout=0.25)
+            except queue.Empty:
+                continue
+            if recognizer.AcceptWaveform(data):
+                text = str(json.loads(recognizer.Result()).get("text", "")).strip()
+                if text:
+                    return {"text": text, "error": ""}
+        final = str(json.loads(recognizer.FinalResult()).get("text", "")).strip()
+        return {"text": final, "error": ""}
+
+
+def pick_files():
+    """Нативный диалог выбора файлов; выбранные копируются в USER_FILES_DIR."""
+    import shutil
+    import tkinter as tk
+    from tkinter import filedialog
+    root = tk.Tk()
+    root.withdraw()
+    try:
+        paths = filedialog.askopenfilenames(title="Прикрепить файлы к Алексу")
+    finally:
+        root.destroy()
+    USER_FILES_DIR.mkdir(parents=True, exist_ok=True)
+    copied = []
+    for path in paths:
+        src = Path(path)
+        if not src.is_file():
+            continue
+        dst = USER_FILES_DIR / src.name
+        if src.resolve() != dst.resolve():
+            shutil.copy2(src, dst)
+        copied.append(src.name)
+    return copied
+
+
 def take_screenshot():
     from PIL import ImageGrab
     SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -519,11 +644,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._json(200, {"current": APP_VERSION, "release": None, "error": str(exc)})
             return
         if path == "/api/homeassistant":
-            self._json(200, {
-                "configured": False,
-                "note": "Интеграция с Home Assistant в этой версии ещё не реализована. "
-                        "Раздел зарезервирован под настройку адреса и токена.",
-            })
+            self._json(200, homeassistant_status())
             return
         self._json(404, {"error": "not found"})
 
@@ -618,6 +739,55 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if path == "/api/screenshot":
             try:
                 self._json(200, take_screenshot())
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/homeassistant":
+            try:
+                current = load_integrations()
+                save_integrations({
+                    "ha_url": str(body.get("url") or "").strip(),
+                    "ha_token": str(body.get("token") or "").strip() or current["token"],
+                })
+                self._json(200, homeassistant_status())
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/open_search":
+            query = str(body.get("query") or "").strip()
+            if not query:
+                self._json(400, {"error": "Пустой запрос"})
+                return
+            import webbrowser
+            url = "https://yandex.ru/search/?text=" + urllib.parse.quote(query)
+            webbrowser.open(url)
+            self._json(200, {"opened": True, "url": url})
+            return
+
+        if path == "/api/files/open":
+            import os
+            USER_FILES_DIR.mkdir(parents=True, exist_ok=True)
+            os.startfile(str(USER_FILES_DIR))
+            self._json(200, {"opened": True})
+            return
+
+        if path == "/api/pc/taskmgr":
+            subprocess.Popen("taskmgr.exe")
+            self._json(200, {"opened": True})
+            return
+
+        if path == "/api/files/attach":
+            try:
+                self._json(200, {"files": pick_files()})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/voice/transcribe":
+            try:
+                self._json(200, transcribe_voice())
             except Exception as exc:
                 self._json(500, {"error": str(exc)})
             return

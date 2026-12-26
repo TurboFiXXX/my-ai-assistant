@@ -82,10 +82,12 @@ class BridgeHttpTests(unittest.TestCase):
         cls.previous = {
             "TOKEN": srv.TOKEN, "DB_PATH": srv.DB_PATH,
             "USER_FILES_DIR": srv.USER_FILES_DIR, "TASKS_PATH": srv.TASKS_PATH,
+            "INTEGRATIONS_PATH": srv.INTEGRATIONS_PATH,
         }
         srv.TOKEN = "test-token"
         srv.DB_PATH = Path(cls.tmp.name) / "test_bridge_http.db"
         srv.TASKS_PATH = Path(cls.tmp.name) / "tasks.json"
+        srv.INTEGRATIONS_PATH = Path(cls.tmp.name) / "integrations.json"
         srv.USER_FILES_DIR = Path(cls.tmp.name) / "Files"
         srv.USER_FILES_DIR.mkdir(exist_ok=True)
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), BridgeHandler)
@@ -187,6 +189,9 @@ class BridgeHttpTests(unittest.TestCase):
         code, ha = self.request("/api/homeassistant")
         self.assertEqual(code, 200)
         self.assertFalse(ha["configured"])
+        self.assertIn("note", ha)
+        code, _ = self.request("/api/open_search", method="POST", payload={"query": "   "})
+        self.assertEqual(code, 400)
 
 
 if __name__ == "__main__":
