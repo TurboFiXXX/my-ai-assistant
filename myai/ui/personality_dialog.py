@@ -50,12 +50,19 @@ class PersonalitySettingsDialog(QDialog):
         self.setModal(True)
         self.values = dict(current)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 22)
+        layout.setSpacing(14)
+
+        title = QLabel("Характер ассистента")
+        title.setObjectName("dialogTitle")
+        layout.addWidget(title)
 
         intro = QLabel(
             "Настрой, как ассистент общается, проявляет эмоции и предлагает идеи. "
             "Изменения сохраняются локально и применяются к следующим ответам."
         )
         intro.setWordWrap(True)
+        intro.setObjectName("dialogDescription")
         layout.addWidget(intro)
 
         form = QFormLayout()
@@ -124,9 +131,13 @@ class PersonalitySettingsDialog(QDialog):
             "в человека и не даёт ей дополнительных прав на компьютере."
         )
         note.setWordWrap(True)
+        note.setObjectName("dialogDescription")
         layout.addWidget(note)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        save_button = buttons.button(QDialogButtonBox.Save)
+        if save_button:
+            save_button.setProperty("primary", True)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)

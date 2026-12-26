@@ -1,0 +1,52 @@
+import { useState } from "react";
+import { AppProvider, useApp } from "./AppContext";
+import { ChatView } from "./components/ChatView";
+import { ComputerView } from "./components/ComputerView";
+import { DiagnosticsView } from "./components/DiagnosticsView";
+import { FilesView } from "./components/FilesView";
+import { HistoryView } from "./components/HistoryView";
+import { HomeAssistantView } from "./components/HomeAssistantView";
+import { HomeView } from "./components/HomeView";
+import { MemoryView } from "./components/MemoryView";
+import { ModelsView } from "./components/ModelsView";
+import { RightColumn } from "./components/RightColumn";
+import { SearchOverlay } from "./components/SearchOverlay";
+import { SettingsView } from "./components/SettingsView";
+import { Sidebar } from "./components/Sidebar";
+import { ToolsView } from "./components/ToolsView";
+import { TopBar } from "./components/TopBar";
+
+function Shell() {
+  const { view } = useApp();
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  return (
+    <>
+      <div className="app" id="app">
+        <TopBar />
+        <div className="layout">
+          <Sidebar />
+          <main className="center">
+            {view === "home" && <HomeView onOpenSearch={() => setSearchOpen(true)} />}
+            {view === "history" && <HistoryView />}
+            {view === "chat" && <ChatView />}
+            {view === "memory" && <MemoryView />}
+            {view === "models" && <ModelsView />}
+            {view === "settings" && <SettingsView />}
+            {view === "diagnostics" && <DiagnosticsView />}
+            {view === "files" && <FilesView />}
+            {view === "computer" && <ComputerView />}
+            {view === "tools" && <ToolsView />}
+            {view === "homeassistant" && <HomeAssistantView />}
+          </main>
+          <RightColumn />
+        </div>
+      </div>
+      {searchOpen && <SearchOverlay onClose={() => setSearchOpen(false)} />}
+    </>
+  );
+}
+
+export default function App() {
+  return <AppProvider><Shell /></AppProvider>;
+}

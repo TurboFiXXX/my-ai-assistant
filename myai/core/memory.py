@@ -108,6 +108,26 @@ MAX_RECENT_HISTORY_CHARS = 24000
 MAX_TOTAL_REQUEST_CHARS = 80000
 
 
+def context_char_budget(context_tokens, max_output_tokens, *, chars_per_token=2.5, safety_tokens=128):
+    """Estimate a conservative prompt character budget for a local model.
+
+    Character-to-token ratios vary by language and content. This estimate reserves
+    output capacity and a small safety margin; Ollama remains the final authority
+    on the actual token window.
+    """
+    try:
+        context_tokens = max(0, int(context_tokens))
+        max_output_tokens = max(0, int(max_output_tokens))
+        safety_tokens = max(0, int(safety_tokens))
+        chars_per_token = float(chars_per_token)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Размер контекста и лимит ответа должны быть числами.") from exc
+    if chars_per_token <= 0:
+        raise ValueError("Коэффициент символов на токен должен быть положительным.")
+    available_tokens = max(0, context_tokens - max_output_tokens - safety_tokens)
+    return min(MAX_TOTAL_REQUEST_CHARS, int(available_tokens * chars_per_token))
+
+
 def limit_chat_messages(
     messages,
     max_history_chars=MAX_RECENT_HISTORY_CHARS,
@@ -206,3 +226,113 @@ def dedupe_memory_rows(rows):
             if i != keeper:
                 remove.add(i)
     return [row for i, row in enumerate(rows) if i not in remove], len(remove)
+
+# --- Перенос и резервное копирование долговременной памяти ---
+
+MEMORY_BACKUP_FORMAT = "my-ai-assistant-memory"
+MEMORY_BACKUP_VERSION = 1
+MAX_MEMORY_BACKUP_BYTES = 5 * 1024 * 1024
+MAX_IMPORTED_MEMORY_ROWS = 10000
+
+def export_memory_backup(rows, exported_at=None):
+    """Формирует переносимую JSON-копию памяти без внутренних ID базы данных."""
+    import json
+    from datetime import datetime, timezone
+    payload = {
+        "format": MEMORY_BACKUP_FORMAT,
+        "version": MEMORY_BACKUP_VERSION,
+        "exported_at": exported_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "memories": [
+            {"category": str(row.get("category", "Общее"))[:80] or "Общее",
+             "content": str(row.get("content", "")).strip(),
+             "source": str(row.get("source", "manual"))}
+            for row in rows if str(row.get("content", "")).strip()
+        ],
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+
+def parse_memory_backup(raw):
+    """Проверяет резервную копию и возвращает нормализованные записи."""
+    import json
+    if isinstance(raw, bytes):
+        if len(raw) > MAX_MEMORY_BACKUP_BYTES:
+            raise ValueError("Файл резервной копии слишком большой (максимум 5 МБ).")
+        try:
+            raw = raw.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise ValueError("Файл должен быть в кодировке UTF-8.") from exc
+    elif not isinstance(raw, str):
+        raise ValueError("Некорректное содержимое резервной копии.")
+    if len(raw.encode("utf-8")) > MAX_MEMORY_BACKUP_BYTES:
+        raise ValueError("Файл резервной копии слишком большой (максимум 5 МБ).")
+    try:
+        payload = json.loads(raw)
+    except (json.JSONDecodeError, TypeError) as exc:
+        raise ValueError("Не удалось прочитать JSON-файл резервной копии.") from exc
+    if not isinstance(payload, dict) or payload.get("format") != MEMORY_BACKUP_FORMAT:
+        raise ValueError("Это не резервная копия памяти My AI Assistant.")
+    if payload.get("version") != MEMORY_BACKUP_VERSION:
+        raise ValueError("Версия резервной копии не поддерживается.")
+    items = payload.get("memories")
+    if not isinstance(items, list) or len(items) > MAX_IMPORTED_MEMORY_ROWS:
+        raise ValueError("Список записей памяти отсутствует или содержит слишком много записей.")
+    parsed, seen = [], set()
+    for index, item in enumerate(items, 1):
+        if not isinstance(item, dict):
+            raise ValueError(f"Запись памяти №{index} имеет неверный формат.")
+        content = " ".join(str(item.get("content", "")).split()).strip()
+        category = " ".join(str(item.get("category", "Общее")).split()).strip() or "Общее"
+        source = str(item.get("source", "manual"))
+        if not content:
+            continue
+        if len(content) > 2000 or len(category) > 80:
+            raise ValueError(f"Запись памяти №{index} превышает допустимую длину.")
+        # Imported JSON is not signed: never let it promote a claim to trusted/explicit memory.
+        source = "auto"
+        key = normalize_memory_text(content)
+        if key and key not in seen:
+            seen.add(key)
+            parsed.append({"id": None, "category": category, "content": content, "source": source})
+    return parsed
+
+def merge_memory_backup(existing_rows, imported_rows):
+    """Добавляет отсутствующие факты; существующие записи никогда не перезаписываются."""
+    merged = [dict(row) for row in existing_rows]
+    known = {normalize_memory_text(row.get("content", "")) for row in merged}
+    known.discard("")
+    added = 0
+    for row in imported_rows:
+        key = normalize_memory_text(row.get("content", ""))
+        if not key or key in known:
+            continue
+        merged.append({"id": None, "category": row.get("category", "Общее"),
+                       "content": row.get("content", ""), "source": row.get("source", "manual")})
+        known.add(key)
+        added += 1
+    return merged, added
+
+def save_memory_backup(path, rows):
+    """Атомарно записывает JSON-копию: сбой не оставит частично записанный файл."""
+    import os
+    import tempfile
+    from pathlib import Path
+    target = Path(path)
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", newline="\n",
+            prefix=target.name + ".", suffix=".tmp",
+            dir=str(target.parent), delete=False
+        ) as stream:
+            temporary_path = Path(stream.name)
+            stream.write(export_memory_backup(rows))
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(str(temporary_path), str(target))
+        temporary_path = None
+    finally:
+        if temporary_path is not None:
+            try:
+                temporary_path.unlink()
+            except OSError:
+                pass

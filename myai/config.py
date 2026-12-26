@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 from .capabilities import build_capability_report
@@ -71,6 +72,187 @@ DB_PATH = DATA_DIR / "assistant_memory.db"
 VOICE_SETTINGS_PATH = DATA_DIR / "voice_settings.json"
 PERSONALITY_SETTINGS_PATH = DATA_DIR / "personality_settings.json"
 THEME_SETTINGS_PATH = DATA_DIR / "theme_settings.json"
+MODEL_SETTINGS_PATH = DATA_DIR / "model_settings.json"
+CLOUD_SETTINGS_PATH = DATA_DIR / "cloud_settings.json"
+GENERATION_SETTINGS_PATH = DATA_DIR / "generation_settings.json"
+
+DEFAULT_GENERATION_SETTINGS = {
+    "temperature": 0.7,
+    "top_p": 0.9,
+    "num_ctx": 4096,
+    "max_tokens": 2048,
+}
+
+
+def _write_json_atomically(path, data):
+    """Write JSON beside its destination and atomically replace the old file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=str(path.parent),
+            prefix=f".{path.name}.", suffix=".tmp", delete=False,
+        ) as handle:
+            temporary_path = Path(handle.name)
+            json.dump(data, handle, ensure_ascii=False, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_path, path)
+    finally:
+        if temporary_path is not None:
+            try:
+                temporary_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def load_generation_settings():
+    """Load bounded generation parameters shared by local and cloud providers."""
+    result = dict(DEFAULT_GENERATION_SETTINGS)
+    try:
+        if GENERATION_SETTINGS_PATH.exists():
+            data = json.loads(GENERATION_SETTINGS_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                temperature = float(data.get("temperature", result["temperature"]))
+                top_p = float(data.get("top_p", result["top_p"]))
+                num_ctx = int(data.get("num_ctx", result["num_ctx"]))
+                max_tokens = int(data.get("max_tokens", result["max_tokens"]))
+                if 0.0 <= temperature <= 2.0:
+                    result["temperature"] = temperature
+                if 0.0 < top_p <= 1.0:
+                    result["top_p"] = top_p
+                if 512 <= num_ctx <= 32768:
+                    result["num_ctx"] = num_ctx
+                if 1 <= max_tokens <= 32768:
+                    result["max_tokens"] = max_tokens
+    except (OSError, ValueError, TypeError, OverflowError):
+        pass
+    return result
+
+
+def save_generation_settings(settings):
+    """Validate and atomically persist model generation preferences."""
+    try:
+        temperature = float(settings.get("temperature", DEFAULT_GENERATION_SETTINGS["temperature"]))
+        top_p = float(settings.get("top_p", DEFAULT_GENERATION_SETTINGS["top_p"]))
+        num_ctx = int(settings.get("num_ctx", DEFAULT_GENERATION_SETTINGS["num_ctx"]))
+        max_tokens = int(settings.get("max_tokens", DEFAULT_GENERATION_SETTINGS["max_tokens"]))
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Параметры генерации должны быть числами.") from exc
+    if not 0.0 <= temperature <= 2.0:
+        raise ValueError("Температура должна быть от 0 до 2.")
+    if not 0.0 < top_p <= 1.0:
+        raise ValueError("Top-p должен быть больше 0 и не больше 1.")
+    if not 512 <= num_ctx <= 32768:
+        raise ValueError("Размер контекста должен быть от 512 до 32768 токенов.")
+    if not 1 <= max_tokens <= 32768:
+        raise ValueError("Лимит ответа должен быть от 1 до 32768 токенов.")
+    _write_json_atomically(GENERATION_SETTINGS_PATH, {
+        "temperature": temperature,
+        "top_p": top_p,
+        "num_ctx": num_ctx,
+        "max_tokens": max_tokens,
+    })
+
+
+def load_cloud_settings():
+    defaults = {"provider": "openai_compatible", "service": "openai", "base_url": "https://api.openai.com/v1", "model": "gpt-4.1-mini"}
+    try:
+        if CLOUD_SETTINGS_PATH.exists():
+            data = json.loads(CLOUD_SETTINGS_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                for key in defaults:
+                    if data.get(key):
+                        defaults[key] = str(data[key])
+    except Exception:
+        pass
+    return defaults
+
+
+def save_cloud_settings(settings):
+    safe = {
+        "provider": "openai_compatible",
+        "service": str(settings.get("service", "openai")),
+        "base_url": str(settings.get("base_url", "https://api.openai.com/v1")).strip().rstrip("/"),
+        "model": str(settings.get("model", "gpt-4.1-mini")).strip(),
+    }
+    _write_json_atomically(CLOUD_SETTINGS_PATH, safe)
+
+
+def load_model_settings():
+    """Загружает выбор провайдера и локальной модели отдельно от базы памяти."""
+    try:
+        if MODEL_SETTINGS_PATH.exists():
+            data = json.loads(MODEL_SETTINGS_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                provider = data.get("provider", "ollama")
+                if provider not in ("ollama", "openai_compatible"):
+                    provider = "ollama"
+                return {
+                    "provider": provider,
+                    "local_model": str(data.get("local_model") or DEFAULT_MODEL),
+                }
+    except Exception:
+        pass
+    return {"provider": "ollama", "local_model": DEFAULT_MODEL}
+
+
+def save_provider_settings(cloud_settings, model_settings):
+    """Persist the cloud and selected-model settings as one recoverable update.
+
+    Each JSON file is atomically replaced. If the second write fails, restore
+    the exact previous bytes (or remove a file that did not previously exist).
+    """
+    paths = (CLOUD_SETTINGS_PATH, MODEL_SETTINGS_PATH)
+    previous = {
+        path: path.read_bytes() if path.exists() else None
+        for path in paths
+    }
+    try:
+        save_cloud_settings(cloud_settings)
+        save_model_settings(model_settings)
+    except Exception as save_error:
+        try:
+            for path, content in previous.items():
+                if content is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    temporary_path = None
+                    try:
+                        with tempfile.NamedTemporaryFile(
+                            mode="wb", dir=str(path.parent),
+                            prefix=f".{path.name}.", suffix=".rollback.tmp",
+                            delete=False,
+                        ) as handle:
+                            temporary_path = Path(handle.name)
+                            handle.write(content)
+                            handle.flush()
+                            os.fsync(handle.fileno())
+                        os.replace(temporary_path, path)
+                    finally:
+                        if temporary_path is not None:
+                            try:
+                                temporary_path.unlink(missing_ok=True)
+                            except OSError:
+                                pass
+        except Exception as rollback_error:
+            raise RuntimeError(
+                "Не удалось сохранить настройки и восстановить их прежнее состояние."
+            ) from rollback_error
+        raise save_error
+
+
+def save_model_settings(settings):
+    """Сохраняет только несекретные параметры выбора модели и провайдера."""
+    provider = settings.get("provider", "ollama")
+    if provider not in ("ollama", "openai_compatible"):
+        provider = "ollama"
+    safe = {
+        "provider": provider,
+        "local_model": str(settings.get("local_model") or DEFAULT_MODEL),
+    }
+    _write_json_atomically(MODEL_SETTINGS_PATH, safe)
 
 
 def vosk_model_candidates():
@@ -156,7 +338,7 @@ def build_system_prompt(personality):
 
     return (
         f"Ты — {personality['name']}, {personality['role']}. "
-        "Ты локальный ИИ-ассистент, работающий через Ollama. "
+        "Ты ИИ-ассистент My AI Assistant. Ответы генерируются выбранной пользователем локальной или облачной моделью. "
         f"Стиль общения: {personality['style']} "
         f"Эмоциональная выразительность: {personality['emotion']} "
         f"Уровень эмоциональности: {level}/100. {emotion_profile} "
@@ -209,10 +391,11 @@ def save_voice_settings(settings):
 __all__ = [
     "APP_VERSION", "OLLAMA_URL", "DEFAULT_MODEL", "VOSK_MODEL_DIR",
     "SYSTEM_PROMPT", "APP_DIR", "DATA_DIR", "USER_FILES_DIR", "DB_PATH",
-    "VOICE_SETTINGS_PATH", "PERSONALITY_SETTINGS_PATH", "THEME_SETTINGS_PATH",
+    "VOICE_SETTINGS_PATH", "PERSONALITY_SETTINGS_PATH", "THEME_SETTINGS_PATH", "MODEL_SETTINGS_PATH", "GENERATION_SETTINGS_PATH",
     "MIGRATED_FILES", "DEFAULT_PERSONALITY",
     "legacy_directories", "migrate_legacy_user_data", "vosk_model_candidates",
-    "load_theme_setting", "save_theme_setting",
+    "load_theme_setting", "save_theme_setting", "load_model_settings", "save_model_settings", "load_cloud_settings", "save_cloud_settings", "save_provider_settings",
+    "DEFAULT_GENERATION_SETTINGS", "load_generation_settings", "save_generation_settings",
     "load_personality_settings", "save_personality_settings", "build_system_prompt",
     "load_voice_settings", "save_voice_settings",
 ]

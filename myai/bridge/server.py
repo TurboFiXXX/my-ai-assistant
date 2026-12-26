@@ -1,0 +1,974 @@
+"""Тонкий локальный HTTP-сервис поверх существующего myai.core.
+
+Не изменяет ядро и не требует новых зависимостей, кроме уже установленной psutil.
+Запускается Rust-оболочкой: python -m myai.bridge.server --port N --token T
+"""
+
+import argparse
+import json
+import platform
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import urllib.error
+from datetime import datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from ..capabilities import build_capability_report
+from ..config import (
+    APP_DIR,
+    APP_VERSION,
+    DATA_DIR,
+    DB_PATH,
+    DEFAULT_GENERATION_SETTINGS,
+    DEFAULT_MODEL,
+    OLLAMA_URL,
+    USER_FILES_DIR,
+    vosk_model_candidates,
+    build_system_prompt,
+    load_generation_settings,
+    load_model_settings,
+    load_personality_settings,
+    load_theme_setting,
+    load_voice_settings,
+    save_generation_settings,
+    save_model_settings,
+    save_personality_settings,
+    save_theme_setting,
+    save_voice_settings,
+)
+from ..core.backup import create_data_backup
+from ..core.database import Database
+from ..core.diagnostics import check_ollama, check_sqlite, run_diagnostics
+from ..core.updater import check_latest_release
+from ..core.memory import (
+    context_char_budget,
+    history_context,
+    limit_chat_messages,
+    maybe_remember_explicitly,
+    memory_context,
+)
+from ..core.ollama import build_chat_request, fetch_models, open_chat_response, read_error_message
+
+try:
+    import psutil
+except ImportError:
+    psutil = None
+
+
+TOKEN = ""
+STARTED_AT = time.time()
+GPU_CACHE = {"time": 0.0, "value": None}
+ACTIVE_STREAMS = {}
+TASKS_PATH = DATA_DIR / "tasks.json"
+INTEGRATIONS_PATH = DATA_DIR / "integrations.json"
+SCREENSHOTS_DIR = DATA_DIR / "Screenshots"
+DAY_NAMES = ("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+DEFAULT_TASKS = [
+    {"id": "1", "title": "Курсовой проект", "done": True, "progress": 80},
+    {"id": "2", "title": "Практика (отчёт)", "done": False, "progress": 60},
+    {"id": "3", "title": "Развитие ассистента 6.0", "done": False, "progress": 35},
+]
+
+
+def gpu_usage():
+    """Загрузка GPU через nvidia-smi, если доступна; результат кэшируется на 2 с."""
+    now = time.time()
+    if now - GPU_CACHE["time"] < 2:
+        return GPU_CACHE["value"]
+    value = None
+    try:
+        out = subprocess.check_output(
+            [
+                "nvidia-smi",
+                "--query-gpu=utilization.gpu",
+                "--format=csv,noheader,nounits",
+            ],
+            timeout=1.0,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            stderr=subprocess.DEVNULL,
+        )
+        value = int(out.decode("utf-8", errors="replace").splitlines()[0].strip())
+    except Exception:
+        pass
+    GPU_CACHE["time"] = now
+    GPU_CACHE["value"] = value
+    return value
+
+
+def system_metrics():
+    if psutil is None:
+        return {"cpu": 0, "ram": 0, "ram_used_gb": 0, "ram_total_gb": 0, "gpu": None, "disks": {}}
+    ram = psutil.virtual_memory()
+    disks = {}
+    for letter in ("C:", "F:"):
+        try:
+            usage = psutil.disk_usage(letter + "\\")
+            disks[letter] = {
+                "free_gb": round(usage.free / (1024 ** 3), 1),
+                "total_gb": round(usage.total / (1024 ** 3), 1),
+                "percent": usage.percent,
+            }
+        except OSError:
+            continue
+    return {
+        "cpu": round(psutil.cpu_percent(interval=None)),
+        "ram": round(ram.percent),
+        "ram_used_gb": round(ram.used / (1024 ** 3), 1),
+        "ram_total_gb": round(ram.total / (1024 ** 3), 1),
+        "gpu": gpu_usage(),
+        "disks": disks,
+    }
+
+
+def activity_series(db, days=7):
+    """Количество сообщений по дням за последние `days` дней."""
+    today = datetime.now().date()
+    start = today - timedelta(days=days - 1)
+    with db.connect() as con:
+        rows = con.execute(
+            "SELECT substr(created_at, 1, 10) AS d, COUNT(*) FROM messages "
+            "WHERE created_at >= ? GROUP BY d",
+            (start.isoformat(),),
+        ).fetchall()
+    counts = {row[0]: row[1] for row in rows}
+    series = []
+    for offset in range(days):
+        day = start + timedelta(days=offset)
+        series.append({
+            "date": day.isoformat(),
+            "label": DAY_NAMES[day.weekday()],
+            "count": counts.get(day.isoformat(), 0),
+        })
+    return series
+
+
+def activity_range(db, range_key="week"):
+    """Активность по часам (день), дням (неделя) или 30 дням (месяц)."""
+    if range_key == "day":
+        today = datetime.now().replace(minute=0, second=0, microsecond=0)
+        start = today - timedelta(hours=23)
+        with db.connect() as con:
+            rows = con.execute(
+                "SELECT substr(created_at, 12, 2) AS h, COUNT(*) FROM messages "
+                "WHERE created_at >= ? GROUP BY h",
+                (start.isoformat(timespec="seconds"),),
+            ).fetchall()
+        counts = {row[0]: row[1] for row in rows}
+        return [
+            {
+                "date": (start + timedelta(hours=i)).isoformat(timespec="hours"),
+                "label": f"{(start + timedelta(hours=i)).hour:02d}",
+                "count": counts.get(f"{(start + timedelta(hours=i)).hour:02d}", 0),
+            }
+            for i in range(24)
+        ]
+    days = 30 if range_key == "month" else 7
+    today = datetime.now().date()
+    start = today - timedelta(days=days - 1)
+    with db.connect() as con:
+        rows = con.execute(
+            "SELECT substr(created_at, 1, 10) AS d, COUNT(*) FROM messages "
+            "WHERE created_at >= ? GROUP BY d",
+            (start.isoformat(),),
+        ).fetchall()
+    counts = {row[0]: row[1] for row in rows}
+    series = []
+    for offset in range(days):
+        day = start + timedelta(days=offset)
+        series.append({
+            "date": day.isoformat(),
+            "label": str(day.day) if days == 30 else DAY_NAMES[day.weekday()],
+            "count": counts.get(day.isoformat(), 0),
+        })
+    return series
+
+
+def relative_time(iso_text):
+    try:
+        dt = datetime.fromisoformat(str(iso_text))
+        diff = max(0, int((datetime.now() - dt).total_seconds()))
+        if diff < 60:
+            return "только что"
+        if diff < 3600:
+            return f"{diff // 60} мин. назад"
+        if diff < 86400:
+            return f"{diff // 3600} ч. назад"
+        return f"{diff // 86400} дн. назад"
+    except Exception:
+        return ""
+
+
+def conversation_list(db):
+    with db.connect() as con:
+        rows = con.execute(
+            "SELECT id, title, updated_at FROM conversations ORDER BY updated_at DESC"
+        ).fetchall()
+    return [
+        {"id": row[0], "title": row[1], "updated_at": row[2], "time": relative_time(row[2])}
+        for row in rows
+    ]
+
+
+def build_dashboard():
+    settings = load_model_settings()
+    selected_model = settings.get("local_model", DEFAULT_MODEL)
+    ollama_check = check_ollama(OLLAMA_URL, timeout=2)
+    db_check = check_sqlite(DB_PATH)
+    models = []
+    if ollama_check["status"] == "OK":
+        try:
+            models = fetch_models(OLLAMA_URL, timeout=2)
+        except Exception:
+            models = []
+
+    db = Database(DB_PATH)
+    conversations = db.get_conversations()
+    memory_rows = db.get_memory_rows()
+    with db.connect() as con:
+        message_count = con.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
+        recent_rows = con.execute(
+            "SELECT c.title, MAX(m.created_at) FROM messages m "
+            "JOIN conversations c ON c.id = m.conversation_id "
+            "GROUP BY c.id ORDER BY MAX(m.created_at) DESC LIMIT 3"
+        ).fetchall()
+
+    return {
+        "generated_at": datetime.now().isoformat(timespec="seconds"),
+        "ollama": {
+            "ok": ollama_check["status"] == "OK",
+            "model": selected_model,
+            "model_present": selected_model in models,
+            "models": models,
+        },
+        "database": {
+            "ok": db_check["status"] == "OK",
+            "path": str(DB_PATH),
+            "conversations": len(conversations),
+            "messages": message_count,
+        },
+        "memory": {
+            "active": True,
+            "count": len(memory_rows),
+        },
+        "activity": activity_series(db),
+        "recent": [
+            {"title": title, "time": relative_time(ts)}
+            for title, ts in recent_rows
+        ],
+        "system": system_metrics(),
+    }
+
+
+def build_chat_messages(db, conv_id, prompt):
+    """Собирает запрос к Ollama так же, как ChatWorker в PySide6-версии."""
+    settings = load_model_settings()
+    generation = load_generation_settings()
+    personality = load_personality_settings()
+    memory = memory_context(db.get_memory_rows(), prompt)
+    past = history_context(db, prompt, conv_id)
+    extra = "\n\n".join(part for part in (memory, past) if part)
+    system_prompt = build_system_prompt(personality)
+    if extra:
+        system_prompt += "\n\n" + extra
+
+    rows = db.get_messages(conv_id)
+    messages = [{"role": role, "content": content} for role, content in rows]
+    messages.insert(0, {"role": "system", "content": system_prompt})
+    budget = context_char_budget(generation["num_ctx"], generation["max_tokens"])
+    return limit_chat_messages(messages, max_total_chars=budget), generation
+
+
+def read_settings():
+    models = []
+    ollama_ok = check_ollama(OLLAMA_URL, timeout=2)["status"] == "OK"
+    if ollama_ok:
+        try:
+            models = fetch_models(OLLAMA_URL, timeout=2)
+        except Exception:
+            models = []
+    return {
+        "model": load_model_settings(),
+        "generation": load_generation_settings(),
+        "personality": load_personality_settings(),
+        "theme": load_theme_setting(),
+        "voice": load_voice_settings(),
+        "models": models,
+        "ollama_ok": ollama_ok,
+    }
+
+
+def apply_settings(body):
+    if "model" in body and isinstance(body["model"], dict):
+        m = body["model"]
+        save_model_settings({
+            "provider": "ollama",
+            "local_model": str(m.get("local_model") or DEFAULT_MODEL),
+        })
+    if "generation" in body and isinstance(body["generation"], dict):
+        g = body["generation"]
+        clean = {}
+        for key in DEFAULT_GENERATION_SETTINGS:
+            try:
+                value = g.get(key, DEFAULT_GENERATION_SETTINGS[key])
+                clean[key] = float(value) if key in ("temperature", "top_p") else int(value)
+            except (TypeError, ValueError):
+                clean[key] = DEFAULT_GENERATION_SETTINGS[key]
+        save_generation_settings(clean)
+    if "personality" in body and isinstance(body["personality"], dict):
+        current = load_personality_settings()
+        for key in current:
+            if key in body["personality"]:
+                if key == "emotion_level":
+                    try:
+                        current[key] = max(0, min(100, int(body["personality"][key])))
+                    except (TypeError, ValueError):
+                        pass
+                else:
+                    current[key] = str(body["personality"][key])
+        save_personality_settings(current)
+    if "theme" in body and body["theme"] in ("light", "dark"):
+        save_theme_setting(body["theme"])
+    if "voice" in body and isinstance(body["voice"], dict):
+        current = load_voice_settings()
+        v = body["voice"]
+        current["voice"] = str(v.get("voice", current["voice"]))
+        for key in ("rate", "volume"):
+            if key in v:
+                try:
+                    current[key] = int(v[key])
+                except (TypeError, ValueError):
+                    pass
+        save_voice_settings(current)
+    return read_settings()
+
+
+def user_files():
+    files = []
+    try:
+        for item in sorted(USER_FILES_DIR.iterdir(), key=lambda p: p.name.lower()):
+            if item.is_file():
+                stat = item.stat()
+                files.append({
+                    "name": item.name,
+                    "size_kb": round(stat.st_size / 1024, 1),
+                    "modified": datetime.fromtimestamp(stat.st_mtime).isoformat(timespec="seconds"),
+                })
+    except OSError:
+        pass
+    return files
+
+
+def load_tasks():
+    try:
+        if TASKS_PATH.is_file():
+            data = json.loads(TASKS_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return [t for t in data if isinstance(t, dict) and t.get("title")]
+    except Exception:
+        pass
+    return [dict(t) for t in DEFAULT_TASKS]
+
+
+def save_tasks(tasks):
+    import os
+    import tempfile
+    TASKS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(TASKS_PATH.parent), prefix=".tasks.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(tasks, handle, ensure_ascii=False, indent=2)
+        os.replace(tmp, TASKS_PATH)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def computer_info():
+    if psutil is None:
+        return {"available": False}
+    boot = datetime.fromtimestamp(psutil.boot_time())
+    uptime = datetime.now() - boot
+    processes = []
+    for proc in psutil.process_iter(["name", "pid", "memory_info"]):
+        try:
+            info = proc.info
+            processes.append({
+                "name": info.get("name") or "—",
+                "pid": info.get("pid"),
+                "mem_mb": round((info["memory_info"].rss if info.get("memory_info") else 0) / (1024 ** 2), 1),
+            })
+        except (psutil.AccessDenied, psutil.NoSuchProcess):
+            continue
+    processes.sort(key=lambda p: p["mem_mb"], reverse=True)
+    return {
+        "available": True,
+        "os": platform.platform(),
+        "cpu_count": psutil.cpu_count(logical=True),
+        "cpu_freq_mhz": round(psutil.cpu_freq().current) if psutil.cpu_freq() else None,
+        "uptime": f"{uptime.days} дн. {uptime.seconds // 3600} ч. {uptime.seconds // 60 % 60} мин.",
+        "ram": system_metrics(),
+        "top_processes": processes[:6],
+    }
+
+
+def tools_info():
+    backups = []
+    try:
+        backup_dir = DATA_DIR / "Backups"
+        if backup_dir.exists():
+            for path in sorted(backup_dir.glob("*.zip"), key=lambda p: p.stat().st_mtime, reverse=True)[:5]:
+                backups.append({
+                    "name": path.name,
+                    "size_kb": round(path.stat().st_size / 1024, 1),
+                    "modified": datetime.fromtimestamp(path.stat().st_mtime).isoformat(timespec="seconds"),
+                })
+    except OSError:
+        pass
+    return {"version": APP_VERSION, "capabilities": build_capability_report(), "backups": backups}
+
+
+def load_integrations():
+    try:
+        if INTEGRATIONS_PATH.is_file():
+            data = json.loads(INTEGRATIONS_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return {"url": str(data.get("ha_url") or ""), "token": str(data.get("ha_token") or "")}
+    except Exception:
+        pass
+    return {"url": "", "token": ""}
+
+
+def save_integrations(data):
+    import os
+    import tempfile
+    INTEGRATIONS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(INTEGRATIONS_PATH.parent), prefix=".integrations.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, ensure_ascii=False, indent=2)
+        os.replace(tmp, INTEGRATIONS_PATH)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def homeassistant_status():
+    cfg = load_integrations()
+    url = cfg["url"].strip().rstrip("/")
+    result = {
+        "configured": bool(url),
+        "url": url,
+        "has_token": bool(cfg["token"]),
+        "connected": False,
+        "entity_count": None,
+        "note": "",
+        "error": "",
+    }
+    if not url:
+        result["note"] = (
+            "Укажите адрес Home Assistant и длинный токен доступа (Long-Lived Access Token), "
+            "чтобы проверить подключение. Данные хранятся только локально."
+        )
+        return result
+    if not url.startswith(("http://", "https://")):
+        result["error"] = "Адрес должен начинаться с http:// или https://"
+        return result
+    headers = {"Accept": "application/json"}
+    if cfg["token"]:
+        headers["Authorization"] = "Bearer " + cfg["token"]
+    try:
+        req = urllib.request.Request(url + "/api/", headers=headers)
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            message = json.loads(resp.read().decode("utf-8"))
+        result["connected"] = True
+        result["note"] = str(message.get("message", "Home Assistant доступен"))
+        try:
+            req_states = urllib.request.Request(url + "/api/states", headers=headers)
+            with urllib.request.urlopen(req_states, timeout=4) as resp_states:
+                result["entity_count"] = len(json.loads(resp_states.read().decode("utf-8")))
+        except Exception:
+            pass
+    except Exception as exc:
+        result["error"] = f"Не удалось подключиться: {exc}"
+    return result
+
+
+def transcribe_voice(timeout=8):
+    """Локальное распознавание речи через vosk (модель из vosk_model_candidates)."""
+    model_path = next((p for p in vosk_model_candidates() if p.is_dir()), None)
+    if model_path is None:
+        return {"text": "", "error": "Модель vosk-model-small-ru-0.22 не найдена"}
+    from vosk import KaldiRecognizer, Model
+    import queue
+    import sounddevice as sd
+    model = Model(str(model_path))
+    recognizer = KaldiRecognizer(model, 16000)
+    audio_queue = queue.Queue()
+    deadline = time.time() + timeout
+
+    def callback(indata, _frames, _time_info, _status):
+        if time.time() < deadline:
+            audio_queue.put(bytes(indata))
+
+    with sd.RawInputStream(
+        samplerate=16000, blocksize=8000, dtype="int16", channels=1, callback=callback
+    ):
+        while time.time() < deadline:
+            try:
+                data = audio_queue.get(timeout=0.25)
+            except queue.Empty:
+                continue
+            if recognizer.AcceptWaveform(data):
+                text = str(json.loads(recognizer.Result()).get("text", "")).strip()
+                if text:
+                    return {"text": text, "error": ""}
+        final = str(json.loads(recognizer.FinalResult()).get("text", "")).strip()
+        return {"text": final, "error": ""}
+
+
+def pick_files():
+    """Нативный диалог выбора файлов; выбранные копируются в USER_FILES_DIR."""
+    import shutil
+    import tkinter as tk
+    from tkinter import filedialog
+    root = tk.Tk()
+    root.withdraw()
+    try:
+        paths = filedialog.askopenfilenames(title="Прикрепить файлы к Алексу")
+    finally:
+        root.destroy()
+    USER_FILES_DIR.mkdir(parents=True, exist_ok=True)
+    copied = []
+    for path in paths:
+        src = Path(path)
+        if not src.is_file():
+            continue
+        dst = USER_FILES_DIR / src.name
+        if src.resolve() != dst.resolve():
+            shutil.copy2(src, dst)
+        copied.append(src.name)
+    return copied
+
+
+def take_screenshot():
+    from PIL import ImageGrab
+    SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
+    path = SCREENSHOTS_DIR / f"screen_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
+    ImageGrab.grab().save(path)
+    return {"path": str(path), "name": path.name, "size_kb": round(path.stat().st_size / 1024, 1)}
+
+
+class BridgeHandler(BaseHTTPRequestHandler):
+    def _cors(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers", "X-Bridge-Token, Content-Type")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+
+    def _json(self, code, payload):
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self._cors()
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _sse(self, event):
+        chunk = ("data: " + json.dumps(event, ensure_ascii=False) + "\n\n").encode("utf-8")
+        self.wfile.write(chunk)
+        self.wfile.flush()
+
+    def _body(self):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            return json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+        except Exception:
+            return {}
+
+    def _authorized(self):
+        return TOKEN and self.headers.get("X-Bridge-Token") == TOKEN
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self._cors()
+        self.end_headers()
+
+    def do_GET(self):
+        if not self._authorized():
+            self._json(401, {"error": "unauthorized"})
+            return
+        path = urllib.parse.urlparse(self.path).path
+        if path == "/api/health":
+            self._json(200, {"ok": True, "uptime": round(time.time() - STARTED_AT)})
+            return
+        if path == "/api/dashboard":
+            try:
+                self._json(200, build_dashboard())
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+        if path == "/api/conversations":
+            try:
+                self._json(200, {"conversations": conversation_list(Database(DB_PATH))})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+        if path.startswith("/api/conversations/"):
+            conv_id = urllib.parse.unquote(path[len("/api/conversations/"):])
+            try:
+                db = Database(DB_PATH)
+                title = db.get_conversation_title(conv_id)
+                if title is None:
+                    self._json(404, {"error": "conversation not found"})
+                    return
+                messages = [
+                    {"role": role, "content": content}
+                    for role, content in db.get_messages(conv_id)
+                ]
+                self._json(200, {"id": conv_id, "title": title, "messages": messages})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+        if path == "/api/memory":
+            try:
+                self._json(200, {"rows": Database(DB_PATH).get_memory_rows()})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+        if path == "/api/settings":
+            try:
+                self._json(200, read_settings())
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+        if path == "/api/diagnostics":
+            try:
+                results = run_diagnostics(
+                    OLLAMA_URL,
+                    load_model_settings().get("local_model", DEFAULT_MODEL),
+                    DB_PATH,
+                    DATA_DIR.parent,
+                    DATA_DIR,
+                    APP_DIR,
+                )
+                self._json(200, {"results": results})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+        if path == "/api/files":
+            self._json(200, {"files": user_files()})
+            return
+        if path == "/api/tasks":
+            self._json(200, {"tasks": load_tasks()})
+            return
+        if path == "/api/activity":
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            key = q.get("range", ["week"])[0]
+            if key not in ("day", "week", "month"):
+                key = "week"
+            try:
+                self._json(200, {"range": key, "activity": activity_range(Database(DB_PATH), key)})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+        if path == "/api/computer":
+            try:
+                self._json(200, computer_info())
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+        if path == "/api/tools":
+            try:
+                self._json(200, tools_info())
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+        if path == "/api/updates":
+            try:
+                latest = check_latest_release()
+                self._json(200, {"current": APP_VERSION, "release": latest, "error": ""})
+            except Exception as exc:
+                self._json(200, {"current": APP_VERSION, "release": None, "error": str(exc)})
+            return
+        if path == "/api/homeassistant":
+            self._json(200, homeassistant_status())
+            return
+        self._json(404, {"error": "not found"})
+
+    def do_POST(self):
+        if not self._authorized():
+            self._json(401, {"error": "unauthorized"})
+            return
+        path = urllib.parse.urlparse(self.path).path
+        body = self._body()
+
+        if path == "/api/conversations":
+            try:
+                conv_id = Database(DB_PATH).create_conversation()
+                self._json(200, {"id": conv_id, "title": "Новый чат"})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/memory":
+            rows = body.get("rows")
+            if not isinstance(rows, list):
+                self._json(400, {"error": "Ожидается список записей"})
+                return
+            clean = []
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                content = " ".join(str(row.get("content") or "").split()).strip()
+                if content:
+                    clean.append({
+                        "id": row.get("id"),
+                        "category": str(row.get("category") or "Общее").strip() or "Общее",
+                        "content": content,
+                        "source": str(row.get("source") or "manual"),
+                    })
+            try:
+                db = Database(DB_PATH)
+                db.save_memory_rows(clean)
+                self._json(200, {"rows": db.get_memory_rows()})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/settings":
+            try:
+                self._json(200, apply_settings(body))
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/tasks":
+            tasks = body.get("tasks")
+            if not isinstance(tasks, list):
+                self._json(400, {"error": "Ожидается список задач"})
+                return
+            clean = []
+            for i, task in enumerate(tasks):
+                if not isinstance(task, dict):
+                    continue
+                title = str(task.get("title") or "").strip()
+                if not title:
+                    continue
+                try:
+                    progress = max(0, min(100, int(task.get("progress", 0))))
+                except (TypeError, ValueError):
+                    progress = 0
+                clean.append({
+                    "id": str(task.get("id") or i + 1),
+                    "title": title,
+                    "done": bool(task.get("done")),
+                    "progress": progress,
+                })
+            try:
+                save_tasks(clean)
+                self._json(200, {"tasks": clean})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/backup":
+            try:
+                path_out = create_data_backup()
+                self._json(200, {
+                    "path": str(path_out),
+                    "name": path_out.name,
+                    "size_kb": round(path_out.stat().st_size / 1024, 1),
+                })
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/screenshot":
+            try:
+                self._json(200, take_screenshot())
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/homeassistant":
+            try:
+                current = load_integrations()
+                save_integrations({
+                    "ha_url": str(body.get("url") or "").strip(),
+                    "ha_token": str(body.get("token") or "").strip() or current["token"],
+                })
+                self._json(200, homeassistant_status())
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/open_search":
+            query = str(body.get("query") or "").strip()
+            if not query:
+                self._json(400, {"error": "Пустой запрос"})
+                return
+            import webbrowser
+            url = "https://yandex.ru/search/?text=" + urllib.parse.quote(query)
+            webbrowser.open(url)
+            self._json(200, {"opened": True, "url": url})
+            return
+
+        if path == "/api/files/open":
+            import os
+            USER_FILES_DIR.mkdir(parents=True, exist_ok=True)
+            os.startfile(str(USER_FILES_DIR))
+            self._json(200, {"opened": True})
+            return
+
+        if path == "/api/pc/taskmgr":
+            subprocess.Popen("taskmgr.exe")
+            self._json(200, {"opened": True})
+            return
+
+        if path == "/api/files/attach":
+            try:
+                self._json(200, {"files": pick_files()})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/voice/transcribe":
+            try:
+                self._json(200, transcribe_voice())
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/chat/stop":
+            conv_id = str(body.get("conversation_id") or "")
+            stop_event = ACTIVE_STREAMS.get(conv_id)
+            if stop_event:
+                stop_event.set()
+            self._json(200, {"stopped": True})
+            return
+
+        if path == "/api/chat":
+            prompt = str(body.get("message") or "").strip()
+            if not prompt:
+                self._json(400, {"error": "Пустое сообщение"})
+                return
+            if len(prompt) > 20000:
+                self._json(400, {"error": "Сообщение слишком длинное"})
+                return
+            self._stream_chat(body, prompt)
+            return
+
+        self._json(404, {"error": "not found"})
+
+    def do_DELETE(self):
+        if not self._authorized():
+            self._json(401, {"error": "unauthorized"})
+            return
+        path = urllib.parse.urlparse(self.path).path
+        if path.startswith("/api/conversations/"):
+            conv_id = urllib.parse.unquote(path[len("/api/conversations/"):])
+            try:
+                Database(DB_PATH).delete_conversation(conv_id)
+                self._json(200, {"ok": True})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+        self._json(404, {"error": "not found"})
+
+    def _stream_chat(self, body, prompt):
+        db = Database(DB_PATH)
+        conv_id = str(body.get("conversation_id") or "") or db.create_conversation()
+        if db.get_conversation_title(conv_id) is None:
+            self._json(404, {"error": "conversation not found"})
+            return
+
+        maybe_remember_explicitly(db, prompt)
+        db.save_message(conv_id, "user", prompt)
+        messages, generation = build_chat_messages(db, conv_id, prompt)
+        model = str(body.get("model") or load_model_settings().get("local_model") or DEFAULT_MODEL)
+        options = {
+            "temperature": float(generation.get("temperature", 0.7)),
+            "top_p": float(generation.get("top_p", 0.9)),
+            "num_ctx": int(generation.get("num_ctx", 4096)),
+            "num_predict": int(generation.get("max_tokens", 2048)),
+        }
+
+        stop_event = threading.Event()
+        ACTIVE_STREAMS[conv_id] = stop_event
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Conversation-Id", conv_id)
+        self._cors()
+        self.end_headers()
+
+        answer = ""
+        completed = False
+        try:
+            request = build_chat_request(model, messages, stream=True, options=options)
+            with open_chat_response(request, timeout=600) as response:
+                for raw_line in response:
+                    if stop_event.is_set():
+                        break
+                    if not raw_line.strip():
+                        continue
+                    item = json.loads(raw_line.decode("utf-8"))
+                    part = item.get("message", {}).get("content", "")
+                    if part:
+                        answer += part
+                        self._sse({"delta": part})
+                    if item.get("done") is True:
+                        completed = True
+                        break
+            if stop_event.is_set():
+                self._sse({"stopped": True, "conversation_id": conv_id})
+            elif not completed:
+                self._sse({"error": "Поток ответа Ollama завершился рано; частичный ответ не сохранён."})
+            else:
+                db.save_message(conv_id, "assistant", answer)
+                self._sse({
+                    "done": True,
+                    "conversation_id": conv_id,
+                    "title": db.get_conversation_title(conv_id),
+                })
+        except urllib.error.HTTPError as exc:
+            if not stop_event.is_set():
+                self._sse({"error": "Не удалось получить ответ от Ollama:\n" + read_error_message(exc)})
+        except (OSError, ValueError, RuntimeError) as exc:
+            if not stop_event.is_set():
+                self._sse({"error": "Не удалось получить ответ от Ollama:\n" + str(exc)})
+        finally:
+            ACTIVE_STREAMS.pop(conv_id, None)
+
+    def log_message(self, fmt, *args):
+        # Не засорять консоль Rust каждым опросом
+        pass
+
+
+def main():
+    global TOKEN
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, required=True)
+    parser.add_argument("--token", required=True)
+    args = parser.parse_args()
+    TOKEN = args.token
+
+    if psutil is not None:
+        psutil.cpu_percent(interval=0.05)  # инициализация счётчика
+
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), BridgeHandler)
+    print(f"[myai-bridge] listening on 127.0.0.1:{args.port}", flush=True)
+    try:
+        server.serve_forever(poll_interval=0.5)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

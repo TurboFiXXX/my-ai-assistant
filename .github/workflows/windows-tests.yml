@@ -45,6 +45,21 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m unittest discover -s tests -p "test_core.py" -v
 
+      - name: Run model provider and credential tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -p "test_model_providers.py" -v
+
+      - name: Run application and model settings UI tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -p "test_ui_settings_dialogs.py" -v
+
+      - name: Run frosted surface theme tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -p "test_frosted_styles.py" -v
+
       - name: Run system diagnostics tests
         env:
           QT_QPA_PLATFORM: offscreen
@@ -70,6 +85,17 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m unittest discover -s tests -p "test_compatibility_511.py" -v
 
+      - name: Run desktop bridge tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -p "test_bridge.py" -v
+
+      - name: Type-check and build React desktop frontend
+        working-directory: desktop
+        run: |
+          npm ci
+          npm run build
+
       - name: Build Windows application with PyInstaller
         run: >
           python -m PyInstaller --noconfirm --clean
@@ -93,7 +119,7 @@ jobs:
         shell: pwsh
         run: |
           $source = "dist_ci/MyAIAssistant"
-          $destination = "dist_5_2_0_alpha1/MyAIAssistant"
+          $destination = "dist_6_0_0_alpha1/MyAIAssistant"
           if (!(Test-Path "$source/MyAIAssistant.exe")) { throw "Packaged executable missing: $source" }
           New-Item -ItemType Directory -Force -Path $destination | Out-Null
           Copy-Item -Path "$source/*" -Destination $destination -Recurse -Force
@@ -112,15 +138,15 @@ jobs:
           if (!$iscc) { throw "Inno Setup compiler (ISCC.exe) was not found." }
           & $iscc.FullName "installer\MyAIAssistant.iss"
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed with exit code $LASTEXITCODE." }
-          $setup = "release_5_2_0_alpha1\MyAIAssistant_Setup_5.2.0-alpha1.exe"
+          $setup = "release_6_0_0_alpha1\MyAIAssistant_Setup_6.0.0-alpha1.exe"
           if (!(Test-Path $setup)) { throw "Installer output missing: $setup" }
           Write-Host "Verified installer: $setup"
 
       - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MyAIAssistant-5.2.0-alpha1-Windows-Setup
-          path: release_5_2_0_alpha1/MyAIAssistant_Setup_5.2.0-alpha1.exe
+          name: MyAIAssistant-6.0.0-alpha1-Windows-Setup
+          path: release_6_0_0_alpha1/MyAIAssistant_Setup_6.0.0-alpha1.exe
           if-no-files-found: error
           retention-days: 14
 
@@ -199,9 +225,9 @@ jobs:
           $before = @{}
           foreach ($item in $protected) { $before[$item] = (Get-FileHash -Path $item -Algorithm SHA256).Hash }
 
-          $newSetup = "release_5_2_0_alpha1/MyAIAssistant_Setup_5.2.0-alpha1.exe"
+          $newSetup = "release_6_0_0_alpha1/MyAIAssistant_Setup_6.0.0-alpha1.exe"
           $newInstall = Start-Process -FilePath (Resolve-Path $newSetup) -ArgumentList $silentArgs -Wait -PassThru
-          if ($newInstall.ExitCode -ne 0) { throw "5.2.0-alpha1 installer failed: $($newInstall.ExitCode)" }
+          if ($newInstall.ExitCode -ne 0) { throw "6.0.0-alpha1 installer failed: $($newInstall.ExitCode)" }
           foreach ($item in $protected) {
             if (!(Test-Path $item)) { throw "User data disappeared during upgrade: $item" }
             $after = (Get-FileHash -Path $item -Algorithm SHA256).Hash
@@ -220,4 +246,4 @@ jobs:
               throw "Pre-upgrade backup content mismatch for $name"
             }
           }
-          Write-Host "Verified real 5.1.1 first-start schema/data, in-place 5.2.0-alpha1 upgrade, byte-for-byte data preservation, and all four pre-upgrade backups."
+          Write-Host "Verified real 5.1.1 first-start schema/data, in-place 6.0.0-alpha1 upgrade, byte-for-byte data preservation, and all four pre-upgrade backups."

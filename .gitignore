@@ -83,3 +83,9 @@ __pycache__/
 
 # Local installer test script
 /installer/MyAIAssistant_Test.iss
+
+# Tauri desktop build artifacts
+desktop/node_modules/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+desktop/tsconfig.tsbuildinfo

@@ -1,0 +1,128 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export type ViewName =
+  | "home" | "history" | "chat" | "memory" | "models" | "settings"
+  | "diagnostics" | "files" | "computer" | "tools" | "homeassistant";
+
+export interface BridgeInfo { port: number; token: string }
+export interface ActivityPoint { date: string; label: string; count: number }
+export interface Dashboard {
+  generated_at: string;
+  ollama: { ok: boolean; model: string; model_present: boolean; models: string[] };
+  database: { ok: boolean; path: string; conversations: number; messages: number };
+  memory: { active: boolean; count: number };
+  activity: ActivityPoint[];
+  recent: { title: string; time: string }[];
+  system: {
+    cpu: number; ram: number; ram_used_gb: number; ram_total_gb: number;
+    gpu: number | null;
+    disks: Record<string, { free_gb: number; total_gb: number; percent: number }>;
+  };
+}
+export interface Conversation { id: string; title: string; updated_at: string; time: string }
+export interface ChatMessage { role: "user" | "assistant" | "system"; content: string }
+export interface MemoryRow {
+  id?: number | null;
+  category: string;
+  content: string;
+  source: string;
+  created_at?: string;
+  updated_at?: string;
+}
+export interface SettingsData {
+  model: { provider: string; local_model: string };
+  generation: { temperature: number; top_p: number; num_ctx: number; max_tokens: number };
+  personality: Record<string, string | number>;
+  theme: "light" | "dark";
+  voice: { voice: string; rate: number; volume: number };
+  models: string[];
+  ollama_ok: boolean;
+}
+export interface DiagnosticResult {
+  name: string; status: "OK" | "WARNING" | "ERROR";
+  description: string; recommendation: string;
+}
+export interface TaskItem { id: string; title: string; done: boolean; progress: number }
+export interface UserFile { name: string; size_kb: number; modified: string }
+export interface ComputerInfo {
+  available: boolean; os: string; cpu_count: number; cpu_freq_mhz: number | null;
+  uptime: string; ram: Dashboard["system"];
+  top_processes: { name: string; pid: number; mem_mb: number }[];
+}
+export interface ToolsInfo {
+  version: string; capabilities: string;
+  backups: { name: string; size_kb: number; modified: string }[];
+}
+export interface UpdateInfo {
+  current: string;
+  release: { tag: string; name: string; html_url: string } | null;
+  error: string;
+}
+export interface HAStatus {
+  configured: boolean; url: string; has_token: boolean; connected: boolean;
+  entity_count: number | null; note: string; error: string;
+}
+export interface SSEEvent {
+  delta?: string; done?: boolean; stopped?: boolean; error?: string;
+  conversation_id?: string; title?: string;
+}
+
+let bridgePromise: Promise<BridgeInfo> | null = null;
+
+export function connectBridge(): Promise<BridgeInfo> {
+  if (!bridgePromise) bridgePromise = invoke<BridgeInfo>("start_bridge");
+  return bridgePromise;
+}
+
+export async function enableAcrylic(): Promise<string> {
+  return invoke<string>("enable_acrylic");
+}
+
+export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const b = await connectBridge();
+  const res = await fetch(`http://127.0.0.1:${b.port}${path}`, {
+    ...options,
+    headers: { "X-Bridge-Token": b.token, ...(options.headers || {}) },
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as T;
+}
+
+export function postJson<T>(path: string, payload: unknown): Promise<T> {
+  return apiFetch<T>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function streamChat(
+  payload: { message: string; conversation_id: string | null; model: string },
+  onEvent: (event: SSEEvent) => void,
+): Promise<void> {
+  const b = await connectBridge();
+  const res = await fetch(`http://127.0.0.1:${b.port}/api/chat`, {
+    method: "POST",
+    headers: { "X-Bridge-Token": b.token, "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const frames = buffer.split("\n\n");
+    buffer = frames.pop() ?? "";
+    for (const frame of frames) {
+      const line = frame.split("\n").find((l) => l.startsWith("data: "));
+      if (line) onEvent(JSON.parse(line.slice(6)) as SSEEvent);
+    }
+  }
+}
+
+export function toGrayBytes(value: number): string {
+  return `${value >= 1024 ? (value / 1024).toFixed(1) + " ТБ" : value + " ГБ"} свободно`;
+}

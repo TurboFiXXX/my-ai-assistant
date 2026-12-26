@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from myai import capabilities, config
-from myai.core import backup, database, documents, file_commands, memory, ollama, text_utils
+from myai.core import backup, database, documents, file_commands, memory, ollama, text_utils, chat_export, chat_archive
 from myai.core.updater import check_latest_release, download_release
 from myai.ui.styles import markdown_stylesheet, palette
 from myai.version import version_tuple
@@ -285,7 +285,110 @@ class DatabaseAndMemoryTests(unittest.TestCase):
         self.assertIn("\n", ctx)
 
 
+class ConversationArchiveTests(unittest.TestCase):
+    def test_round_trip_excludes_system_messages_and_database_ids(self):
+        raw = chat_archive.export_conversation_archive(
+            "  Мой   чат ", [("system", "secret prompt"), ("user", "Привет"), ("assistant", "Здравствуйте")]
+        )
+        title, messages = chat_archive.parse_conversation_archive(raw)
+        self.assertEqual(title, "Мой чат")
+        self.assertEqual(messages, [("user", "Привет"), ("assistant", "Здравствуйте")])
+        self.assertNotIn("secret prompt", raw)
+        self.assertNotIn("conversation_id", raw)
+
+    def test_import_rejects_wrong_format_version_and_system_role(self):
+        with self.assertRaisesRegex(ValueError, "не архив чата"):
+            chat_archive.parse_conversation_archive('{"messages":[]}')
+        with self.assertRaisesRegex(ValueError, "не поддерживается"):
+            chat_archive.parse_conversation_archive(
+                '{"format":"my-ai-assistant-chat","version":9,"title":"x","messages":[{"role":"user","content":"x"}]}'
+            )
+        with self.assertRaisesRegex(ValueError, "только сообщения"):
+            chat_archive.parse_conversation_archive(
+                '{"format":"my-ai-assistant-chat","version":1,"title":"x","messages":[{"role":"system","content":"x"}]}'
+            )
+
+    def test_import_rejects_oversized_and_empty_archives(self):
+        with self.assertRaisesRegex(ValueError, "слишком большой"):
+            chat_archive.parse_conversation_archive(b"x" * (chat_archive.MAX_ARCHIVE_BYTES + 1))
+        with self.assertRaisesRegex(ValueError, "от 1 до"):
+            chat_archive.parse_conversation_archive(
+                '{"format":"my-ai-assistant-chat","version":1,"title":"x","messages":[]}'
+            )
+
+    def test_database_import_creates_independent_conversation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = database.Database(Path(tmp) / "chat.db")
+            first = db.create_conversation()
+            db.save_message(first, "user", "Исходный чат")
+            imported = db.import_conversation("Импорт", [("user", "Привет"), ("assistant", "Ответ")])
+            self.assertNotEqual(first, imported)
+            self.assertEqual(db.get_conversation_title(imported), "Импорт")
+            self.assertEqual(db.get_messages(imported), [("user", "Привет"), ("assistant", "Ответ")])
+            self.assertEqual(db.get_messages(first), [("user", "Исходный чат")])
+
+
+class MemoryBackupTests(unittest.TestCase):
+    def test_export_and_parse_round_trip_without_database_ids(self):
+        rows = [{"id": 42, "category": "Проекты", "content": "Мой проект", "source": "explicit"}]
+        raw = memory.export_memory_backup(rows, exported_at="2026-12-26T10:00:00+00:00")
+        restored = memory.parse_memory_backup(raw)
+        self.assertEqual(restored[0]["content"], "Мой проект")
+        self.assertIsNone(restored[0]["id"])
+        self.assertEqual(restored[0]["source"], "auto")
+
+    def test_import_rejects_wrong_format_version_and_oversized_data(self):
+        with self.assertRaisesRegex(ValueError, "не резервная копия"):
+            memory.parse_memory_backup('{"memories":[]}')
+        with self.assertRaisesRegex(ValueError, "не поддерживается"):
+            memory.parse_memory_backup('{"format":"my-ai-assistant-memory","version":99,"memories":[]}')
+        with self.assertRaisesRegex(ValueError, "слишком большой"):
+            memory.parse_memory_backup(b"x" * (memory.MAX_MEMORY_BACKUP_BYTES + 1))
+
+    def test_import_deduplicates_and_sanitizes_source(self):
+        raw = '{"format":"my-ai-assistant-memory","version":1,"memories":['
+        raw += '{"category":"Проекты","content":" Мой   проект ","source":"explicit"},'
+        raw += '{"category":"Дубликат","content":"мой проект","source":"manual"},'
+        raw += '{"category":"Тест","content":"Новая запись","source":"unknown"}]}'
+        rows = memory.parse_memory_backup(raw)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[1]["source"], "auto")
+
+    def test_merge_adds_missing_records_without_overwriting_existing(self):
+        existing = [{"id": 7, "category": "Текущая", "content": "Мой проект", "source": "manual"}]
+        incoming = [{"category": "Импорт", "content": "мой проект", "source": "explicit"},
+                    {"category": "Новая", "content": "Другой факт", "source": "auto"}]
+        merged, added = memory.merge_memory_backup(existing, incoming)
+        self.assertEqual(added, 1)
+        self.assertEqual(merged[0], existing[0])
+        self.assertEqual(merged[1]["content"], "Другой факт")
+
+
+    def test_backup_writer_creates_valid_file_atomically(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "memory.json"
+            memory.save_memory_backup(target, [{"category": "Проекты", "content": "Мой проект"}])
+            restored = memory.parse_memory_backup(target.read_bytes())
+            self.assertEqual(len(restored), 1)
+            self.assertEqual(restored[0]["content"], "Мой проект")
+            self.assertEqual([p.name for p in Path(folder).iterdir()], ["memory.json"])
+
 class ChatContextTests(unittest.TestCase):
+    def test_context_char_budget_reserves_space_for_output_and_safety(self):
+        self.assertEqual(memory.context_char_budget(4096, 2048), 4800)
+        self.assertEqual(memory.context_char_budget(2048, 2048), 0)
+        self.assertEqual(memory.context_char_budget(4096, 512), 8640)
+
+    def test_context_char_budget_caps_large_windows_and_rejects_bad_ratio(self):
+        self.assertEqual(
+            memory.context_char_budget(32768, 1),
+            memory.MAX_TOTAL_REQUEST_CHARS,
+        )
+        with self.assertRaisesRegex(ValueError, "положительным"):
+            memory.context_char_budget(4096, 1024, chars_per_token=0)
+
     def test_keeps_system_latest_and_recent_messages_within_budget(self):
         messages = [
             {"role": "system", "content": "system prompt"},
@@ -420,6 +523,33 @@ class BackupTests(unittest.TestCase):
         (self.root / "Files" / "note.txt").write_text("изменено", encoding="utf-8")
         backup.restore_data_backup(archive)
         self.assertEqual((self.root / "Files" / "note.txt").read_text(encoding="utf-8"), "тест")
+
+
+class ChatExportTests(unittest.TestCase):
+    def test_markdown_export_preserves_messages_and_uses_readable_speakers(self):
+        exported = chat_export.format_conversation_markdown(
+            "Проект Алекс",
+            [
+                ("user", "Привет, **Алекс**!"),
+                ("assistant", "Здравствуйте.\n\nГотов помочь."),
+            ],
+            exported_at="2026-12-26 14:00",
+        )
+        self.assertIn("# Проект Алекс", exported)
+        self.assertIn("Экспортировано: 2026-12-26 14:00", exported)
+        self.assertIn("### Пользователь", exported)
+        self.assertIn("Привет, **Алекс**!", exported)
+        self.assertIn("### Алекс", exported)
+        self.assertIn("Готов помочь.", exported)
+
+    def test_markdown_export_handles_unknown_roles_and_empty_content(self):
+        exported = chat_export.format_conversation_markdown(
+            "Тест", [("tool", "Результат"), ("assistant", "")],
+            exported_at="сейчас",
+        )
+        self.assertIn("### tool", exported)
+        self.assertIn("Результат", exported)
+        self.assertNotIn("### Алекс\n\n\n", exported)
 
 
 class UpdaterTests(unittest.TestCase):
