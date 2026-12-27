@@ -45,6 +45,7 @@ from ..core.chat_archive import export_conversation_archive, parse_conversation_
 from ..core.chat_export import format_conversation_markdown
 from ..core.database import Database
 from ..core.diagnostics import check_ollama, check_sqlite, run_diagnostics
+from ..core import file_actions
 from ..core.documents import build_attached_document_context, extract_document_text
 from ..core import homeassistant as ha
 from ..core.updater import check_latest_release
@@ -979,6 +980,61 @@ class BridgeHandler(BaseHTTPRequestHandler):
             url = "https://yandex.ru/search/?text=" + urllib.parse.quote(query)
             webbrowser.open(url)
             self._json(200, {"opened": True, "url": url})
+            return
+
+        if path == "/api/files/plan":
+            prompt = str(body.get("message") or "").strip()
+            if not prompt:
+                self._json(400, {"error": "Пустой запрос"})
+                return
+            cmd = file_actions.parse_command(prompt, USER_FILES_DIR)
+            if not cmd:
+                self._json(200, {"command": None})
+                return
+            if cmd["action"] == "error":
+                self._json(400, {"error": cmd["message"]})
+                return
+            if cmd["action"] == "read":
+                self._json(200, {
+                    "command": "read", "name": Path(cmd["path"]).name,
+                    "path": str(cmd["path"]), "content": cmd["content"],
+                })
+                return
+            self._json(200, {"command": cmd["action"], "path": str(cmd["path"] or ""),
+                             "original": cmd.get("original", ""), "instruction": cmd.get("instruction", "")})
+            return
+
+        if path == "/api/files/prepare":
+            kind = str(body.get("kind") or "")
+            name = str(body.get("name") or "")
+            content = str(body.get("content") or "")
+            if not content:
+                self._json(400, {"error": "Содержимое файла пустое"})
+                return
+            try:
+                if kind == "create":
+                    proposal = file_actions.prepare_create(name, content)
+                elif kind == "edit":
+                    proposal = file_actions.prepare_edit(name, content)
+                else:
+                    self._json(400, {"error": "Неизвестный тип действия"})
+                    return
+                self._json(200, proposal)
+            except (ValueError, FileExistsError, FileNotFoundError) as exc:
+                self._json(400, {"error": str(exc)})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/files/confirm":
+            try:
+                self._json(200, file_actions.confirm(
+                    str(body.get("approve_token") or ""), bool(body.get("confirmed")),
+                ))
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
             return
 
         if path == "/api/files/open":
