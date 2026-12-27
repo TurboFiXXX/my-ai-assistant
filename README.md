@@ -66,8 +66,17 @@ My AI Assistant — проект персонального ИИ-помощни�
 | Qwen3:8B | Основная языковая модель |
 | SQLite | Хранение долговременной памяти и данных |
 | JSON | Хранение настроек |
-| PyInstaller | Сборка приложения |
+| PyInstaller | Сборка классического приложения |
 | Inno Setup 6 | Создание установщика Windows |
+| Tauri 2 + Rust + React/TypeScript | Новый интерфейс с нативным DWM Acrylic (`desktop/`) |
+
+## Новый интерфейс (6.0.0-alpha1, ветка Premium Frosted Glass)
+
+В каталоге `desktop/` разрабатывается новое Windows-приложение на Tauri 2 + React/TypeScript с нативным размытием DWM Acrylic. Оно использует **тот же Python-бэкенд** (`myai/core`, `assistant_memory.db`, Ollama/Qwen3:8B) через локальный мост `myai.bridge.server`.
+
+- Сборка: `cd desktop && npm ci && npx tauri build` → установщик NSIS (~2 МБ) в `desktop/src-tauri/target/release/bundle/nsis/`.
+- Требование для нового интерфейса: установленный **Python 3.10+** с пакетами `psutil`, `pillow`, `vosk`, `sounddevice` (модуль `myai` поставляется внутри установщика).
+- Классическая сборка PySide6 + PyInstaller + Inno Setup продолжает собираться в GitHub Actions параллельно.
 
 ## Системные требования
 

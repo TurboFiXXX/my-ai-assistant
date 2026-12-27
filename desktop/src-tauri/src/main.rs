@@ -205,17 +205,22 @@ fn find_python() -> Option<String> {
 }
 
 #[tauri::command]
-fn start_bridge(state: tauri::State<'_, BridgeState>) -> Result<BridgeInfo, String> {
+fn start_bridge(app: tauri::AppHandle, state: tauri::State<'_, BridgeState>) -> Result<BridgeInfo, String> {
+    use tauri::Manager;
     let mut info_guard = state.info.lock().map_err(|e| e.to_string())?;
     if let Some(info) = info_guard.clone() {
         return Ok(info);
     }
 
     let python = find_python().ok_or_else(|| "Python 3.10+ не найден в PATH".to_string())?;
-    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+    let dev_root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
-        .and_then(Path::parent)
-        .ok_or("Не удалось определить корень проекта")?;
+        .and_then(Path::parent);
+    let resource_dir = app.path().resource_dir().ok();
+    let repo_root = dev_root
+        .filter(|p| p.join("myai").is_dir())
+        .or_else(|| resource_dir.as_deref())
+        .ok_or("Не найдена папка с модулем myai")?;
 
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
@@ -237,6 +242,7 @@ fn start_bridge(state: tauri::State<'_, BridgeState>) -> Result<BridgeInfo, Stri
         &token,
     ])
     .current_dir(repo_root)
+    .env("PYTHONPATH", repo_root)
     .stdout(Stdio::null())
     .stderr(Stdio::null());
     #[cfg(windows)]
