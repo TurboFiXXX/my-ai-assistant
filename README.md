@@ -29,7 +29,7 @@ My AI Assistant — проект персонального ИИ-помощни�
 </p>
 
 <p align="center">
-  <em>My AI Assistant 6.0.0-alpha1 — Windows Edition</em>
+  <em>My AI Assistant 6.0.0-alpha1 — новый интерфейс Tauri 2 с нативным DWM Acrylic</em>
 </p>
 ---
 <h2 align="center">Архитектура системы</h2>
