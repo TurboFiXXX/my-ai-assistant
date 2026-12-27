@@ -85,9 +85,16 @@ class BridgeHttpTests(unittest.TestCase):
             "INTEGRATIONS_PATH": srv.INTEGRATIONS_PATH,
         }
         import myai.core.homeassistant as ha
+        import myai.core.file_actions as fa
         cls.ha = ha
+        cls.fa = fa
         cls.ha_previous = {"INTEGRATIONS_PATH": ha.INTEGRATIONS_PATH, "AUDIT_PATH": ha.AUDIT_PATH}
+        cls.fa_previous = {"USER_FILES_DIR": fa.USER_FILES_DIR, "AUDIT_PATH": fa.AUDIT_PATH}
+        cls.prev_user_files = srv.USER_FILES_DIR
         ha.INTEGRATIONS_PATH = Path(cls.tmp.name) / "integrations.json"
+        fa.USER_FILES_DIR = Path(cls.tmp.name) / "Files"
+        srv.USER_FILES_DIR = fa.USER_FILES_DIR
+        fa.AUDIT_PATH = Path(cls.tmp.name) / "file_audit.jsonl"
         srv.TOKEN = "test-token"
         srv.DB_PATH = Path(cls.tmp.name) / "test_bridge_http.db"
         srv.TASKS_PATH = Path(cls.tmp.name) / "tasks.json"
@@ -108,6 +115,9 @@ class BridgeHttpTests(unittest.TestCase):
             setattr(cls.srv, key, value)
         for key, value in cls.ha_previous.items():
             setattr(cls.ha, key, value)
+        for key, value in cls.fa_previous.items():
+            setattr(cls.fa, key, value)
+        cls.srv.USER_FILES_DIR = cls.prev_user_files
         cls.tmp.cleanup()
 
     def request(self, path, method="GET", payload=None, token="test-token", raw=False):
@@ -180,6 +190,26 @@ class BridgeHttpTests(unittest.TestCase):
         })
         self.assertEqual(code, 400)
 
+    def test_safe_file_actions_http(self):
+        code, plan = self.request("/api/files/plan", method="POST", payload={"message": "создай файл: note.txt"})
+        self.assertEqual(code, 200)
+        self.assertEqual(plan["command"], "create")
+        code, proposal = self.request("/api/files/prepare", method="POST", payload={
+            "kind": "create", "name": "note.txt", "content": "Привет",
+        })
+        self.assertEqual(code, 200)
+        code, _ = self.request("/api/files/confirm", method="POST", payload={
+            "approve_token": proposal["approve_token"], "confirmed": False,
+        })
+        self.assertEqual(code, 400)
+        code, res = self.request("/api/files/confirm", method="POST", payload={
+            "approve_token": proposal["approve_token"], "confirmed": True,
+        })
+        self.assertEqual(code, 200)
+        self.assertTrue(res["ok"])
+        code, _ = self.request("/api/files/plan", method="POST", payload={"message": "прочитай файл: note.txt"})
+        self.assertEqual(code, 200)
+
     def test_voice_endpoints(self):
         code, _ = self.request("/api/voice/speak", method="POST", payload={"text": "   "})
         self.assertEqual(code, 400)
@@ -221,16 +251,23 @@ class BridgeHttpTests(unittest.TestCase):
         self.assertEqual(len(data["rows"]), 1)
 
     def test_settings_and_diagnostics_endpoints(self):
-        code, settings = self.request("/api/settings")
-        self.assertEqual(code, 200)
-        for key in ("model", "generation", "personality", "theme", "voice", "models", "ollama_ok"):
-            self.assertIn(key, settings)
-        code, diagnostics = self.request("/api/diagnostics")
-        self.assertEqual(code, 200)
-        self.assertTrue(isinstance(diagnostics["results"], list) and diagnostics["results"])
-        code, files = self.request("/api/files")
-        self.assertEqual(code, 200)
-        self.assertEqual(files["files"], [])
+        import myai.bridge.server as srv
+        prev = srv.USER_FILES_DIR
+        srv.USER_FILES_DIR = Path(self.tmp.name) / "empty_files"
+        srv.USER_FILES_DIR.mkdir(exist_ok=True)
+        try:
+            code, settings = self.request("/api/settings")
+            self.assertEqual(code, 200)
+            for key in ("model", "generation", "personality", "theme", "voice", "models", "ollama_ok"):
+                self.assertIn(key, settings)
+            code, diagnostics = self.request("/api/diagnostics")
+            self.assertEqual(code, 200)
+            self.assertTrue(isinstance(diagnostics["results"], list) and diagnostics["results"])
+            code, files = self.request("/api/files")
+            self.assertEqual(code, 200)
+            self.assertEqual(files["files"], [])
+        finally:
+            srv.USER_FILES_DIR = prev
 
     def test_activity_range_endpoint(self):
         for key, expected in (("day", 24), ("week", 7), ("month", 30)):

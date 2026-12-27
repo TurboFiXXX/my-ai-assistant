@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../AppContext";
-import { downloadExport, postJson } from "../api";
+import { streamChat } from "../api";
+import { downloadExport, postJson, type FilePlan, type FileProposal } from "../api";
 import { Icon } from "./Icon";
 import { Markdown } from "./Markdown";
 import { ScreenHeader } from "./ScreenHeader";
@@ -16,10 +17,14 @@ export function ChatView() {
     messages, streamingText, notice, generating, currentModel, chatTitle,
     activeConversationId, attachments, setAttachments, attachFiles,
     sendMessage, stopGeneration, startNewChat, showView, selectNav,
+    setMessages, setGenerating, setStreamingText, setActiveConversationId, setChatTitle,
   } = useApp();
   const [input, setInput] = useState("");
   const [exportOpen, setExportOpen] = useState(false);
   const [speakingIdx, setSpeakingIdx] = useState<number | null>(null);
+  const [fileProposal, setFileProposal] = useState<FileProposal | null>(null);
+  const [draftContent, setDraftContent] = useState("");
+  const [fileNotice, setFileNotice] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, streamingText, notice, attachments]);
@@ -28,7 +33,64 @@ export function ChatView() {
     const text = input.trim();
     if (!text || generating) return;
     setInput("");
-    void sendMessage(text);
+    void handlePrompt(text);
+  };
+
+  const handlePrompt = async (text: string) => {
+    try {
+      const plan = await postJson<FilePlan>("/api/files/plan", { message: text });
+      if (plan.command === "read") {
+        setMessages((prev) => [
+          ...prev,
+          { role: "user", content: text },
+          { role: "assistant", content: `Содержимое **${plan.name}**:\n\n\`\`\`\n${plan.content}\n\`\`\`` },
+        ]);
+        return;
+      }
+      if (plan.command === "create" || plan.command === "edit") {
+        setMessages((prev) => [...prev, { role: "user", content: text }]);
+        setGenerating(true);
+        let proposed = "";
+        try {
+          await streamChat(
+            { message: text, conversation_id: activeConversationId, model: currentModel },
+            (evt) => {
+              if (evt.delta) { proposed += evt.delta; setStreamingText(proposed); }
+              if (evt.done && evt.conversation_id) {
+                setActiveConversationId(evt.conversation_id);
+                if (evt.title) setChatTitle(evt.title);
+              }
+            },
+          );
+        } catch (err) {
+          const errText = err instanceof Error ? err.message : String(err);
+          setMessages((prev) => [...prev, { role: "assistant", content: `⚠️ ${errText}` }]);
+        }
+        setGenerating(false);
+        setStreamingText("");
+        const clean = proposed.replace(/^```[a-z]*\n?/i, "").replace(/\n?```$/, "").trim();
+        if (!clean) {
+          setMessages((prev) => [...prev, { role: "assistant", content: "Не удалось подготовить содержимое файла." }]);
+          return;
+        }
+        try {
+          const proposal = await postJson<FileProposal>("/api/files/prepare", {
+            kind: plan.command, name: plan.path, content: clean,
+          });
+          setDraftContent(clean);
+          setFileProposal(proposal);
+        } catch (err) {
+          setMessages((prev) => [...prev, { role: "assistant", content: `⚠️ ${err instanceof Error ? err.message : String(err)}` }]);
+        }
+        return;
+      }
+    } catch (err) { console.error("[files/plan]", err); }
+    await sendMessage(text);
+  };
+
+  const flash = (text: string) => {
+    setFileNotice(text);
+    setTimeout(() => setFileNotice(""), 2600);
   };
 
   const speak = async (text: string, idx: number) => {
@@ -80,7 +142,7 @@ export function ChatView() {
             <p>Локальный ИИ на базе {currentModel}. Диалоги и память сохраняются автоматически.</p>
             <div className="suggestions">
               {SUGGESTIONS.map((s, i) => (
-                <button className="suggestion" key={s} onClick={() => void sendMessage(s)}>
+                <button className="suggestion" key={s} onClick={() => void handlePrompt(s)}>
                   {["Что ты умеешь?", "План на сегодня", "Что ты помнишь обо мне?"][i]}
                 </button>
               ))}
@@ -123,6 +185,42 @@ export function ChatView() {
               </button>
             </span>
           ))}
+        </div>
+      )}
+
+      {fileProposal && (
+        <div className="overlay">
+          <div className="glass overlay-card" style={{ width: 620 }}>
+            <div className="card-title" style={{ marginBottom: 10 }}>
+              <Icon name="doc" />{fileProposal.summary}
+            </div>
+            <div className="diag-rec" style={{ marginBottom: 8 }}>
+              Файл: {fileProposal.name}{fileProposal.kind === "edit" ? " · перед записью будет создан .bak" : " · перезапись существующих файлов запрещена"}
+            </div>
+            <textarea value={draftContent} onChange={(e) => setDraftContent(e.target.value)}
+              style={{ width: "100%", minHeight: 220, background: "rgba(10,14,22,.72)", border: "1px solid var(--chip-border)", borderRadius: 12, color: "var(--text)", font: "13px Consolas, monospace", padding: 12, outline: "none", resize: "vertical" }} />
+            <div style={{ display: "flex", gap: 9, justifyContent: "flex-end", marginTop: 12 }}>
+              <button className="action-btn" onClick={() => {
+                setMessages((prev) => [...prev, { role: "assistant", content: "_Подготовленный файл не сохранён._" }]);
+                setFileProposal(null);
+              }}>Отмена</button>
+              <button className="action-btn" onClick={async () => {
+                try {
+                  const res = await postJson<{ ok: boolean; backup?: string }>("/api/files/confirm", {
+                    approve_token: fileProposal.approve_token, confirmed: true,
+                  });
+                  setMessages((prev) => [...prev, {
+                    role: "assistant",
+                    content: `✅ Файл **${fileProposal.name}** сохранён${res.backup ? `, резервная копия: \`${res.backup}\`` : ""}.`,
+                  }]);
+                  setFileProposal(null);
+                } catch (err) {
+                  flash(err instanceof Error ? err.message : "Ошибка сохранения");
+                  setFileProposal(null);
+                }
+              }}>{fileNotice || "Подтвердить и сохранить"}</button>
+            </div>
+          </div>
         </div>
       )}
 

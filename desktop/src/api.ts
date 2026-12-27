@@ -124,6 +124,15 @@ export async function streamChat(
   }
 }
 
+export interface FileProposal {
+  approve_token: string; kind: "create" | "edit"; name: string; path: string;
+  summary: string; content: string; original: string; expires_in: number;
+}
+export interface FilePlan {
+  command: "read" | "create" | "edit" | null;
+  name?: string; path?: string; content?: string; original?: string; instruction?: string;
+}
+
 export async function downloadExport(conversationId: string, format: "md" | "json"): Promise<void> {
   const b = await connectBridge();
   const res = await fetch(`http://127.0.0.1:${b.port}/api/conversations/${encodeURIComponent(conversationId)}/export?format=${format}`, {
