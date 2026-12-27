@@ -32,6 +32,10 @@ The single source of truth for what Alex can and cannot do is [`myai/capabilitie
   <img src="assets/screenshot-main.png" alt="My AI Assistant 6.0.0-alpha1 interface" width="100%">
 </p>
 
+## Verifiable demo
+
+[30-second scenario and screenshot](docs/DEMO.md): creating a file from chat with an editable preview and mandatory confirmation — no cloud, no silent writes.
+
 ## What actually works in 6.0.0-alpha1
 
 - **Local streaming chat** with Qwen3:8B via Ollama; conversation history, search across past chats, and retrieved context.
