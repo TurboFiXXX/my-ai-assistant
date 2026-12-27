@@ -10,7 +10,7 @@ from ..config import DATA_DIR
 from ..version import GITHUB_LATEST_API, UPDATE_USER_AGENT, version_tuple
 
 MAX_INSTALLER_BYTES = 700 * 1024 * 1024
-_INSTALLER_NAME_RE = r"MyAIAssistant_Setup_[0-9]+\.[0-9]+\.[0-9]+\.exe"
+_INSTALLER_NAME_RE = r"MyAIAssistant_Setup_[0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta|rc)\d+)?\.exe"
 
 
 def check_latest_release():

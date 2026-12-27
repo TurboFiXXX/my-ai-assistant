@@ -612,5 +612,14 @@ class StyleTests(unittest.TestCase):
         self.assertIn(palette("dark")["code_bg"], dark)
 
 
+class UpdaterAssetNameTests(unittest.TestCase):
+    def test_installer_name_allows_stable_and_alpha(self):
+        import re
+        from myai.core.updater import _INSTALLER_NAME_RE
+        self.assertTrue(re.fullmatch(_INSTALLER_NAME_RE, "MyAIAssistant_Setup_5.1.1.exe"))
+        self.assertTrue(re.fullmatch(_INSTALLER_NAME_RE, "MyAIAssistant_Setup_6.0.0-alpha1.exe"))
+        self.assertFalse(re.fullmatch(_INSTALLER_NAME_RE, "MyAIAssistant_Setup_6.0.0-alpha1_Tauri.exe"))
+
+
 if __name__ == "__main__":
     unittest.main()
