@@ -37,9 +37,12 @@ class CapabilityTests(unittest.TestCase):
         self.assertLess(len(answer), 800)
         self.assertIn("Возможности", answer)
 
-    def test_home_assistant_unavailable(self):
+    def test_home_assistant_scope_is_explicit(self):
         answer = capabilities.capability_question_response("умеешь ли ты работать с home assistant?")
-        self.assertIn("нет подключения", answer)
+        self.assertIn("Home Assistant", answer)
+        self.assertIn("подтверждения", answer)
+        self.assertIn("из чата", answer)
+        self.assertIn("Подключения к MQTT", capabilities.capability_question_response("можешь ли ты работать с mqtt?"))
 
     def test_run_commands_unavailable(self):
         answer = capabilities.capability_question_response("умеешь ли ты запускать программы?")
