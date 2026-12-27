@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/banner.png.png" alt="My AI Assistant — Алекс" width="100%">
+  <img src="assets/banner.png" alt="My AI Assistant — Алекс. Твой компьютер. Твой ИИ. Твои правила." width="100%">
 </div>
 
 <br>
@@ -19,7 +19,7 @@
 
 > **Текущая версия:** 6.0.0-alpha1  
 > **Статус:** активная разработка; открытый исходный код, бесплатное ядро.  
-> **Официальный релиз:** [v6.0.0-alpha1](https://github.com/TurboFiXXX/my-ai-assistant/releases/tag/v6.0.0-alpha1)
+> **Официальный релиз:** [v6.0.0-alpha1](https://github.com/TurboFiXXX/my-ai-assistant/releases/tag/v6.0.0-alpha1) · [История изменений](CHANGELOG.md) · [Лицензия Apache 2.0](LICENSE)
 
 ## Позиционирование
 
