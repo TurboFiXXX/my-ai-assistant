@@ -61,6 +61,18 @@ extern "system" {
 }
 
 #[cfg(windows)]
+#[link(name = "user32")]
+extern "system" {
+    fn SetProcessDpiAwarenessContext(value: isize) -> i32;
+}
+
+#[cfg(windows)]
+fn enable_dpi_awareness() {
+    // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: WebView2 всегда совпадает с размером окна
+    unsafe { SetProcessDpiAwarenessContext(-4); }
+}
+
+#[cfg(windows)]
 #[link(name = "dwmapi")]
 extern "system" {
     fn DwmSetWindowAttribute(
@@ -72,51 +84,13 @@ extern "system" {
 }
 
 #[cfg(windows)]
-fn windows_dark_mode() -> bool {
-    use std::ffi::c_void;
-    #[link(name = "advapi32")]
-    extern "system" {
-        fn RegGetValueW(
-            hkey: isize,
-            sub_key: *const u16,
-            value: *const u16,
-            flags: u32,
-            value_type: *mut u32,
-            data: *mut c_void,
-            data_size: *mut u32,
-        ) -> i32;
-    }
-    const HKEY_CURRENT_USER: isize = 0x8000_0001;
-    const RRF_RT_REG_DWORD: u32 = 0x10;
-    let sub: Vec<u16> =
-        "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\0"
-            .encode_utf16()
-            .collect();
-    let val: Vec<u16> = "AppsUseLightTheme\0".encode_utf16().collect();
-    let mut data: u32 = 1;
-    let mut size: u32 = 4;
-    let hr = unsafe {
-        RegGetValueW(
-            HKEY_CURRENT_USER,
-            sub.as_ptr(),
-            val.as_ptr(),
-            RRF_RT_REG_DWORD,
-            std::ptr::null_mut(),
-            &mut data as *mut u32 as *mut c_void,
-            &mut size,
-        )
-    };
-    hr == 0 && data == 0
-}
-
-#[cfg(windows)]
-fn apply_acrylic(hwnd: isize) -> String {
-    let is_dark = windows_dark_mode();
+fn apply_acrylic(hwnd: isize, night: bool) -> String {
     unsafe {
         let accent = AccentPolicy {
             accent_state: 4, // ACCENT_ENABLE_ACRYLICBLURBEHIND
             accent_flags: 0,
-            gradient_color: if is_dark { 0x20FFFFFF } else { 0x28E8E2D8 },
+            // Основная тема: тёмно-серое стекло (#222732), ночной режим: почти чёрный (#0E121C)
+            gradient_color: if night { 0xF01C120E } else { 0xD0322722 },
             animation_id: 0,
         };
         let mut wcad = WindowCompositionAttributeData {
@@ -147,7 +121,7 @@ fn apply_acrylic(hwnd: isize) -> String {
             &backdrop as *const u32 as *const std::ffi::c_void,
             std::mem::size_of::<u32>() as u32,
         );
-        let dark: u32 = is_dark as u32;
+        let dark: u32 = 1;
         let _ = DwmSetWindowAttribute(
             hwnd,
             20,
@@ -160,7 +134,7 @@ fn apply_acrylic(hwnd: isize) -> String {
             hwnd,
             hr_accent,
             hr_backdrop as u32,
-            if is_dark { "dark" } else { "light" }
+            if night { "night" } else { "glass" }
         )
     }
 }
@@ -170,11 +144,25 @@ fn enable_acrylic(window: tauri::WebviewWindow) -> Result<String, String> {
     #[cfg(windows)]
     {
         let hwnd = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
-        Ok(apply_acrylic(hwnd))
+        Ok(apply_acrylic(hwnd, false))
     }
     #[cfg(not(windows))]
     {
         let _ = window;
+        Ok("Acrylic доступен только на Windows".into())
+    }
+}
+
+#[tauri::command]
+fn set_night_mode(window: tauri::WebviewWindow, enabled: bool) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let hwnd = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+        Ok(apply_acrylic(hwnd, enabled))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, enabled);
         Ok("Acrylic доступен только на Windows".into())
     }
 }
@@ -288,18 +276,20 @@ fn start_bridge(app: tauri::AppHandle, state: tauri::State<'_, BridgeState>) -> 
 }
 
 fn main() {
+    #[cfg(windows)]
+    enable_dpi_awareness();
     tauri::Builder::default()
         .manage(BridgeState {
             child: Mutex::new(None),
             info: Mutex::new(None),
         })
-        .invoke_handler(tauri::generate_handler![enable_acrylic, start_bridge])
+        .invoke_handler(tauri::generate_handler![enable_acrylic, set_night_mode, start_bridge])
         .setup(|app| {
             use tauri::Manager;
             #[cfg(windows)]
             if let Some(window) = app.get_webview_window("main") {
                 if let Ok(hwnd) = window.hwnd() {
-                    let status = apply_acrylic(hwnd.0 as isize);
+                    let status = apply_acrylic(hwnd.0 as isize, false);
                     println!("[myai-desktop] {}", status);
                 }
             }

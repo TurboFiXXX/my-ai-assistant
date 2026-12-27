@@ -67,15 +67,13 @@ export function RightColumn() {
       <section className="glass card disk-card">
         <div className="card-title"><Icon name="hdd" />Хранение</div>
         <div className="disk-row">
-          {["C:", "F:"].map((letter) => {
-            const disk = s?.disks[letter];
-            return (
-              <div key={letter}>
-                <div className="disk-head"><span>Диск {letter}</span><span>{disk ? toGrayBytes(disk.free_gb) : "—"}</span></div>
-                <div className="disk-bar"><i style={{ width: `${disk?.percent ?? 0}%` }} /></div>
-              </div>
-            );
-          })}
+          {Object.entries(s?.disks ?? {}).map(([letter, disk]) => (
+            <div key={letter}>
+              <div className="disk-head"><span>Диск {letter}</span><span>{toGrayBytes(disk.free_gb)}</span></div>
+              <div className="disk-bar"><i style={{ width: `${Math.round(disk.percent)}%` }} /></div>
+            </div>
+          ))}
+          {!s || Object.keys(s.disks).length === 0 ? <div className="diag-desc">Диски не обнаружены</div> : null}
         </div>
       </section>
 

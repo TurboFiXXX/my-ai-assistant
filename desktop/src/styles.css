@@ -1,30 +1,31 @@
 /* Нейтральный материал стекла: цвет задаёт не панель, а размытое окружение за ней */
+  /* Основная тема: тёмно-серое матовое стекло с белым текстом (образец тест.jpg) */
   :root {
-    --text: #24211e;
-    --text-dim: rgba(36, 33, 30, 0.64);
-    --text-faint: rgba(36, 33, 30, 0.42);
-    --glass-bg: linear-gradient(155deg, rgba(255,255,255,0.44) 0%, rgba(255,255,255,0.24) 55%, rgba(255,255,255,0.15) 100%);
-    --glass-bg-strong: linear-gradient(155deg, rgba(255,255,255,0.52) 0%, rgba(255,255,255,0.28) 100%);
-    --glass-border: rgba(255,255,255,0.48);
-    --glass-highlight: rgba(255,255,255,0.72);
-    --glass-shadow: 0 24px 62px rgba(38, 30, 22, 0.20), 0 4px 14px rgba(38, 30, 22, 0.09), inset 0 1px 0 var(--glass-highlight), inset 0 -1px 0 rgba(70,58,46,0.05);
-    --tile-bg: linear-gradient(150deg, rgba(255,255,255,0.40), rgba(255,255,255,0.16));
-    --divider: rgba(36, 33, 30, 0.12);
-    --chip-bg: rgba(255,255,255,0.34);
-    --chip-border: rgba(255,255,255,0.42);
-    --status-bg: rgba(255,255,255,0.24);
-    --active-bg: rgba(255,255,255,0.60);
-    --active-shadow: 0 6px 20px rgba(40,32,24,0.11), inset 0 1px 0 rgba(255,255,255,0.88);
-    --input-bg: linear-gradient(150deg, rgba(52,47,43,0.74), rgba(66,60,54,0.60));
-    --input-text: #f7f3ed;
-    --input-border: rgba(255,255,255,0.16);
-    --accent: #6b8fb5;
-    --accent-soft: rgba(107,143,181,0.20);
-    --accent-light: #b6cde5;
-    --gauge-fill: #7797b8;
-    --gauge-track: rgba(36, 33, 30, 0.10);
-    --gauge-inner: rgba(255,255,255,0.34);
-    --green: #48a873;
+    --text: #f5f8ff;
+    --text-dim: rgba(235, 242, 255, 0.72);
+    --text-faint: rgba(220, 230, 250, 0.46);
+    --glass-bg: linear-gradient(155deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.07) 55%, rgba(255,255,255,0.045) 100%);
+    --glass-bg-strong: linear-gradient(155deg, rgba(255,255,255,0.20), rgba(255,255,255,0.09));
+    --glass-border: rgba(255,255,255,0.20);
+    --glass-highlight: rgba(255,255,255,0.30);
+    --glass-shadow: 0 24px 62px rgba(4, 10, 24, 0.44), 0 4px 14px rgba(4, 10, 24, 0.22), inset 0 1px 0 rgba(255,255,255,0.22);
+    --tile-bg: linear-gradient(150deg, rgba(255,255,255,0.13), rgba(255,255,255,0.05));
+    --divider: rgba(255,255,255,0.12);
+    --chip-bg: rgba(255,255,255,0.11);
+    --chip-border: rgba(255,255,255,0.14);
+    --status-bg: rgba(255,255,255,0.075);
+    --active-bg: rgba(255,255,255,0.26);
+    --active-shadow: 0 6px 20px rgba(0,0,0,0.24), inset 0 1px 0 rgba(255,255,255,0.35);
+    --input-bg: linear-gradient(150deg, rgba(34,40,54,0.78), rgba(24,30,44,0.70));
+    --input-text: #f5f8ff;
+    --input-border: rgba(255,255,255,0.14);
+    --accent: #8ab8e8;
+    --accent-soft: rgba(138,184,232,0.20);
+    --accent-light: #c2ddf7;
+    --gauge-fill: #9cc0e6;
+    --gauge-track: rgba(255,255,255,0.14);
+    --gauge-inner: rgba(20,28,44,0.62);
+    --green: #5ec48b;
     --radius: 22px;
     --radius-lg: 26px;
     --blur: 32px;
@@ -53,6 +54,36 @@
     --green: #5ec48b;
   }
 
+  /* Настоящий ночной режим: глубокие тёмные поверхности вместо полупрозрачного белого стекла */
+  html[data-env="night"] {
+    --text: #f3f6fc;
+    --text-dim: rgba(226, 234, 248, 0.72);
+    --text-faint: rgba(210, 222, 240, 0.46);
+    --glass-bg: linear-gradient(155deg, rgba(24, 31, 46, 0.94) 0%, rgba(14, 19, 30, 0.96) 100%);
+    --glass-bg-strong: linear-gradient(155deg, rgba(32, 41, 60, 0.97), rgba(18, 24, 37, 0.98));
+    --glass-border: rgba(150, 175, 215, 0.16);
+    --glass-highlight: rgba(190, 212, 245, 0.12);
+    --glass-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(190, 212, 245, 0.10);
+    --tile-bg: linear-gradient(150deg, rgba(42, 52, 74, 0.72), rgba(28, 36, 54, 0.66));
+    --divider: rgba(180, 205, 240, 0.10);
+    --chip-bg: rgba(48, 60, 84, 0.65);
+    --chip-border: rgba(150, 175, 215, 0.18);
+    --status-bg: rgba(48, 60, 84, 0.48);
+    --active-bg: rgba(74, 94, 130, 0.55);
+    --active-shadow: 0 6px 20px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(190, 212, 245, 0.16);
+    --input-bg: linear-gradient(150deg, rgba(10, 14, 22, 0.92), rgba(18, 24, 36, 0.90));
+    --input-text: #f3f6fc;
+    --input-border: rgba(150, 175, 215, 0.16);
+    --accent: #7fa9d9;
+    --accent-light: #b0cff0;
+    --gauge-fill: #7fa9d9;
+    --gauge-track: rgba(180, 205, 240, 0.12);
+    --gauge-inner: rgba(14, 20, 32, 0.90);
+    --green: #5ec48b;
+  }
+  html[data-env="night"] body { background: #090d16; }
+  html[data-env="night"] .glass::before { background: linear-gradient(180deg, rgba(160, 190, 235, 0.05), transparent 30%); }
+
   * { box-sizing: border-box; margin: 0; padding: 0; }
   svg.icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
@@ -62,7 +93,7 @@
     place-items: center;
     font-family: "Segoe UI Variable Display", "Segoe UI", Inter, -apple-system, BlinkMacSystemFont, sans-serif;
     color: var(--text);
-    background: #b9afa0;
+    background: #1a1f2b;
     overflow: hidden;
     -webkit-font-smoothing: antialiased;
   }
@@ -123,10 +154,8 @@
   .topbar { height: 46px; display: flex; align-items: center; justify-content: space-between; padding: 0 4px; flex: none; }
   .brand { display: flex; align-items: center; gap: 12px; }
   .brand-logo {
-    width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
-    background: radial-gradient(circle at 30% 25%, #c6dcf4, #7096c0 65%, #3e5f87);
-    box-shadow: inset 0 1px 2px rgba(255,255,255,.7), 0 0 18px rgba(120,160,205,.32);
-    font-weight: 800; font-size: 18px; color: #fff; letter-spacing: -.5px;
+    width: 34px; height: 34px; border-radius: 50%; object-fit: cover; flex: none;
+    box-shadow: 0 2px 12px rgba(0,0,0,.35);
   }
   .brand-name { font-size: 20px; font-weight: 640; letter-spacing: -.25px; text-shadow: 0 1px 10px rgba(255,255,255,.22); }
   html[data-env="cool"] .brand-name { text-shadow: 0 1px 12px rgba(0,0,0,.25); }
@@ -150,21 +179,44 @@
   /* Левая панель */
   .sidebar { padding: 18px 14px 16px; display: flex; flex-direction: column; gap: 10px; border-radius: var(--radius-lg); }
   .profile { display: flex; align-items: center; gap: 12px; padding: 2px 6px 12px; }
+  /* Живая стеклянная сфера Алекса: вращающийся блик, лёгкое парение и мягкое свечение */
   .orb {
     position: relative; width: 108px; height: 108px; border-radius: 50%; flex: none; overflow: hidden;
     background:
-      radial-gradient(circle at 30% 26%, rgba(255,255,255,.96), rgba(236,230,255,.58) 22%, transparent 54%),
-      radial-gradient(circle at 74% 78%, rgba(152,184,220,.52), transparent 58%),
-      conic-gradient(from 205deg, #e7e1fb, #a8c6e6, #f4e9dc, #bfcee2, #e7e1fb);
-    box-shadow: inset -10px -12px 26px rgba(70,64,78,.32), inset 7px 9px 20px rgba(255,255,255,.72), 0 0 36px rgba(178,196,224,.45), 0 14px 28px rgba(40,34,28,.16);
+      radial-gradient(circle at 28% 22%, rgba(255,255,255,.98) 0%, rgba(220,235,255,.58) 14%, transparent 42%),
+      radial-gradient(circle at 76% 78%, rgba(120,165,230,.55), transparent 55%),
+      conic-gradient(from 200deg, #e7e1fb, #9fc5ee, #f4e9dc, #b9cee8, #e7e1fb);
+    box-shadow: inset -10px -12px 26px rgba(40,52,80,.42), inset 7px 9px 20px rgba(255,255,255,.72),
+                0 0 34px rgba(130,175,235,.48), 0 14px 30px rgba(0,0,0,.24);
+    animation: orbFloat 7s ease-in-out infinite;
+  }
+  .orb::before {
+    content: ""; position: absolute; inset: -28%;
+    background: conic-gradient(from 0deg, transparent 0deg, rgba(255,255,255,.42) 55deg, transparent 120deg,
+                               rgba(150,200,255,.35) 220deg, transparent 290deg);
+    animation: orbSpin 16s linear infinite;
   }
   .orb::after {
     content: ""; position: absolute; left: -18%; top: 20%; width: 136%; height: 34%;
     border-radius: 50%; transform: rotate(-24deg);
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,.68), rgba(205,220,240,.36), transparent);
-    filter: blur(2px);
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.70), rgba(160,205,255,.32), transparent);
+    animation: orbShimmer 7s ease-in-out infinite;
   }
-  .orb--sm { width: 46px; height: 46px; box-shadow: inset -4px -5px 12px rgba(70,64,78,.30), inset 3px 4px 9px rgba(255,255,255,.72), 0 0 15px rgba(178,196,224,.36); }
+  .orb--sm {
+    width: 46px; height: 46px;
+    box-shadow: inset -4px -5px 12px rgba(40,52,80,.40), inset 3px 4px 9px rgba(255,255,255,.72),
+                0 0 16px rgba(130,175,235,.45);
+    animation-duration: 9s;
+  }
+  @keyframes orbSpin { to { transform: rotate(360deg); } }
+  @keyframes orbFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+  @keyframes orbShimmer {
+    0%, 100% { opacity: .72; transform: rotate(-24deg) translateX(-3%); }
+    50% { opacity: 1; transform: rotate(-20deg) translateX(3%); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .orb, .orb::before, .orb::after { animation: none; }
+  }
   .profile-name { font-size: 16px; font-weight: 650; display: flex; align-items: center; gap: 7px; }
   .dot-online { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
   .profile-sub { font-size: 12.5px; color: var(--text-dim); margin-top: 3px; }
@@ -302,7 +354,7 @@
   .status-row .ok svg, .status-row .bad svg { width: 11px; height: 11px; stroke-width: 2.8; }
   .status-row .val { margin-left: auto; color: var(--text-dim); font-size: 12.5px; }
 
-  .res-card { flex: 1.15; }
+  .res-card { flex: 1.05; }
   .gauges { display: flex; align-items: center; justify-content: space-around; flex: 1; }
   .gauge {
     --p: 0; --arc: var(--gauge-fill);
@@ -319,8 +371,8 @@
   .gauge-label small { font-size: 10.5px; color: var(--text-dim); }
   .ram-note { text-align: center; font-size: 12px; color: var(--text-faint); }
 
-  .disk-card { flex: .85; }
-  .disk-row { display: flex; flex-direction: column; gap: 7px; }
+  .disk-card { flex: 1.15; }
+  .disk-row { display: flex; flex-direction: column; gap: 6px; }
   .disk-head { display: flex; font-size: 12.5px; }
   .disk-head span:last-child { margin-left: auto; color: var(--text-dim); }
   .disk-bar { height: 7px; border-radius: 99px; background: var(--gauge-track); overflow: hidden; }
@@ -497,10 +549,18 @@
   .task.done .task-name { text-decoration: line-through; color: var(--text-faint); }
   .task-hint { font-size: 11.5px; color: var(--text-faint); margin-top: -4px; }
   .notif-popover {
-    position: absolute; z-index: 16; top: 44px; right: 110px; width: 320px;
+    --text: #f3f6fc;
+    --text-dim: rgba(226, 234, 248, 0.76);
+    --text-faint: rgba(210, 222, 240, 0.52);
+    --tile-bg: rgba(34, 44, 64, 0.92);
+    --chip-bg: rgba(48, 60, 84, 0.85);
+    position: absolute; z-index: 16; top: 46px; right: 96px; width: 340px;
+    max-height: 430px; overflow-y: auto; scrollbar-width: thin;
     padding: 14px; border-radius: 18px;
-    background: var(--glass-bg-strong); backdrop-filter: blur(28px) saturate(140%);
-    border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow);
+    background: rgba(14, 19, 30, 0.97); backdrop-filter: blur(28px) saturate(140%);
+    border: 1px solid rgba(170, 198, 240, 0.24);
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.62), 0 6px 18px rgba(0, 0, 0, 0.42),
+                inset 0 1px 0 rgba(255, 255, 255, 0.08);
   }
   .top-actions { position: relative; }
 

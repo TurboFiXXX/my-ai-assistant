@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useApp } from "../AppContext";
+import alexIcon from "../alex-icon.png";
 import { apiFetch, type DiagnosticResult, type ToolsInfo, type UpdateInfo } from "../api";
 import { useBridgeLoad } from "../useBridgeLoad";
 import { Icon } from "./Icon";
@@ -43,7 +44,7 @@ export function TopBar() {
   return (
     <header className="topbar" data-tauri-drag-region>
       <div className="brand" data-tauri-drag-region>
-        <div className="brand-logo">M</div>
+        <img className="brand-logo" src={alexIcon} alt="Алекс" />
         <div className="brand-name">My AI Assistant 6.0</div>
       </div>
       <div className="top-actions">

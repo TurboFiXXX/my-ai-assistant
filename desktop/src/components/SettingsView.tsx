@@ -5,7 +5,7 @@ import { apiFetch, postJson, type SettingsData } from "../api";
 import { ScreenHeader } from "./ScreenHeader";
 
 export function SettingsView() {
-  const { env, toggleEnv } = useApp();
+  const { env, setEnvMode } = useApp();
   const [data, setData] = useState<SettingsData | null>(null);
   const [voices, setVoices] = useState<string[]>([]);
   const [flash, setFlash] = useState("");
@@ -49,8 +49,8 @@ export function SettingsView() {
         voice: { voice: v.voice, rate: Number(v.rate), volume: Number(v.volume) },
       });
       setData(res);
-      const want = res.theme === "dark" ? "cool" : "warm";
-      if (env !== want) toggleEnv();
+      const want: "night" | "warm" = res.theme === "dark" ? "night" : "warm";
+      if (env !== want) setEnvMode(want);
       setFlash("Сохранено");
       setTimeout(() => setFlash(""), 1600);
     } catch (err) { console.error(err); setFlash("Ошибка"); }
@@ -92,7 +92,7 @@ export function SettingsView() {
           <h3>Оформление и голос</h3>
           <div className="form-grid">
             {field("Тема", <select value={data.theme} onChange={(e) => setData({ ...data, theme: e.target.value as "light" | "dark" })}>
-              <option value="dark">Тёмная</option><option value="light">Светлая</option>
+              <option value="dark">Ночная (тёмная)</option><option value="light">Светлая (стекло)</option>
             </select>)}
             {field("Голос (Windows TTS)", <select value={v.voice} onChange={(e) => setData({ ...data, voice: { ...v, voice: e.target.value } })}>
               <option value="">Системный по умолчанию</option>

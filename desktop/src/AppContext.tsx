@@ -1,13 +1,17 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import {
   apiFetch, connectBridge, enableAcrylic, postJson, streamChat,
   type ChatMessage, type Dashboard, type SSEEvent, type ViewName,
 } from "./api";
 
+export type EnvMode = "warm" | "cool" | "night";
+
 interface AppContextValue {
   view: ViewName;
   navLabel: string;
-  env: "warm" | "cool";
+  env: EnvMode;
+  setEnvMode: (mode: EnvMode) => void;
   bridgeReady: boolean;
   bridgeError: boolean;
   dashboard: Dashboard | null;
@@ -37,7 +41,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [view, setView] = useState<ViewName>("home");
   const [navLabel, setNavLabel] = useState("Главная");
-  const [env, setEnv] = useState<"warm" | "cool">("warm");
+  const [env, setEnv] = useState<EnvMode>("warm");
   const [bridgeReady, setBridgeReady] = useState(false);
   const [bridgeError, setBridgeError] = useState(false);
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
@@ -57,7 +61,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.dataset.env = env;
   }, [env]);
 
-  const toggleEnv = useCallback(() => setEnv((e) => (e === "warm" ? "cool" : "warm")), []);
+  const setEnvMode = useCallback((mode: EnvMode) => {
+    setEnv(mode);
+    void invoke("set_night_mode", { enabled: mode === "night" }).catch(console.error);
+  }, []);
+
+  const toggleEnv = useCallback(() => {
+    setEnv((e) => {
+      const next: EnvMode = e === "warm" ? "night" : "warm";
+      void invoke("set_night_mode", { enabled: next === "night" }).catch(console.error);
+      return next;
+    });
+  }, []);
 
   const refreshDashboard = useCallback(async () => {
     try {
@@ -76,7 +91,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const status = await enableAcrylic();
         if (alive) {
           document.documentElement.dataset.acrylic = status;
-          if (status.includes("theme=dark")) setEnv("cool");
         }
       } catch (err) { console.error("[acrylic]", err); }
       try {
@@ -190,7 +204,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AppContext.Provider value={{
-      view, navLabel, env, bridgeReady, bridgeError, dashboard, currentModel, generating,
+      view, navLabel, env, setEnvMode, bridgeReady, bridgeError, dashboard, currentModel, generating,
       activeConversationId, chatTitle, messages, attachments, setAttachments, attachFiles,
       streamingText, notice,
       showView, selectNav, toggleEnv, refreshDashboard, setCurrentModel,

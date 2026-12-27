@@ -116,16 +116,24 @@ def system_metrics():
         return {"cpu": 0, "ram": 0, "ram_used_gb": 0, "ram_total_gb": 0, "gpu": None, "disks": {}}
     ram = psutil.virtual_memory()
     disks = {}
-    for letter in ("C:", "F:"):
-        try:
-            usage = psutil.disk_usage(letter + "\\")
-            disks[letter] = {
-                "free_gb": round(usage.free / (1024 ** 3), 1),
-                "total_gb": round(usage.total / (1024 ** 3), 1),
-                "percent": usage.percent,
-            }
-        except OSError:
+    seen = set()
+    for part in psutil.disk_partitions(all=False):
+        mount = part.mountpoint
+        if not mount or mount in seen or "cdrom" in part.opts or "ramdisk" in part.opts:
             continue
+        try:
+            usage = psutil.disk_usage(mount)
+        except (OSError, PermissionError):
+            continue
+        if usage.total <= 0:
+            continue
+        seen.add(mount)
+        label = mount.rstrip("\\/") or mount
+        disks[label] = {
+            "free_gb": round(usage.free / (1024 ** 3), 1),
+            "total_gb": round(usage.total / (1024 ** 3), 1),
+            "percent": usage.percent,
+        }
     return {
         "cpu": round(psutil.cpu_percent(interval=None)),
         "ram": round(ram.percent),
