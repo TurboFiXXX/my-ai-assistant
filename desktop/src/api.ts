@@ -60,7 +60,7 @@ export interface UpdateInfo {
 }
 export interface HAStatus {
   configured: boolean; url: string; has_token: boolean; connected: boolean;
-  entity_count: number | null; note: string; error: string;
+  entity_count: number | null; allowed_entities: string[]; note: string; error: string;
 }
 export interface SSEEvent {
   delta?: string; done?: boolean; stopped?: boolean; error?: string;
