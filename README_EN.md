@@ -36,7 +36,7 @@ The single source of truth for what Alex can and cannot do is [`myai/capabilitie
 
 - **Local streaming chat** with Qwen3:8B via Ollama; conversation history, search across past chats, and retrieved context.
 - **Long-term memory** in SQLite: view/edit facts, explicit «remember», and background extraction of stable facts (without retraining model weights).
-- **Documents**: PDF, DOCX, XLSX, CSV, TXT, MD and other text formats up to 15 MB; folder browsing and safe text file creation/editing only after explicit confirmation with a `.bak` backup.
+- **Documents and safe chat-driven file actions**: PDF, DOCX, XLSX, CSV, TXT, MD and other formats up to 15 MB; chat commands «read file:», «create file:», «edit file: path | instruction» with editable preview, one-time confirmation token, `.bak` before edits, path isolation inside the user files directory, and an audit log.
 - **Fully offline voice**: Vosk speech-to-text (model bundled in the installer) and Windows TTS with voice selection.
 - **Model & personality settings**: choose installed Ollama models, tune generation parameters, personality, theme and voice.
 - **Safe Home Assistant control**: configure URL and long-lived token, browse entities, whitelist allowed entities, and execute commands **only after explicit confirmation** with a one-time token and local audit log (`ha_audit.jsonl`).

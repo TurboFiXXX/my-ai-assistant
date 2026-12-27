@@ -22,6 +22,11 @@ def parse_chat_file_command(prompt, user_files_dir):
     if lower.startswith(("прочитай файл:", "прочитать файл:", "покажи файл:")):
         raw_path = text.split(":", 1)[1].strip().strip('"')
         target = Path(raw_path).expanduser()
+        if not target.is_absolute():
+            candidate = Path(user_files_dir) / target
+            if candidate.is_file():
+                target = candidate
+        target = target.resolve()
         if target.suffix.casefold() not in TEXT_EXTENSIONS or not target.is_file():
             return {
                 "action": "error",
@@ -59,6 +64,10 @@ def parse_chat_file_command(prompt, user_files_dir):
             }
         raw_path, instruction = payload.split("|", 1)
         target = Path(raw_path.strip().strip('"')).expanduser()
+        if not target.is_absolute():
+            candidate = Path(user_files_dir) / target
+            if candidate.is_file():
+                target = candidate
         if target.suffix.casefold() not in TEXT_EXTENSIONS or not target.is_file():
             return {
                 "action": "error",

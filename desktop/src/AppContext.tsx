@@ -20,6 +20,11 @@ interface AppContextValue {
   activeConversationId: string | null;
   chatTitle: string;
   messages: ChatMessage[];
+  setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>;
+  setGenerating: (value: boolean) => void;
+  setStreamingText: (value: string) => void;
+  setActiveConversationId: (id: string | null) => void;
+  setChatTitle: (title: string) => void;
   attachments: string[];
   setAttachments: (files: string[]) => void;
   attachFiles: () => Promise<string[]>;
@@ -205,7 +210,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   return (
     <AppContext.Provider value={{
       view, navLabel, env, setEnvMode, bridgeReady, bridgeError, dashboard, currentModel, generating,
-      activeConversationId, chatTitle, messages, attachments, setAttachments, attachFiles,
+      activeConversationId, chatTitle, messages, setMessages, setGenerating,
+      setStreamingText, setActiveConversationId, setChatTitle,
+      attachments, setAttachments, attachFiles,
       streamingText, notice,
       showView, selectNav, toggleEnv, refreshDashboard, setCurrentModel,
       startNewChat, openConversation, sendMessage, stopGeneration,
