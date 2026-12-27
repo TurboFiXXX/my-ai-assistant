@@ -7,6 +7,7 @@ import { ScreenHeader } from "./ScreenHeader";
 export function SettingsView() {
   const { env, toggleEnv } = useApp();
   const [data, setData] = useState<SettingsData | null>(null);
+  const [voices, setVoices] = useState<string[]>([]);
   const [flash, setFlash] = useState("");
 
   const load = useCallback(async () => {
@@ -15,7 +16,13 @@ export function SettingsView() {
     } catch (err) { console.error("[settings]", err); }
   }, []);
 
-  useBridgeLoad(load);
+  const loadAll = useCallback(() => {
+    void load();
+    void apiFetch<{ voices: { name: string }[] }>("/api/voices")
+      .then((r) => setVoices(r.voices.map((v) => v.name)))
+      .catch(console.error);
+  }, [load]);
+  useBridgeLoad(loadAll);
 
   if (!data) return (
     <div className="view" id="settingsView">
@@ -87,7 +94,10 @@ export function SettingsView() {
             {field("Тема", <select value={data.theme} onChange={(e) => setData({ ...data, theme: e.target.value as "light" | "dark" })}>
               <option value="dark">Тёмная</option><option value="light">Светлая</option>
             </select>)}
-            {field("Голос (Windows TTS)", <input value={v.voice} onChange={(e) => setData({ ...data, voice: { ...v, voice: e.target.value } })} />)}
+            {field("Голос (Windows TTS)", <select value={v.voice} onChange={(e) => setData({ ...data, voice: { ...v, voice: e.target.value } })}>
+              <option value="">Системный по умолчанию</option>
+              {voices.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>)}
             {field(`Скорость (${v.rate})`, <input type="range" min="-10" max="10" value={v.rate}
               onChange={(e) => setData({ ...data, voice: { ...v, rate: Number(e.target.value) } })} />)}
             {field(`Громкость (${v.volume})%`, <input type="range" min="0" max="100" value={v.volume}

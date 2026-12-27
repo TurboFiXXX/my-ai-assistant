@@ -64,7 +64,7 @@ function ActivityChart({ series, dayMode }: { series: ActivityPoint[]; dayMode: 
 }
 
 export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
-  const { dashboard, bridgeError, generating, sendMessage, showView, selectNav } = useApp();
+  const { dashboard, bridgeError, generating, sendMessage, showView, selectNav, attachFiles } = useApp();
   const [tasks, setTasks] = useState<TaskItem[]>(DEFAULT_TASKS);
   const [input, setInput] = useState("");
   const [hint, setHint] = useState("");
@@ -129,8 +129,8 @@ export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
 
   const handleAttach = async () => {
     try {
-      const res = await postJson<{ files: string[] }>("/api/files/attach", {});
-      if (res.files?.length) flash(`Добавлено файлов: ${res.files.length}`);
+      const names = await attachFiles();
+      if (names.length) flash(`Прикреплено: ${names.join(", ")} — отправьте сообщение`);
     } catch (err) { console.error("[attach]", err); }
   };
 

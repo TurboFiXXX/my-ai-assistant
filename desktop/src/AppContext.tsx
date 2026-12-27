@@ -16,6 +16,9 @@ interface AppContextValue {
   activeConversationId: string | null;
   chatTitle: string;
   messages: ChatMessage[];
+  attachments: string[];
+  setAttachments: (files: string[]) => void;
+  attachFiles: () => Promise<string[]>;
   streamingText: string;
   notice: string;
   showView: (view: ViewName, navLabel?: string) => void;
@@ -43,6 +46,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [chatTitle, setChatTitle] = useState("Новый чат");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [attachments, setAttachments] = useState<string[]>([]);
   const [streamingText, setStreamingText] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -131,9 +135,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     void postJson("/api/chat/stop", { conversation_id: convIdRef.current }).catch(console.error);
   }, []);
 
+  const attachFiles = useCallback(async () => {
+    const res = await postJson<{ files: string[] }>("/api/files/attach", {});
+    const names = res.files || [];
+    if (names.length) setAttachments((prev) => [...new Set([...prev, ...names])]);
+    return names;
+  }, []);
+
   const sendMessage = useCallback(async (raw: string) => {
     const prompt = raw.trim();
     if (!prompt || generatingRef.current) return;
+    const pendingAttachments = [...attachments];
     setView("chat");
     setNavLabel("Новый чат");
     setMessages((prev) => [...prev, { role: "user", content: prompt }]);
@@ -147,7 +159,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let stopped = false;
     try {
       await streamChat(
-        { message: prompt, conversation_id: convIdRef.current, model: currentModel },
+        { message: prompt, conversation_id: convIdRef.current, model: currentModel, attachments: pendingAttachments },
         (evt: SSEEvent) => {
           if (evt.delta) { answer += evt.delta; setStreamingText(answer); }
           if (evt.done && evt.conversation_id) {
@@ -165,6 +177,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } finally {
       generatingRef.current = false;
       setGenerating(false);
+      setAttachments([]);
       setStreamingText("");
       setNotice(errText ? `⚠️ ${errText}` : stopped ? "[Генерация остановлена]" : "");
       setMessages((prev) => [
@@ -173,12 +186,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ]);
       void refreshDashboard();
     }
-  }, [currentModel, refreshDashboard]);
+  }, [attachments, currentModel, refreshDashboard]);
 
   return (
     <AppContext.Provider value={{
       view, navLabel, env, bridgeReady, bridgeError, dashboard, currentModel, generating,
-      activeConversationId, chatTitle, messages, streamingText, notice,
+      activeConversationId, chatTitle, messages, attachments, setAttachments, attachFiles,
+      streamingText, notice,
       showView, selectNav, toggleEnv, refreshDashboard, setCurrentModel,
       startNewChat, openConversation, sendMessage, stopGeneration,
     }}>

@@ -65,6 +65,7 @@ export interface HAStatus {
 export interface SSEEvent {
   delta?: string; done?: boolean; stopped?: boolean; error?: string;
   conversation_id?: string; title?: string;
+  attached?: string[]; truncated?: string[];
 }
 
 let bridgePromise: Promise<BridgeInfo> | null = null;
@@ -97,7 +98,7 @@ export function postJson<T>(path: string, payload: unknown): Promise<T> {
 }
 
 export async function streamChat(
-  payload: { message: string; conversation_id: string | null; model: string },
+  payload: { message: string; conversation_id: string | null; model: string; attachments?: string[] },
   onEvent: (event: SSEEvent) => void,
 ): Promise<void> {
   const b = await connectBridge();
@@ -121,6 +122,21 @@ export async function streamChat(
       if (line) onEvent(JSON.parse(line.slice(6)) as SSEEvent);
     }
   }
+}
+
+export async function downloadExport(conversationId: string, format: "md" | "json"): Promise<void> {
+  const b = await connectBridge();
+  const res = await fetch(`http://127.0.0.1:${b.port}/api/conversations/${encodeURIComponent(conversationId)}/export?format=${format}`, {
+    headers: { "X-Bridge-Token": b.token },
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = format === "json" ? `myai_chat_${conversationId.slice(0, 8)}.json` : `myai_chat_${conversationId.slice(0, 8)}.md`;
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 export function toGrayBytes(value: number): string {

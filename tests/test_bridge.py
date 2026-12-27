@@ -104,7 +104,7 @@ class BridgeHttpTests(unittest.TestCase):
             setattr(cls.srv, key, value)
         cls.tmp.cleanup()
 
-    def request(self, path, method="GET", payload=None, token="test-token"):
+    def request(self, path, method="GET", payload=None, token="test-token", raw=False):
         headers = {"X-Bridge-Token": token}
         data = None
         if payload is not None:
@@ -113,9 +113,11 @@ class BridgeHttpTests(unittest.TestCase):
         req = urllib.request.Request(self.base + path, data=data, headers=headers, method=method)
         try:
             with urllib.request.urlopen(req, timeout=10) as resp:
-                return resp.status, json.loads(resp.read().decode("utf-8"))
+                body = resp.read().decode("utf-8")
+                return resp.status, body if raw else json.loads(body)
         except urllib.error.HTTPError as exc:
-            return exc.code, json.loads(exc.read().decode("utf-8"))
+            body = exc.read().decode("utf-8")
+            return exc.code, body if raw else json.loads(body)
 
     def test_unauthorized(self):
         code, _ = self.request("/api/conversations", token="wrong")
@@ -136,6 +138,48 @@ class BridgeHttpTests(unittest.TestCase):
         finally:
             code, _ = self.request(f"/api/conversations/{conv_id}", method="DELETE")
             self.assertEqual(code, 200)
+
+    def test_conversation_export_and_import(self):
+        import myai.bridge.server as srv
+        db = srv.Database(srv.DB_PATH)
+        conv_id = db.create_conversation()
+        db.save_message(conv_id, "user", "Привет, Алекс!")
+        db.save_message(conv_id, "assistant", "Привет! Чем помочь?")
+        code, md = self.request(f"/api/conversations/{conv_id}/export?format=md", raw=True)
+        self.assertEqual(code, 200)
+        self.assertIn("# Привет, Алекс!", md)
+        self.assertIn("Привет, Алекс!", md)
+        code, archive = self.request(f"/api/conversations/{conv_id}/export?format=json", raw=True)
+        self.assertEqual(code, 200)
+        code, imported = self.request("/api/conversations/import", method="POST", payload={"raw": archive})
+        self.assertEqual(code, 200)
+        self.assertNotEqual(imported["id"], conv_id)
+        code, detail = self.request(f"/api/conversations/{imported['id']}")
+        self.assertEqual(len(detail["messages"]), 2)
+
+    def test_voice_endpoints(self):
+        code, _ = self.request("/api/voice/speak", method="POST", payload={"text": "   "})
+        self.assertEqual(code, 400)
+        code, _ = self.request("/api/voice/stop", method="POST", payload={})
+        self.assertEqual(code, 200)
+        code, data = self.request("/api/voices")
+        self.assertEqual(code, 200)
+        self.assertIsInstance(data["voices"], list)
+
+    def test_attachment_path_isolation(self):
+        import myai.bridge.server as srv
+        self.assertIsNone(srv.resolve_attachment("../assistant_memory.db"))
+        self.assertIsNone(srv.resolve_attachment("missing.txt"))
+        name = "test_doc.txt"
+        doc = srv.USER_FILES_DIR / name
+        doc.write_text("Привет из документа", encoding="utf-8")
+        try:
+            path = srv.resolve_attachment(name)
+            self.assertIsNotNone(path)
+            self.assertEqual(path.name, name)
+            self.assertEqual(srv.extract_document_text(path), "Привет из документа")
+        finally:
+            doc.unlink(missing_ok=True)
 
     def test_chat_validation(self):
         code, _ = self.request("/api/chat", method="POST", payload={"message": "   "})
