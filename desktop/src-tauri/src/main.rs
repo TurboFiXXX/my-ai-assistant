@@ -212,15 +212,11 @@ fn start_bridge(app: tauri::AppHandle, state: tauri::State<'_, BridgeState>) -> 
         return Ok(info);
     }
 
-    let python = find_python().ok_or_else(|| "Python 3.10+ не найден в PATH".to_string())?;
-    let dev_root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(Path::parent);
     let resource_dir = app.path().resource_dir().ok();
-    let repo_root = dev_root
-        .filter(|p| p.join("myai").is_dir())
-        .or_else(|| resource_dir.as_deref())
-        .ok_or("Не найдена папка с модулем myai")?;
+    let bundled_bridge = resource_dir
+        .as_deref()
+        .map(|d| d.join("bridge").join("bridge.exe"))
+        .filter(|p| p.is_file());
 
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
@@ -232,25 +228,38 @@ fn start_bridge(app: tauri::AppHandle, state: tauri::State<'_, BridgeState>) -> 
         .as_nanos();
     let token = format!("{:x}{:x}", nanos, std::process::id());
 
-    let mut cmd = Command::new(&python);
-    cmd.args([
-        "-m",
-        "myai.bridge.server",
-        "--port",
-        &port.to_string(),
-        "--token",
-        &token,
-    ])
-    .current_dir(repo_root)
-    .env("PYTHONPATH", repo_root)
-    .stdout(Stdio::null())
-    .stderr(Stdio::null());
+    let mut cmd = match bundled_bridge {
+        Some(exe) => {
+            let mut c = Command::new(&exe);
+            c.args(["--port", &port.to_string(), "--token", &token]);
+            c
+        }
+        None => {
+            let python = find_python().ok_or_else(|| "Python 3.10+ не найден и автономный мост не встроен".to_string())?;
+            let dev_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .parent()
+                .and_then(Path::parent);
+            let repo_root = dev_root
+                .filter(|p| p.join("myai").is_dir())
+                .ok_or("Не найдена папка с модулем myai")?;
+            let mut c = Command::new(&python);
+            c.args([
+                "-m", "myai.bridge.server",
+                "--port", &port.to_string(),
+                "--token", &token,
+            ])
+            .current_dir(repo_root)
+            .env("PYTHONPATH", repo_root);
+            c
+        }
+    };
+    cmd.stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
 
     let child = cmd
         .spawn()
-        .map_err(|e| format!("Не удалось запустить Python-мост ({python}): {e}"))?;
+        .map_err(|e| format!("Не удалось запустить Python-мост: {e}"))?;
 
     // Ждём, пока сервер начнёт слушать порт
     let mut ready = false;

@@ -74,8 +74,9 @@ My AI Assistant — проект персонального ИИ-помощни�
 
 В каталоге `desktop/` разрабатывается новое Windows-приложение на Tauri 2 + React/TypeScript с нативным размытием DWM Acrylic. Оно использует **тот же Python-бэкенд** (`myai/core`, `assistant_memory.db`, Ollama/Qwen3:8B) через локальный мост `myai.bridge.server`.
 
-- Сборка: `cd desktop && npm ci && npx tauri build` → установщик NSIS (~2 МБ) в `desktop/src-tauri/target/release/bundle/nsis/`.
-- Требование для нового интерфейса: установленный **Python 3.10+** с пакетами `psutil`, `pillow`, `vosk`, `sounddevice` (модуль `myai` поставляется внутри установщика).
+- Сборка: `powershell -File desktop/build_bridge.ps1` (автономный `bridge.exe` с Python и зависимостями), затем `cd desktop && npm ci && npx tauri build` → установщик NSIS (~24 МБ) в `desktop/src-tauri/target/release/bundle/nsis/`.
+- **Python на компьютере не требуется**: интерпретатор, `myai.core` и зависимости (`psutil`, `pillow`, `vosk`, `sounddevice`) встроены в `bridge.exe` внутри установщика. Требуется только Ollama с `qwen3:8b`.
+- При запуске из исходников (`cargo build` / `npx tauri dev`) используется системный Python 3.10+ с этими пакетами.
 - Классическая сборка PySide6 + PyInstaller + Inno Setup продолжает собираться в GitHub Actions параллельно.
 
 ## Системные требования

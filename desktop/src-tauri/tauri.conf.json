@@ -29,7 +29,7 @@
     "active": true,
     "targets": ["nsis"],
     "resources": {
-      "../../myai": "myai"
+      "resources/bridge": "bridge"
     }
   }
 }

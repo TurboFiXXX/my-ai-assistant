@@ -1149,7 +1149,8 @@ def main():
         psutil.cpu_percent(interval=0.05)  # инициализация счётчика
 
     server = ThreadingHTTPServer(("127.0.0.1", args.port), BridgeHandler)
-    print(f"[myai-bridge] listening on 127.0.0.1:{args.port}", flush=True)
+    if sys.stdout is not None:
+        print(f"[myai-bridge] listening on 127.0.0.1:{args.port}", flush=True)
     try:
         server.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:

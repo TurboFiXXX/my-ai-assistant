@@ -89,3 +89,5 @@ desktop/node_modules/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
 desktop/tsconfig.tsbuildinfo
+desktop/src-tauri/resources/bridge/
+desktop/target/
