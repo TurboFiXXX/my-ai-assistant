@@ -253,6 +253,12 @@ fn start_bridge(app: tauri::AppHandle, state: tauri::State<'_, BridgeState>) -> 
             c
         }
     };
+    if let Some(dir) = resource_dir.as_deref() {
+        let model = dir.join("vosk-model-small-ru-0.22");
+        if model.is_dir() {
+            cmd.env("MYAI_VOSK_MODEL", &model);
+        }
+    }
     cmd.stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW

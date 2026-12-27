@@ -257,7 +257,11 @@ def save_model_settings(settings):
 
 def vosk_model_candidates():
     """Возможные расположения локальной модели распознавания речи."""
-    candidates = [DATA_DIR / VOSK_MODEL_DIR, APP_DIR / VOSK_MODEL_DIR]
+    candidates = []
+    env_model = os.environ.get("MYAI_VOSK_MODEL")
+    if env_model:
+        candidates.append(Path(env_model))
+    candidates.extend([DATA_DIR / VOSK_MODEL_DIR, APP_DIR / VOSK_MODEL_DIR])
     if sys.platform == "win32":
         candidates.append(Path("F:/MyAI") / VOSK_MODEL_DIR)
     return candidates

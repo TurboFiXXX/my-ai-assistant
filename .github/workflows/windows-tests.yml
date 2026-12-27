@@ -285,6 +285,10 @@ jobs:
           Get-ChildItem -Path "myai" -Recurse -Directory -Filter "__pycache__" -ErrorAction SilentlyContinue |
             Remove-Item -Recurse -Force
 
+      - name: Prepare bundled Vosk speech model
+        shell: pwsh
+        run: ./desktop/prepare_resources.ps1
+
       - name: Build Tauri NSIS installer
         working-directory: desktop
         run: npx tauri build
@@ -295,6 +299,7 @@ jobs:
           $setup = Get-ChildItem -Path "desktop/src-tauri/target/release/bundle/nsis" -Filter "*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (!$setup) { throw "Tauri NSIS installer was not produced." }
           if (!(Test-Path "desktop/src-tauri/resources/bridge/bridge.exe")) { throw "Autonomous Python bridge.exe is missing." }
+          if (!(Test-Path "desktop/src-tauri/resources/vosk-model-small-ru-0.22/am")) { throw "Bundled Vosk model is missing." }
           Write-Host "Verified autonomous Tauri installer: $($setup.Name) ($([math]::Round($setup.Length / 1MB, 1)) MB)"
 
       - name: Upload Tauri Windows installer
