@@ -14,12 +14,13 @@
 <p align="center">
   <strong>Твой компьютер. Твой ИИ. Твои правила.</strong>
 </p>
+<p align="center"><a href="README.md">Русский</a> · <a href="README_EN.md">English</a> · <a href="README_RU.txt">Кратко</a></p>
 
 **My AI Assistant (Алекс)** — открытый персональный ИИ-ассистент для Windows. Локальная работа на вашем компьютере, единая долговременная память, работа с документами, голос и стеклянный интерфейс с нативным размытием Windows. Без облачной зависимости, без скрытой телеметрии и без продажи пользовательских данных.
 
 > **Текущая версия:** 6.0.0-alpha1  
 > **Статус:** активная разработка; открытый исходный код, бесплатное ядро.  
-> **Официальный релиз:** [v6.0.0-alpha1](https://github.com/TurboFiXXX/my-ai-assistant/releases/tag/v6.0.0-alpha1) · [История изменений](CHANGELOG.md) · [Лицензия Apache 2.0](LICENSE)
+> **Официальный релиз:** [v6.0.0-alpha1](https://github.com/TurboFiXXX/my-ai-assistant/releases/tag/v6.0.0-alpha1) · [История изменений](CHANGELOG.md) · [Лицензия Apache 2.0](LICENSE) · [Поддержать проект ♥](https://github.com/sponsors/TurboFiXXX)
 
 ## Позиционирование
 
