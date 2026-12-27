@@ -128,6 +128,25 @@ class Database:
                     (title, conv_id)
                 )
 
+    def import_conversation(self, title, messages):
+        """Create a new conversation from validated user/assistant messages."""
+        import uuid
+        conv_id = str(uuid.uuid4())
+        now = self.now()
+        clean_title = " ".join(str(title or "Импортированный чат").split()).strip()[:200]
+        clean_title = clean_title or "Импортированный чат"
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                (conv_id, clean_title, now, now)
+            )
+            for role, content in messages:
+                db.execute(
+                    "INSERT INTO messages (conversation_id, role, content, created_at) VALUES (?, ?, ?, ?)",
+                    (conv_id, role, content, now)
+                )
+        return conv_id
+
     def get_conversation_title(self, conv_id):
         with self.connect() as db:
             row = db.execute("SELECT title FROM conversations WHERE id=?", (conv_id,)).fetchone()

@@ -5,7 +5,7 @@
 <br>
 # My AI Assistant
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-5.2.0--alpha1-blueviolet">
+  <img src="https://img.shields.io/badge/Version-6.0.0--alpha1-blueviolet">
   <img src="https://img.shields.io/badge/Platform-Windows-blue">
   <img src="https://img.shields.io/badge/Python-3.11%20%7C%203.12-yellow">
   <img src="https://img.shields.io/badge/AI-Ollama-black">
@@ -17,19 +17,19 @@
 
 My AI Assistant — проект персонального ИИ-помощника, предназначенного для работы на компьютере пользователя с использованием локальной языковой модели. Основная задача проекта — создать удобного интеллектуального помощника с долговременной памятью, современным интерфейсом и возможностью постепенно расширять его функциональность.
 
-> **Текущая версия:** 5.2.0-alpha1  
+> **Текущая версия:** 6.0.0-alpha1  
 > **Статус:** активная разработка и тестирование.
 
  <h2 align="center">Интерфейс приложения</h2>
 
 <p align="center">
   <img src="assets/screenshot-main.png"
-       alt="Интерфейс My AI Assistant 5.2.0-alpha1"
+       alt="Интерфейс My AI Assistant 6.0.0-alpha1"
        width="100%">
 </p>
 
 <p align="center">
-  <em>My AI Assistant 5.2.0-alpha1 — Windows Edition</em>
+  <em>My AI Assistant 6.0.0-alpha1 — Windows Edition</em>
 </p>
 ---
 <h2 align="center">Архитектура системы</h2>
@@ -66,8 +66,18 @@ My AI Assistant — проект персонального ИИ-помощни�
 | Qwen3:8B | Основная языковая модель |
 | SQLite | Хранение долговременной памяти и данных |
 | JSON | Хранение настроек |
-| PyInstaller | Сборка приложения |
+| PyInstaller | Сборка классического приложения |
 | Inno Setup 6 | Создание установщика Windows |
+| Tauri 2 + Rust + React/TypeScript | Новый интерфейс с нативным DWM Acrylic (`desktop/`) |
+
+## Новый интерфейс (6.0.0-alpha1, ветка Premium Frosted Glass)
+
+В каталоге `desktop/` разрабатывается новое Windows-приложение на Tauri 2 + React/TypeScript с нативным размытием DWM Acrylic. Оно использует **тот же Python-бэкенд** (`myai/core`, `assistant_memory.db`, Ollama/Qwen3:8B) через локальный мост `myai.bridge.server`.
+
+- Сборка: `powershell -File desktop/build_bridge.ps1` (автономный `bridge.exe` с Python и зависимостями), затем `cd desktop && npm ci && npx tauri build` → установщик NSIS (~24 МБ) в `desktop/src-tauri/target/release/bundle/nsis/`.
+- **Python на компьютере не требуется**: интерпретатор, `myai.core` и зависимости (`psutil`, `pillow`, `vosk`, `sounddevice`) встроены в `bridge.exe`, а русская модель `vosk-model-small-ru-0.22` поставляется в составе установщика. Требуется только Ollama с `qwen3:8b`.
+- При запуске из исходников (`cargo build` / `npx tauri dev`) используется системный Python 3.10+ с этими пакетами.
+- Классическая сборка PySide6 + PyInstaller + Inno Setup продолжает собираться в GitHub Actions параллельно.
 
 ## Системные требования
 

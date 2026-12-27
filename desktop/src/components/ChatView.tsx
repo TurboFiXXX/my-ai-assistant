@@ -1,0 +1,149 @@
+import { useEffect, useRef, useState } from "react";
+import { useApp } from "../AppContext";
+import { downloadExport, postJson } from "../api";
+import { Icon } from "./Icon";
+import { Markdown } from "./Markdown";
+import { ScreenHeader } from "./ScreenHeader";
+
+const SUGGESTIONS = [
+  "Привет! Расскажи коротко, что ты умеешь.",
+  "Помоги составить план на сегодня",
+  "Что у меня сохранено в долговременной памяти?",
+];
+
+export function ChatView() {
+  const {
+    messages, streamingText, notice, generating, currentModel, chatTitle,
+    activeConversationId, attachments, setAttachments, attachFiles,
+    sendMessage, stopGeneration, startNewChat, showView, selectNav,
+  } = useApp();
+  const [input, setInput] = useState("");
+  const [exportOpen, setExportOpen] = useState(false);
+  const [speakingIdx, setSpeakingIdx] = useState<number | null>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, streamingText, notice, attachments]);
+
+  const submit = () => {
+    const text = input.trim();
+    if (!text || generating) return;
+    setInput("");
+    void sendMessage(text);
+  };
+
+  const speak = async (text: string, idx: number) => {
+    if (speakingIdx === idx) {
+      await postJson("/api/voice/stop", {}).catch(console.error);
+      setSpeakingIdx(null);
+      return;
+    }
+    try {
+      await postJson("/api/voice/speak", { text });
+      setSpeakingIdx(idx);
+      setTimeout(() => setSpeakingIdx((cur) => (cur === idx ? null : cur)), 15000);
+    } catch (err) { console.error("[speak]", err); }
+  };
+
+  return (
+    <div className="view" id="chatView">
+      <ScreenHeader title={chatTitle} pill={currentModel}>
+        <button className="back-btn" title="Все диалоги"
+          onClick={() => { selectNav("Диалоги"); showView("history"); }}><Icon name="chat" /></button>
+        {activeConversationId && (
+          <div className="card-menu-holder">
+            <button className="back-btn" title="Экспорт диалога" onClick={() => setExportOpen((v) => !v)}>
+              <Icon name="doc" />
+            </button>
+            {exportOpen && (
+              <div className="dropdown" style={{ top: 40, right: 0 }}>
+                <button className="dropdown-item" onClick={() => {
+                  setExportOpen(false);
+                  void downloadExport(activeConversationId, "md").catch(console.error);
+                }}><Icon name="doc" />Экспорт в Markdown</button>
+                <button className="dropdown-item" onClick={() => {
+                  setExportOpen(false);
+                  void downloadExport(activeConversationId, "json").catch(console.error);
+                }}><Icon name="db" />Архив JSON</button>
+              </div>
+            )}
+          </div>
+        )}
+        <button className="stop-btn" hidden={!generating} onClick={stopGeneration}>Остановить</button>
+        <button className="back-btn" title="Новый чат" onClick={startNewChat}><Icon name="plus-chat" /></button>
+      </ScreenHeader>
+
+      <div className="glass chat-messages" id="chatMessages">
+        {!messages.length && !generating ? (
+          <div className="welcome">
+            <div className="orb" style={{ width: 104, height: 104 }} />
+            <h2>Я — Алекс 👋</h2>
+            <p>Локальный ИИ на базе {currentModel}. Диалоги и память сохраняются автоматически.</p>
+            <div className="suggestions">
+              {SUGGESTIONS.map((s, i) => (
+                <button className="suggestion" key={s} onClick={() => void sendMessage(s)}>
+                  {["Что ты умеешь?", "План на сегодня", "Что ты помнишь обо мне?"][i]}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <>
+            {messages.map((m, i) => (
+              <div className={`msg-row ${m.role}`} key={i}>
+                <div className={`avatar ${m.role === "user" ? "me" : "alex"}`}>{m.role === "user" ? "М" : "А"}</div>
+                <div className="bubble"><Markdown text={m.content} /></div>
+                {m.role === "assistant" && m.content && (
+                  <button className="card-icon-btn" title="Озвучить ответ" onClick={() => void speak(m.content, i)}>
+                    <Icon name={speakingIdx === i ? "close" : "mic"} style={{ width: 15, height: 15 }} />
+                  </button>
+                )}
+              </div>
+            ))}
+            {(generating || streamingText || notice) && (
+              <div className="msg-row assistant">
+                <div className="avatar alex">А</div>
+                <div className="bubble">
+                  <Markdown text={streamingText || notice} />
+                  {generating && <span className="cursor" />}
+                </div>
+              </div>
+            )}
+            <div ref={bottomRef} />
+          </>
+        )}
+      </div>
+
+      {attachments.length > 0 && (
+        <div className="glass" style={{ padding: "8px 12px", borderRadius: 14, display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {attachments.map((name) => (
+            <span className="pill" key={name} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <Icon name="doc" style={{ width: 14, height: 14 }} />{name}
+              <button className="card-icon-btn" onClick={() => setAttachments(attachments.filter((x) => x !== name))} title="Убрать">
+                <Icon name="close" style={{ width: 12, height: 12 }} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      <div className="glass composer input-bar" id="chatComposer">
+        <button className="icon-btn" title="Прикрепить документ" onClick={() => void attachFiles().catch(console.error)}>
+          <Icon name="paperclip" />
+        </button>
+        <textarea id="chatInput" rows={1} placeholder="Спросите что угодно..."
+          value={input} onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }} />
+        <button className="icon-btn" title="Голосовой ввод" onClick={async () => {
+          try {
+            const res = await postJson<{ text: string }>("/api/voice/transcribe", {});
+            if (res.text) setInput((prev) => (prev ? prev + " " : "") + res.text);
+          } catch (err) { console.error(err); }
+        }}><Icon name="mic" /></button>
+        <button className="send-btn" id="chatSend" title="Отправить" onClick={submit}
+          style={{ opacity: generating ? 0.45 : 1, pointerEvents: generating ? "none" : undefined }}>
+          <Icon name="send" />
+        </button>
+      </div>
+    </div>
+  );
+}

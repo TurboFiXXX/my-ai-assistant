@@ -49,6 +49,8 @@ my_ai_assistant.py
 
 # Speech recognition model
 vosk-model-*/
+!desktop/models/vosk-model-small-ru-0.22/
+!desktop/models/vosk-model-small-ru-0.22/**
 
 # Temporary test files
 test_*.txt
@@ -83,3 +85,12 @@ __pycache__/
 
 # Local installer test script
 /installer/MyAIAssistant_Test.iss
+
+# Tauri desktop build artifacts
+desktop/node_modules/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+desktop/tsconfig.tsbuildinfo
+desktop/src-tauri/resources/bridge/
+desktop/src-tauri/resources/vosk-model-small-ru-0.22/
+desktop/target/

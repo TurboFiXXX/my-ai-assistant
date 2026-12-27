@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import sqlite3
+import sys
 import urllib.error
 import urllib.request
 from datetime import datetime
@@ -160,13 +161,18 @@ def check_appdata(appdata_dir, data_dir):
 def check_components(app_dir):
     """Проверяет импортируемость ключевых модулей в исходной и PyInstaller-сборке."""
     required_modules = (
-        "PySide6",
         "myai.config",
         "myai.core.database",
         "myai.core.ollama",
-        "myai.ui.main_window",
-        "myai.workers.ollama_workers",
+        "myai.bridge.server",
     )
+    # В автономной сборке моста PySide6 не нужен; в полной сборке проверяем и GUI.
+    if not getattr(sys, "frozen", False) or find_spec("PySide6") is not None:
+        required_modules += (
+            "PySide6",
+            "myai.ui.main_window",
+            "myai.workers.ollama_workers",
+        )
     missing = []
     for module_name in required_modules:
         try:
