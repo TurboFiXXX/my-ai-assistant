@@ -46,6 +46,7 @@ from ..core.chat_export import format_conversation_markdown
 from ..core.database import Database
 from ..core.diagnostics import check_ollama, check_sqlite, run_diagnostics
 from ..core.documents import build_attached_document_context, extract_document_text
+from ..core import homeassistant as ha
 from ..core.updater import check_latest_release
 from ..core.memory import (
     context_char_budget,
@@ -512,10 +513,14 @@ def load_integrations():
         if INTEGRATIONS_PATH.is_file():
             data = json.loads(INTEGRATIONS_PATH.read_text(encoding="utf-8"))
             if isinstance(data, dict):
-                return {"url": str(data.get("ha_url") or ""), "token": str(data.get("ha_token") or "")}
+                return {
+                    "url": str(data.get("ha_url") or ""),
+                    "token": str(data.get("ha_token") or ""),
+                    "allowed_entities": data.get("allowed_entities") or [],
+                }
     except Exception:
         pass
-    return {"url": "", "token": ""}
+    return {"url": "", "token": "", "allowed_entities": []}
 
 
 def save_integrations(data):
@@ -541,6 +546,7 @@ def homeassistant_status():
         "has_token": bool(cfg["token"]),
         "connected": False,
         "entity_count": None,
+        "allowed_entities": cfg.get("allowed_entities") or [],
         "note": "",
         "error": "",
     }
@@ -808,6 +814,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if path == "/api/homeassistant":
             self._json(200, homeassistant_status())
             return
+        if path == "/api/homeassistant/entities":
+            try:
+                self._json(200, ha.list_entities(load_integrations()))
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
         self._json(404, {"error": "not found"})
 
     def do_POST(self):
@@ -908,13 +920,54 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if path == "/api/homeassistant":
             try:
                 current = load_integrations()
+                allowed = body.get("allowed_entities")
+                if allowed is None:
+                    allowed = current["allowed_entities"]
+                elif isinstance(allowed, str):
+                    allowed = [x.strip() for x in allowed.split(",") if x.strip()]
+                if not isinstance(allowed, list):
+                    raise ValueError("allowed_entities должен быть списком")
+                clean_allowed = sorted({
+                    str(x).strip() for x in allowed
+                    if ha.ENTITY_ID_RE.fullmatch(str(x).strip())
+                    and str(x).strip().split(".", 1)[0] in ha.SERVICE_MAP
+                })
                 save_integrations({
                     "ha_url": str(body.get("url") or "").strip(),
                     "ha_token": str(body.get("token") or "").strip() or current["token"],
+                    "allowed_entities": clean_allowed,
                 })
                 self._json(200, homeassistant_status())
             except Exception as exc:
                 self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/homeassistant/propose":
+            try:
+                proposal = ha.propose_action(
+                    load_integrations(),
+                    str(body.get("entity_id") or ""),
+                    str(body.get("action") or ""),
+                )
+                self._json(200, proposal)
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/homeassistant/execute":
+            try:
+                result = ha.execute_action(
+                    load_integrations(),
+                    str(body.get("approve_token") or ""),
+                    bool(body.get("confirmed")),
+                )
+                self._json(200, result)
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+            except Exception as exc:
+                self._json(502, {"error": str(exc)})
             return
 
         if path == "/api/open_search":

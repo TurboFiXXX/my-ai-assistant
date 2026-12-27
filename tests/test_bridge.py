@@ -84,6 +84,10 @@ class BridgeHttpTests(unittest.TestCase):
             "USER_FILES_DIR": srv.USER_FILES_DIR, "TASKS_PATH": srv.TASKS_PATH,
             "INTEGRATIONS_PATH": srv.INTEGRATIONS_PATH,
         }
+        import myai.core.homeassistant as ha
+        cls.ha = ha
+        cls.ha_previous = {"INTEGRATIONS_PATH": ha.INTEGRATIONS_PATH, "AUDIT_PATH": ha.AUDIT_PATH}
+        ha.INTEGRATIONS_PATH = Path(cls.tmp.name) / "integrations.json"
         srv.TOKEN = "test-token"
         srv.DB_PATH = Path(cls.tmp.name) / "test_bridge_http.db"
         srv.TASKS_PATH = Path(cls.tmp.name) / "tasks.json"
@@ -102,6 +106,8 @@ class BridgeHttpTests(unittest.TestCase):
         cls.server.server_close()
         for key, value in cls.previous.items():
             setattr(cls.srv, key, value)
+        for key, value in cls.ha_previous.items():
+            setattr(cls.ha, key, value)
         cls.tmp.cleanup()
 
     def request(self, path, method="GET", payload=None, token="test-token", raw=False):
@@ -156,6 +162,23 @@ class BridgeHttpTests(unittest.TestCase):
         self.assertNotEqual(imported["id"], conv_id)
         code, detail = self.request(f"/api/conversations/{imported['id']}")
         self.assertEqual(len(detail["messages"]), 2)
+
+    def test_homeassistant_whitelist_and_confirmation_http(self):
+        code, _ = self.request("/api/homeassistant", method="POST", payload={
+            "url": "http://127.0.0.1:8123", "token": "secret",
+            "allowed_entities": ["switch.lamp", "automation.bad", "switch.lamp"],
+        })
+        self.assertEqual(code, 200)
+        code, status = self.request("/api/homeassistant")
+        self.assertEqual(status["allowed_entities"], ["switch.lamp"])
+        code, _ = self.request("/api/homeassistant/propose", method="POST", payload={
+            "entity_id": "sensor.temp", "action": "turn_on",
+        })
+        self.assertEqual(code, 400)
+        code, _ = self.request("/api/homeassistant/execute", method="POST", payload={
+            "approve_token": "none", "confirmed": False,
+        })
+        self.assertEqual(code, 400)
 
     def test_voice_endpoints(self):
         code, _ = self.request("/api/voice/speak", method="POST", payload={"text": "   "})
