@@ -96,6 +96,26 @@ export function ChatView() {
         return;
       }
     } catch (err) { console.error("[files/plan]", err); }
+    if (/^(?:найди|поищи|найти|поиск)\s+(?:в\s+интернете|в\s+сети|в\s+браузере)\s*[: ]/i.test(text)) {
+      try {
+        const result = await apiFetch<{ search_opened?: boolean; message?: string; error?: string }>(
+          "/api/chat",
+          { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text }) },
+        );
+        if (result.search_opened) {
+          setMessages((prev) => [...prev, { role: "user", content: text }, { role: "assistant", content: result.message || "Открыл поиск в браузере." }]);
+          return;
+        }
+        if (result.error) {
+          setMessages((prev) => [...prev, { role: "user", content: text }, { role: "assistant", content: `⚠️ ${result.error}` }]);
+          return;
+        }
+      } catch (err) {
+        const errText = err instanceof Error ? err.message : String(err);
+        setMessages((prev) => [...prev, { role: "user", content: text }, { role: "assistant", content: `⚠️ ${errText}` }]);
+        return;
+      }
+    }
     if (/^(?:включи|выключи|переключи|зажги|погаси|открой|закрой|подними|опусти|заблокируй|разблокируй|останови)\b/i.test(text)) {
       try {
         const result = await apiFetch<{ ha_proposal?: HAProposal; ha_error?: string; error?: string }>(
@@ -372,6 +392,10 @@ export function ChatView() {
       )}
 
       <div className="glass composer input-bar" id="chatComposer">
+        <button className="icon-btn" title="Открыть поиск в системном браузере"
+          onClick={() => setInput((prev) => (prev ? prev : "найди в интернете: "))}>
+          <Icon name="globe" />
+        </button>
         <button className="icon-btn" title="Прикрепить документ" onClick={() => void attachFiles().catch(console.error)}>
           <Icon name="paperclip" />
         </button>

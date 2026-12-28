@@ -440,6 +440,22 @@ class BridgeHttpTests(unittest.TestCase):
         code, _ = self.request("/api/history/search?q=   ")
         self.assertEqual(code, 200)
 
+    def test_chat_opens_browser_search_without_backend_http(self):
+        from unittest.mock import patch
+        with patch("webbrowser.open", return_value=True) as opened:
+            code, data = self.request("/api/chat", method="POST", payload={
+                "message": "найди в интернете: как настроить esp32",
+            })
+        self.assertEqual(code, 200)
+        self.assertTrue(data["search_opened"])
+        self.assertEqual(data["query"], "как настроить esp32")
+        self.assertIn("yandex.ru/search", data["url"])
+        self.assertIn("не выходит в интернет", data["message"])
+        opened.assert_called_once()
+
+        code, err = self.request("/api/chat", method="POST", payload={"message": "найди в интернете:   "})
+        self.assertEqual(code, 400)
+
     def test_chat_proposes_homeassistant_action(self):
         from unittest.mock import patch
         with patch.object(self.srv, "homeassistant_status", return_value={"configured": True}), patch.object(
