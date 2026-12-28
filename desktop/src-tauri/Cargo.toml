@@ -1,6 +1,6 @@
 [package]
 name = "my-ai-assistant-desktop"
-version = "6.0.0-alpha1"
+version = "6.0.0-beta1"
 edition = "2021"
 
 [build-dependencies]
