@@ -57,6 +57,7 @@ from ..core.memory import (
     limit_chat_messages,
     maybe_remember_explicitly,
     memory_context,
+    related_memory_context,
 )
 from ..core.ollama import (
     AUTO_MEMORY_INSTRUCTION,
@@ -290,13 +291,15 @@ def build_dashboard():
 
 
 def build_chat_messages(db, conv_id, prompt):
-    """Собирает запрос к Ollama так же, как ChatWorker в PySide6-версии."""
+    """Собирает запрос к модели так же, как ChatWorker в PySide6-версии."""
     settings = load_model_settings()
     generation = load_generation_settings()
     personality = load_personality_settings()
-    memory = memory_context(db.get_memory_rows(), prompt)
+    rows = db.get_memory_rows()
+    memory = memory_context(rows, prompt)
+    related = related_memory_context(db, rows) if memory else ""
     past = history_context(db, prompt, conv_id)
-    extra = "\n\n".join(part for part in (memory, past) if part)
+    extra = "\n\n".join(part for part in (memory, related, past) if part)
     system_prompt = build_system_prompt(personality)
     if extra:
         system_prompt += "\n\n" + extra

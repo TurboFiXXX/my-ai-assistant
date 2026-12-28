@@ -73,6 +73,16 @@ class Database:
                     updated_at TEXT NOT NULL
                 )
             """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS memory_links (
+                    source_id INTEGER NOT NULL,
+                    target_id INTEGER NOT NULL,
+                    score REAL NOT NULL,
+                    PRIMARY KEY (source_id, target_id),
+                    FOREIGN KEY(source_id) REFERENCES long_term_memory(id) ON DELETE CASCADE,
+                    FOREIGN KEY(target_id) REFERENCES long_term_memory(id) ON DELETE CASCADE
+                )
+            """)
 
     @staticmethod
     def now():
@@ -234,24 +244,80 @@ class Database:
             remove_ids = [rid for rid in existing_ids if rid not in set(keep_ids)]
             if remove_ids:
                 db.executemany("DELETE FROM long_term_memory WHERE id=?", [(rid,) for rid in remove_ids])
+        self.rebuild_memory_links()
 
     def insert_memory_ignore(self, category, content, source):
         now = self.now()
         with self.connect() as db:
-            db.execute(
+            cur = db.execute(
                 "INSERT OR IGNORE INTO long_term_memory (category, content, source, created_at, updated_at) "
                 "VALUES (?, ?, ?, ?, ?)",
                 (category, content, source, now, now)
             )
+            inserted = cur.rowcount > 0
+        if inserted:
+            self.rebuild_memory_links()
+
+    def rebuild_memory_links(self, min_score=0.32, max_links_per_row=5):
+        """Пересчитывает семантические связи между фактами в локальной SQLite.
+
+        Связи хранятся только между существующими записями и не меняют
+        содержимое long_term_memory; при удалении записи исчезают по CASCADE.
+        """
+        from .semantic import semantic_similarity
+
+        rows = self.get_memory_rows()
+        pairs = []
+        for i, left in enumerate(rows):
+            for right in rows[i + 1:]:
+                text_left = f"{left.get('category', '')} {left.get('content', '')}"
+                text_right = f"{right.get('category', '')} {right.get('content', '')}"
+                score = semantic_similarity(text_left, text_right)
+                if score >= min_score:
+                    pairs.append((int(left["id"]), int(right["id"]), score))
+                    pairs.append((int(right["id"]), int(left["id"]), score))
+        # Ограничиваем число связей на запись, оставляя самые сильные.
+        by_source = {}
+        for src, dst, score in pairs:
+            by_source.setdefault(src, []).append((score, dst))
+        clean = []
+        for src, candidates in by_source.items():
+            for score, dst in sorted(candidates, reverse=True)[:max_links_per_row]:
+                clean.append((src, dst, score))
+        with self.connect() as db:
+            db.execute("DELETE FROM memory_links")
+            if clean:
+                db.executemany(
+                    "INSERT OR REPLACE INTO memory_links (source_id, target_id, score) VALUES (?, ?, ?)",
+                    clean,
+                )
+        return len(clean)
+
+    def get_related_memory(self, memory_id, limit=5):
+        """Возвращает связанные с фактом записи в порядке силы связи."""
+        with self.connect() as db:
+            rows = db.execute(
+                """SELECT m.id, m.category, m.content, m.source, l.score
+                   FROM memory_links l JOIN long_term_memory m ON m.id=l.target_id
+                   WHERE l.source_id=? ORDER BY l.score DESC, m.id LIMIT ?""",
+                (int(memory_id), int(limit)),
+            ).fetchall()
+        return [
+            {"id": r[0], "category": r[1], "content": r[2], "source": r[3], "score": r[4]}
+            for r in rows
+        ]
 
     def upsert_auto_memories(self, memories):
-        """Добавляет новые факты и обновляет дату точных нормализованных повторов."""
+        """Добавляет новые факты, обновляет точные и смысловые повторы."""
+        from .semantic import semantic_similarity
+
         now = self.now()
         added = 0
         refreshed = 0
         with self.connect() as db:
             existing_rows = db.execute("SELECT id, content FROM long_term_memory").fetchall()
             normalized = {normalize_memory_text(content): int(row_id) for row_id, content in existing_rows}
+            texts = {int(row_id): content for row_id, content in existing_rows}
             for item in memories:
                 content = " ".join(str(item.get("content", "")).split()).strip()
                 if not content:
@@ -259,8 +325,16 @@ class Database:
                 key = normalize_memory_text(content)
                 if not key:
                     continue
-                if key in normalized:
-                    db.execute("UPDATE long_term_memory SET updated_at=? WHERE id=?", (now, normalized[key]))
+                matched_id = normalized.get(key)
+                if matched_id is None:
+                    # Смысловая дедупликация: не создаём второй факт с тем же значением.
+                    for row_id, existing_text in texts.items():
+                        if semantic_similarity(content, existing_text) >= 0.82:
+                            matched_id = row_id
+                            break
+                if matched_id is not None:
+                    db.execute("UPDATE long_term_memory SET updated_at=? WHERE id=?", (now, matched_id))
+                    normalized[key] = matched_id
                     refreshed += 1
                     continue
                 cur = db.execute(
@@ -268,6 +342,10 @@ class Database:
                     "VALUES (?, ?, 'auto', ?, ?)",
                     (item.get("category", "Общее"), content, now, now)
                 )
-                normalized[key] = int(cur.lastrowid)
+                new_id = int(cur.lastrowid)
+                normalized[key] = new_id
+                texts[new_id] = content
                 added += 1
+        if added:
+            self.rebuild_memory_links()
         return added, refreshed
