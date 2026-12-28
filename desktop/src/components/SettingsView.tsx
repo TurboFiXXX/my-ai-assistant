@@ -46,7 +46,11 @@ export function SettingsView() {
           num_ctx: Number(g.num_ctx), max_tokens: Number(g.max_tokens),
         },
         theme: data.theme,
-        voice: { voice: v.voice, rate: Number(v.rate), volume: Number(v.volume) },
+        voice: {
+          voice: v.voice, rate: Number(v.rate), volume: Number(v.volume),
+          wake_word: v.wake_word, timeout: Number(v.timeout),
+          sensitivity: Number(v.sensitivity), speak_confirmations: v.speak_confirmations,
+        },
       });
       setData(res);
       const want: "night" | "warm" = res.theme === "dark" ? "night" : "warm";
@@ -102,6 +106,16 @@ export function SettingsView() {
               onChange={(e) => setData({ ...data, voice: { ...v, rate: Number(e.target.value) } })} />)}
             {field(`Громкость (${v.volume})%`, <input type="range" min="0" max="100" value={v.volume}
               onChange={(e) => setData({ ...data, voice: { ...v, volume: Number(e.target.value) } })} />)}
+            {field("Ключевое слово", <input value={v.wake_word || "Алекс"}
+              onChange={(e) => setData({ ...data, voice: { ...v, wake_word: e.target.value } })} />)}
+            {field(`Длительность записи (${v.timeout} сек)`, <input type="range" min="4" max="20" value={v.timeout}
+              onChange={(e) => setData({ ...data, voice: { ...v, timeout: Number(e.target.value) } })} />)}
+            {field(`Чувствительность (${v.sensitivity}/100)`, <input type="range" min="0" max="100" value={v.sensitivity}
+              onChange={(e) => setData({ ...data, voice: { ...v, sensitivity: Number(e.target.value) } })} />)}
+            {field("Озвучивать подтверждения", <select value={v.speak_confirmations ? "yes" : "no"}
+              onChange={(e) => setData({ ...data, voice: { ...v, speak_confirmations: e.target.value === "yes" } })}>
+              <option value="yes">Да</option><option value="no">Нет</option>
+            </select>)}
           </div>
         </div>
       </div>

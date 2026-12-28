@@ -23,7 +23,7 @@ export function ChatView() {
   const {
     messages, streamingText, notice, generating, currentModel, currentProvider, chatTitle,
     activeConversationId, attachments, setAttachments, attachFiles,
-    pinnedSnippets, setPinnedSnippets,
+    pinnedSnippets, setPinnedSnippets, wakeListening, toggleWakeListening,
     sendMessage, stopGeneration, startNewChat, showView, selectNav,
     setMessages, setGenerating, setStreamingText, setActiveConversationId, setChatTitle,
   } = useApp();
@@ -402,6 +402,11 @@ export function ChatView() {
         <textarea id="chatInput" rows={1} placeholder="Спросите что угодно..."
           value={input} onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }} />
+        <button className={`icon-btn ${wakeListening ? "active" : ""}`}
+          title={wakeListening ? "Остановить режим пробуждения" : "Режим пробуждения: слушать ключевое слово"}
+          onClick={() => void toggleWakeListening()}>
+          <Icon name={wakeListening ? "close" : "mic"} />
+        </button>
         <button className="icon-btn" title="Голосовой ввод: «Алекс, включи свет» → «да»" onClick={async () => {
           try {
             const res = await postJson<{

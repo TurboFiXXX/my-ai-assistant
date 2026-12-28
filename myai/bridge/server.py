@@ -73,7 +73,10 @@ from ..core.ollama import (
 )
 from ..core import model_providers as cloud
 from ..core.secrets_store import delete_api_key, load_api_key, save_api_key
-from ..core.voice import has_wake_word, prepare_speech, strip_wake_word, voice_confirm_kind
+from ..core.voice import (
+    WakeWordListener, has_wake_word, is_confident_transcript,
+    prepare_speech, strip_wake_word, voice_confirm_kind,
+)
 
 try:
     import psutil
@@ -87,6 +90,7 @@ GPU_CACHE = {"time": 0.0, "value": None}
 ACTIVE_STREAMS = {}
 TTS_PROCESS = None
 VOICE_PENDING = None  # Одноразовое голосовое подтверждение (только безопасные домены HA)
+WAKE_LISTENER = None  # Локальный режим пробуждения по ключевому слову (по кнопке пользователя)
 TASKS_PATH = DATA_DIR / "tasks.json"
 INTEGRATIONS_PATH = DATA_DIR / "integrations.json"
 SCREENSHOTS_DIR = DATA_DIR / "Screenshots"
@@ -654,8 +658,12 @@ def homeassistant_status():
     return result
 
 
-def transcribe_voice(timeout=8):
+def transcribe_voice(timeout=None):
     """Локальное распознавание речи через vosk (модель из vosk_model_candidates)."""
+    voice_cfg = load_voice_settings()
+    if timeout is None:
+        timeout = voice_cfg["timeout"]
+    sensitivity = voice_cfg["sensitivity"]
     model_path = next((p for p in vosk_model_candidates() if p.is_dir()), None)
     if model_path is None:
         return {"text": "", "error": "Модель vosk-model-small-ru-0.22 не найдена"}
@@ -664,6 +672,7 @@ def transcribe_voice(timeout=8):
     import sounddevice as sd
     model = Model(str(model_path))
     recognizer = KaldiRecognizer(model, 16000)
+    recognizer.SetWords(False)
     audio_queue = queue.Queue()
     deadline = time.time() + timeout
 
@@ -681,10 +690,10 @@ def transcribe_voice(timeout=8):
                 continue
             if recognizer.AcceptWaveform(data):
                 text = str(json.loads(recognizer.Result()).get("text", "")).strip()
-                if text:
+                if is_confident_transcript(text, sensitivity):
                     return {"text": text, "error": ""}
         final = str(json.loads(recognizer.FinalResult()).get("text", "")).strip()
-        return {"text": final, "error": ""}
+        return {"text": final, "error": "" if not final else "Речь слишком тихая или не распознана"}
 
 
 VOICE_SAFE_DOMAINS = {"switch", "light", "fan", "cover", "input_boolean", "scene", "script"}
@@ -699,8 +708,11 @@ def handle_voice_command(timeout=8, name=None):
     - подтверждение отдельной фразой «да» с одноразовым токеном (120 сек).
     """
     global VOICE_PENDING
+    settings = load_voice_settings()
     if name is None:
-        name = load_personality_settings().get("name", "Алекс")
+        name = settings.get("wake_word") or load_personality_settings().get("name", "Алекс")
+    if timeout is None:
+        timeout = settings["timeout"]
     transcript = transcribe_voice(timeout=timeout)
     text = transcript.get("text", "")
     if transcript.get("error"):
@@ -1418,6 +1430,37 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._json(200, handle_voice_command())
             except Exception as exc:
                 self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/voice/wake/start":
+            global WAKE_LISTENER
+            try:
+                cfg = load_voice_settings()
+                if WAKE_LISTENER is not None:
+                    WAKE_LISTENER.stop()
+                WAKE_LISTENER = WakeWordListener(
+                    wake_word=cfg["wake_word"], sensitivity=cfg["sensitivity"],
+                    timeout=cfg["timeout"],
+                )
+                state = WAKE_LISTENER.start()
+                self._json(200, {"active": state["active"], "error": state["error"],
+                                 "wake_word": cfg["wake_word"]})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/voice/wake/poll":
+            if WAKE_LISTENER is None:
+                self._json(200, {"active": False, "text": "", "error": ""})
+            else:
+                self._json(200, WAKE_LISTENER.take_phrase())
+            return
+
+        if path == "/api/voice/wake/stop":
+            if WAKE_LISTENER is not None:
+                WAKE_LISTENER.stop()
+                WAKE_LISTENER = None
+            self._json(200, {"active": False})
             return
 
         if path == "/api/chat/stop":

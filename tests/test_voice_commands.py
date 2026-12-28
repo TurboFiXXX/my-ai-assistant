@@ -87,6 +87,67 @@ class VoiceCommandFlowTests(unittest.TestCase):
         self.assertIsNone(srv.VOICE_PENDING)
         propose.assert_not_called()
 
+    def test_voice_settings_are_bounded_and_apply_to_transcribe(self):
+        from myai import config
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "voice_settings.json"
+            with patch.object(config, "VOICE_SETTINGS_PATH", path):
+                saved = config.save_voice_settings({
+                    "wake_word": "  Алиса  ", "timeout": 99, "sensitivity": 200,
+                    "speak_confirmations": False, "rate": 3, "volume": 80,
+                })
+                self.assertEqual(saved["wake_word"], "Алиса")
+                self.assertEqual(saved["timeout"], 20)
+                self.assertEqual(saved["sensitivity"], 100)
+                self.assertFalse(saved["speak_confirmations"])
+                self.assertEqual(config.load_voice_settings()["rate"], 3)
+                self.assertTrue(voice.is_confident_transcript("да", 0))
+                self.assertFalse(voice.is_confident_transcript("а", 80))
+                self.assertTrue(voice.has_wake_word("алиса, включи свет", "Алиса"))
+
+    def test_wake_endpoints(self):
+        import json as _json
+        import threading
+        import urllib.error
+        import urllib.request
+        from http.server import ThreadingHTTPServer
+        from myai.bridge.server import BridgeHandler
+
+        prev_token = srv.TOKEN
+        srv.TOKEN = "test-token"
+        server = ThreadingHTTPServer(("127.0.0.1", 0), BridgeHandler)
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{port}"
+
+        def post(path, payload=None):
+            data = _json.dumps(payload or {}).encode("utf-8")
+            req = urllib.request.Request(
+                base + path, data=data,
+                headers={"X-Bridge-Token": "test-token", "Content-Type": "application/json"},
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    return resp.status, _json.loads(resp.read().decode("utf-8"))
+            except urllib.error.HTTPError as exc:
+                return exc.code, _json.loads(exc.read().decode("utf-8"))
+
+        try:
+            code, data = post("/api/voice/wake/start")
+            self.assertEqual(code, 200)
+            self.assertIn("wake_word", data)
+            code, data = post("/api/voice/wake/poll")
+            self.assertEqual(code, 200)
+            self.assertIn("text", data)
+            code, data = post("/api/voice/wake/stop")
+            self.assertEqual(code, 200)
+            self.assertFalse(data["active"])
+        finally:
+            server.shutdown()
+            server.server_close()
+            srv.TOKEN = prev_token
+
     def test_without_wake_word_is_ignored(self):
         with patch.object(srv, "transcribe_voice", return_value=self._voice("включи лампу")):
             result = srv.handle_voice_command()

@@ -33,6 +33,8 @@ interface AppContextValue {
   pinnedSnippets: HistorySnippet[];
   setPinnedSnippets: (snippets: HistorySnippet[]) => void;
   pullSnippetToChat: (snippet: HistorySnippet) => void;
+  wakeListening: boolean;
+  toggleWakeListening: () => Promise<void>;
   streamingText: string;
   notice: string;
   showView: (view: ViewName, navLabel?: string) => void;
@@ -64,6 +66,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [attachments, setAttachments] = useState<string[]>([]);
   const [pinnedSnippets, setPinnedSnippets] = useState<HistorySnippet[]>([]);
+  const [wakeListening, setWakeListening] = useState(false);
   const [streamingText, setStreamingText] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -193,6 +196,47 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch (err) { console.error("[openConversation]", err); }
   }, []);
 
+  const toggleWakeListening = useCallback(async () => {
+    try {
+      if (wakeListening) {
+        await postJson("/api/voice/wake/stop", {});
+        setWakeListening(false);
+        setNotice("");
+      } else {
+        const res = await postJson<{ active: boolean; error: string; wake_word: string }>(
+          "/api/voice/wake/start", {},
+        );
+        if (res.error) setNotice(`⚠️ ${res.error}`);
+        else {
+          setWakeListening(true);
+          setNotice(`🎙 Слушаю ключевое слово «${res.wake_word}»…`);
+        }
+      }
+    } catch (err) {
+      setNotice(`⚠️ ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }, [wakeListening]);
+
+  useEffect(() => {
+    if (!wakeListening) return;
+    const timer = window.setInterval(() => {
+      void apiFetch<{ active: boolean; text: string; error: string }>("/api/voice/wake/poll")
+        .then((res) => {
+          if (!res.active) setWakeListening(false);
+          if (res.error) setNotice(`⚠️ ${res.error}`);
+          if (res.text) {
+            setNotice(`🎙 Распознано: ${res.text}`);
+            void postJson("/api/voice/speak", { text: "Слушаю вас." }).catch(() => {});
+            setView("chat");
+            setNavLabel("Новый чат");
+            setMessages((prev) => [...prev, { role: "user", content: res.text }]);
+          }
+        })
+        .catch(console.error);
+    }, 700);
+    return () => window.clearInterval(timer);
+  }, [wakeListening]);
+
   const stopGeneration = useCallback(() => {
     void postJson("/api/chat/stop", { conversation_id: convIdRef.current }).catch(console.error);
   }, []);
@@ -264,6 +308,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setStreamingText, setActiveConversationId, setChatTitle,
       attachments, setAttachments, attachFiles,
       pinnedSnippets, setPinnedSnippets, pullSnippetToChat,
+      wakeListening, toggleWakeListening,
       streamingText, notice,
       showView, selectNav, toggleEnv, refreshDashboard, refreshModelSelection, setCurrentModel,
       startNewChat, openConversation, sendMessage, stopGeneration,
