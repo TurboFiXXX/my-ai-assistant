@@ -55,8 +55,8 @@ The single source of truth for what Alex can and cannot do is [`myai/capabilitie
 
 | Asset | Size | Notes |
 |---|---|---|
-| `MyAIAssistant_6.0.0-beta1_Tauri_Setup.exe` | TBD | New interface, **fully autonomous** — Python, `myai.core`, dependencies and Vosk model bundled. No Python needed. |
-| `MyAIAssistant_Setup_6.0.0-beta1.exe` | TBD | Classic PySide6/PyInstaller build (fallback, used by the auto-updater). |
+| `MyAIAssistant_6.0.0-beta1_Tauri_Setup.exe` | 53.4 MB | New interface, **fully autonomous** — Python, `myai.core`, dependencies and Vosk model bundled. No Python needed. |
+| `MyAIAssistant_Setup_6.0.0-beta1.exe` | 182.9 MB | Classic PySide6/PyInstaller build (fallback, used by the auto-updater). |
 
 Both require **Ollama** with `qwen3:8b` installed. SHA-256 checksums are published next to each asset in the [release](https://github.com/TurboFiXXX/my-ai-assistant/releases/tag/v6.0.0-beta1).
 

@@ -11,11 +11,11 @@ MY AI ASSISTANT (АЛЕКС) 6.0.0-beta1
 https://github.com/TurboFiXXX/my-ai-assistant/releases/tag/v6.0.0-beta1
 
 ДВА УСТАНОВЩИКА
-1) MyAIAssistant_6.0.0-beta1_Tauri_Setup.exe
+1) MyAIAssistant_6.0.0-beta1_Tauri_Setup.exe (53,4 МБ)
    Новый интерфейс Tauri 2 + Rust + React/TypeScript. Полностью автономный:
    Python, myai.core, зависимости и русская модель Vosk уже внутри.
    На компьютере пользователя Python не требуется.
-2) MyAIAssistant_Setup_6.0.0-beta1.exe
+2) MyAIAssistant_Setup_6.0.0-beta1.exe (182,9 МБ)
    Классическая сборка PySide6 + PyInstaller + Inno Setup (fallback;
    используется авто-обновлятелем). Для неё нужен Python 3.11/3.12 только
    при сборке из исходников, пользователю после установки не требуется.
