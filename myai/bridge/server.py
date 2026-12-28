@@ -104,9 +104,9 @@ DEFAULT_TASKS = [
 
 
 def gpu_usage():
-    """Загрузка GPU через nvidia-smi, если доступна; результат кэшируется на 2 с."""
+    """Загрузка GPU через nvidia-smi, если доступна; результат кэшируется на 8 с."""
     now = time.time()
-    if now - GPU_CACHE["time"] < 2:
+    if now - GPU_CACHE["time"] < 8:
         return GPU_CACHE["value"]
     value = None
     try:
@@ -904,9 +904,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _sse(self, event):
+        """Отправляет SSE-кадр; оборванное соединение не роняет поток генерации."""
         chunk = ("data: " + json.dumps(event, ensure_ascii=False) + "\n\n").encode("utf-8")
-        self.wfile.write(chunk)
-        self.wfile.flush()
+        try:
+            self.wfile.write(chunk)
+            self.wfile.flush()
+            return True
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError, OSError):
+            return False
 
     def _body(self):
         try:
@@ -1761,6 +1766,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
         answer = ""
         completed = False
+        client_gone = False
         provider_label = "облачной модели" if is_cloud else "Ollama"
         try:
             if is_cloud:
@@ -1775,7 +1781,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
                         part, done = cloud.cloud_stream_content(raw_line)
                         if part:
                             answer += part
-                            self._sse({"delta": part})
+                            if not self._sse({"delta": part}):
+                                client_gone = True
+                                break
+                        if client_gone:
+                            break
                         if done:
                             completed = True
                             break
@@ -1791,11 +1801,17 @@ class BridgeHandler(BaseHTTPRequestHandler):
                         part = item.get("message", {}).get("content", "")
                         if part:
                             answer += part
-                            self._sse({"delta": part})
+                            if not self._sse({"delta": part}):
+                                client_gone = True
+                                break
+                        if client_gone:
+                            break
                         if item.get("done") is True:
                             completed = True
                             break
-            if stop_event.is_set():
+            if client_gone:
+                pass
+            elif stop_event.is_set():
                 self._sse({"stopped": True, "conversation_id": conv_id})
             elif not completed:
                 self._sse({"error": f"Поток ответа {provider_label} завершился рано; частичный ответ не сохранён."})

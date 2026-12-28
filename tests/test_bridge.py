@@ -440,6 +440,23 @@ class BridgeHttpTests(unittest.TestCase):
         code, _ = self.request("/api/history/search?q=   ")
         self.assertEqual(code, 200)
 
+    def test_sse_handles_disconnected_client_without_raising(self):
+        import io
+        handler = object.__new__(BridgeHandler)
+        handler.wfile = io.BytesIO()
+        self.assertTrue(handler._sse({"delta": "ok"}))
+        self.assertIn(b'"delta": "ok"', handler.wfile.getvalue())
+
+        class BrokenWriter:
+            def write(self, _chunk):
+                raise ConnectionAbortedError("client closed")
+
+            def flush(self):
+                pass
+
+        handler.wfile = BrokenWriter()
+        self.assertFalse(handler._sse({"delta": "lost"}))
+
     def test_files_attach_passes_owner_hwnd(self):
         from unittest.mock import patch
         with patch.object(self.srv, "pick_files", return_value=["note.txt"]) as picker:
