@@ -7,6 +7,7 @@
 import argparse
 import json
 import platform
+import re
 import subprocess
 from pathlib import Path
 import sys
@@ -50,6 +51,7 @@ from ..core.diagnostics import check_ollama, check_sqlite, run_diagnostics
 from ..core import file_actions
 from ..core.documents import build_attached_document_context, extract_document_text
 from ..core import homeassistant as ha
+from ..core import system_actions as sys_actions
 from ..core.updater import check_latest_release
 from ..core.memory import (
     context_char_budget,
@@ -901,6 +903,26 @@ class BridgeHandler(BaseHTTPRequestHandler):
             except Exception as exc:
                 self._json(200, {"current": APP_VERSION, "release": None, "error": str(exc)})
             return
+        if path == "/api/system/actions":
+            try:
+                self._json(200, {
+                    "allowed_programs": [
+                        {"name": name, "path": path}
+                        for name, path in sorted(sys_actions.load_whitelist().items())
+                    ],
+                    "builtin": [
+                        {"id": key, "label": label}
+                        for key, label in sys_actions.BUILTIN_ACTIONS.items()
+                    ],
+                    "audit": sys_actions.recent_audit(30),
+                    "note": (
+                        "Запускаются только программы из whitelist и встроенные безопасные действия "
+                        "после явного подтверждения. PowerShell, CMD, скрипты и произвольные аргументы запрещены."
+                    ),
+                })
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
         if path == "/api/homeassistant":
             self._json(200, homeassistant_status())
             return
@@ -1029,6 +1051,41 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if path == "/api/screenshot":
             try:
                 self._json(200, take_screenshot())
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/system/actions/propose":
+            try:
+                proposal = sys_actions.propose(str(body.get("command") or ""))
+                self._json(200, proposal)
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/system/actions/confirm":
+            try:
+                result = sys_actions.confirm(
+                    str(body.get("approve_token") or ""), bool(body.get("confirmed"))
+                )
+                self._json(200, result)
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/system/actions/whitelist":
+            try:
+                entries = body.get("programs")
+                if not isinstance(entries, list):
+                    raise ValueError("Ожидается список программ")
+                saved = sys_actions.save_whitelist(entries)
+                self._json(200, {"allowed_programs": saved})
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
             except Exception as exc:
                 self._json(500, {"error": str(exc)})
             return
@@ -1226,6 +1283,24 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return
             if len(prompt) > 20000:
                 self._json(400, {"error": "Сообщение слишком длинное"})
+                return
+            if re.match(
+                r"(?i)^(?:открой\s+(?:сайт|ссылку|папку|диспетчер\s+задач|программу|приложение)|запусти\s+(?:программу|приложение))\b",
+                prompt,
+            ):
+                try:
+                    normalized = prompt
+                    low = prompt.casefold()
+                    if low.startswith("открой папку"):
+                        normalized = "open_files"
+                    elif low.startswith("открой диспетчер задач"):
+                        normalized = "open_taskmgr"
+                    proposal = sys_actions.propose(normalized)
+                    self._json(200, {"action_proposal": proposal})
+                except ValueError as exc:
+                    self._json(400, {"error": str(exc)})
+                except Exception as exc:
+                    self._json(500, {"error": str(exc)})
                 return
             self._stream_chat(body, prompt)
             return

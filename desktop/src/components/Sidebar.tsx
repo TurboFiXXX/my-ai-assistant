@@ -11,6 +11,7 @@ const NAV: { label: string; icon: string }[] = [
   { label: "Инструменты", icon: "tools" },
   { label: "Компьютер", icon: "monitor" },
   { label: "Home Assistant", icon: "hass" },
+  { label: "Безопасные действия", icon: "monitor" },
   { label: "Диагностика", icon: "pulse" },
 ];
 const NAV_BOTTOM: { label: string; icon: string }[] = [
@@ -22,6 +23,7 @@ export const NAV_VIEWS: Record<string, ViewName> = {
   "Файлы": "files", "Диагностика": "diagnostics",
   "Модели (Ollama)": "models", "Настройки": "settings",
   "Инструменты": "tools", "Компьютер": "computer", "Home Assistant": "homeassistant",
+  "Безопасные действия": "systemActions",
 };
 
 export function Sidebar() {

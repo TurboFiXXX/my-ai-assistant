@@ -12,6 +12,7 @@ import { ModelsView } from "./components/ModelsView";
 import { RightColumn } from "./components/RightColumn";
 import { SearchOverlay } from "./components/SearchOverlay";
 import { SettingsView } from "./components/SettingsView";
+import { SystemActionsView } from "./components/SystemActionsView";
 import { Sidebar } from "./components/Sidebar";
 import { ToolsView } from "./components/ToolsView";
 import { TopBar } from "./components/TopBar";
@@ -38,6 +39,7 @@ function Shell() {
             {view === "computer" && <ComputerView />}
             {view === "tools" && <ToolsView />}
             {view === "homeassistant" && <HomeAssistantView />}
+            {view === "systemActions" && <SystemActionsView />}
           </main>
           <RightColumn />
         </div>
