@@ -74,6 +74,87 @@ def memory_context(rows, user_text=""):
     return "\n".join(lines)[:8000]
 
 
+def search_history_messages(db, query, *, period="all", topic="", limit=30, max_scan=2000):
+    """Семантический поиск по сообщениям всех диалогов с фильтрами даты и темы.
+
+    Возвращает список словарей с релевантностью (`score`), идентификатором
+    разговора и фрагментом текста для ручного подтягивания в чат.
+    """
+    from datetime import datetime, timedelta
+    from .semantic import concepts_of, semantic_similarity, word_set
+
+    query = " ".join(str(query or "").split()).strip()
+    q_words = word_set(query)
+    q_concepts = concepts_of(query)
+    if not q_words and not q_concepts:
+        return []
+
+    start_date = None
+    if period == "day":
+        start_date = datetime.now().date() - timedelta(days=0)
+    elif period == "week":
+        start_date = datetime.now().date() - timedelta(days=6)
+    elif period == "month":
+        start_date = datetime.now().date() - timedelta(days=29)
+
+    topic_concepts = concepts_of(topic) if topic else set()
+    try:
+        with db.connect() as con:
+            rows = con.execute(
+                """SELECT c.id, c.title, m.role, m.content, m.created_at
+                   FROM messages m JOIN conversations c ON c.id=m.conversation_id
+                   WHERE m.role IN ('user', 'assistant')
+                   ORDER BY m.id DESC LIMIT ?""",
+                (max_scan,),
+            ).fetchall()
+    except Exception:
+        return []
+
+    scored = []
+    for conv_id, title, role, content, created in rows:
+        text = " ".join((content or "").split())
+        if not text:
+            continue
+        if start_date is not None:
+            try:
+                day = datetime.fromisoformat(str(created)).date()
+            except ValueError:
+                continue
+            if day < start_date:
+                continue
+        if topic and not (topic_concepts & (concepts_of(text) | concepts_of(title))):
+            continue
+        shared_words = len(q_words & word_set(text))
+        shared_concepts = len(q_concepts & concepts_of(text))
+        title_bonus = 0.08 if (q_words & word_set(title)) else 0.0
+        if not shared_words and not shared_concepts and not title_bonus:
+            continue
+        score = semantic_similarity(query, text) + 0.05 * min(shared_words, 3) + title_bonus
+        if score < 0.18:
+            continue
+        scored.append({
+            "conversation_id": conv_id,
+            "title": title,
+            "role": role,
+            "content": text[:650],
+            "created_at": created,
+            "score": round(min(1.0, score), 4),
+        })
+    scored.sort(key=lambda item: (item["score"], item["created_at"] or ""), reverse=True)
+    selected = []
+    for item in scored:
+        if any(
+            item["conversation_id"] == prev["conversation_id"]
+            and semantic_similarity(item["content"], prev["content"]) > 0.85
+            for prev in selected
+        ):
+            continue
+        selected.append(item)
+        if len(selected) >= limit:
+            break
+    return selected
+
+
 def related_memory_context(db, selected_rows, max_related=6):
     """Добавляет факты, семантически связанные с уже найденной памятью.
 

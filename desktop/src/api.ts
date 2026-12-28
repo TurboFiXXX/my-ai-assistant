@@ -19,7 +19,17 @@ export interface Dashboard {
     disks: Record<string, { free_gb: number; total_gb: number; percent: number }>;
   };
 }
-export interface Conversation { id: string; title: string; updated_at: string; time: string }
+export interface Conversation {
+  id: string; title: string; updated_at: string; time: string;
+  created_at?: string; message_count?: number;
+}
+export interface HistorySnippet {
+  conversation_id: string; title: string; role: string; content: string;
+  created_at: string; score: number;
+}
+export interface HistorySearchResult {
+  results: HistorySnippet[]; query: string; period: string; topic: string;
+}
 export interface ChatMessage { role: "user" | "assistant" | "system"; content: string }
 export interface MemoryRow {
   id?: number | null;
@@ -107,7 +117,10 @@ export function postJson<T>(path: string, payload: unknown): Promise<T> {
 }
 
 export async function streamChat(
-  payload: { message: string; conversation_id: string | null; model: string; provider?: string; attachments?: string[] },
+  payload: {
+    message: string; conversation_id: string | null; model: string; provider?: string;
+    attachments?: string[]; context_snippets?: { title: string; content: string }[];
+  },
   onEvent: (event: SSEEvent) => void,
 ): Promise<void> {
   const b = await connectBridge();
