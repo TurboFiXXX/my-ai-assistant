@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
-  apiFetch, connectBridge, enableAcrylic, postJson, streamChat,
+  apiFetch, connectBridge, enableAcrylic, pickerOwnerHwnd, postJson, streamChat,
   type ChatMessage, type Dashboard, type HistorySnippet, type SSEEvent,
   type SettingsData, type ViewName,
 } from "./api";
@@ -198,7 +198,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const attachFiles = useCallback(async () => {
-    const res = await postJson<{ files: string[] }>("/api/files/attach", {});
+    const owner_hwnd = await pickerOwnerHwnd().catch(() => 0);
+    const res = await postJson<{ files: string[] }>("/api/files/attach", { owner_hwnd });
     const names = res.files || [];
     if (names.length) setAttachments((prev) => [...new Set([...prev, ...names])]);
     return names;
