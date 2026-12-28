@@ -378,10 +378,20 @@ export function ChatView() {
         <textarea id="chatInput" rows={1} placeholder="Спросите что угодно..."
           value={input} onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }} />
-        <button className="icon-btn" title="Голосовой ввод" onClick={async () => {
+        <button className="icon-btn" title="Голосовой ввод: «Алекс, включи свет» → «да»" onClick={async () => {
           try {
-            const res = await postJson<{ text: string }>("/api/voice/transcribe", {});
-            if (res.text) setInput((prev) => (prev ? prev + " " : "") + res.text);
+            const res = await postJson<{
+              heard?: string; status?: string; text?: string; spoken?: string; error?: string;
+            }>("/api/voice/command", {});
+            if (res.spoken) {
+              await postJson("/api/voice/speak", { text: res.spoken }).catch(console.error);
+              setActionNotice(res.spoken);
+              setTimeout(() => setActionNotice(""), 4000);
+            }
+            if (res.error) setActionNotice(`⚠️ ${res.error}`);
+            if (res.status === "ignored" && res.text) {
+              setInput((prev) => (prev ? prev + " " : "") + res.text);
+            }
           } catch (err) { console.error(err); }
         }}><Icon name="mic" /></button>
         <button className="send-btn" id="chatSend" title="Отправить" onClick={submit}

@@ -159,6 +159,11 @@ def parse_chat_command(text, integrations):
             break
     if action is None:
         return None
+    # «открой дверь» / «запри дверь» для домена lock
+    if action == "open_cover" and re.search(r"(?i)\b(?:двер[ьи]|зам[око]|ворота)\b", raw):
+        action = "unlock"
+    elif action == "close_cover" and re.search(r"(?i)\b(?:двер[ьи]|зам[око]|ворота)\b", raw):
+        action = "lock"
 
     url, _, allowed = _load_config(integrations)
     if not url:
