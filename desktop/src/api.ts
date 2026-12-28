@@ -29,8 +29,17 @@ export interface MemoryRow {
   created_at?: string;
   updated_at?: string;
 }
+export interface CloudSettingsData {
+  provider: string;
+  service: string;
+  base_url: string;
+  model: string;
+  has_key: boolean;
+  key_error: string;
+}
 export interface SettingsData {
   model: { provider: string; local_model: string };
+  cloud: CloudSettingsData;
   generation: { temperature: number; top_p: number; num_ctx: number; max_tokens: number };
   personality: Record<string, string | number>;
   theme: "light" | "dark";
@@ -98,7 +107,7 @@ export function postJson<T>(path: string, payload: unknown): Promise<T> {
 }
 
 export async function streamChat(
-  payload: { message: string; conversation_id: string | null; model: string; attachments?: string[] },
+  payload: { message: string; conversation_id: string | null; model: string; provider?: string; attachments?: string[] },
   onEvent: (event: SSEEvent) => void,
 ): Promise<void> {
   const b = await connectBridge();

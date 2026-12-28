@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { invoke } from "@tauri-apps/api/core";
 import {
   apiFetch, connectBridge, enableAcrylic, postJson, streamChat,
-  type ChatMessage, type Dashboard, type SSEEvent, type ViewName,
+  type ChatMessage, type Dashboard, type SSEEvent, type SettingsData, type ViewName,
 } from "./api";
 
 export type EnvMode = "warm" | "cool" | "night";
@@ -16,6 +16,7 @@ interface AppContextValue {
   bridgeError: boolean;
   dashboard: Dashboard | null;
   currentModel: string;
+  currentProvider: string;
   generating: boolean;
   activeConversationId: string | null;
   chatTitle: string;
@@ -34,7 +35,8 @@ interface AppContextValue {
   selectNav: (label: string) => void;
   toggleEnv: () => void;
   refreshDashboard: () => Promise<void>;
-  setCurrentModel: (model: string) => void;
+  refreshModelSelection: () => Promise<void>;
+  setCurrentModel: (model: string, provider?: string) => void;
   startNewChat: () => void;
   openConversation: (id: string) => Promise<void>;
   sendMessage: (text: string) => Promise<void>;
@@ -50,7 +52,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [bridgeReady, setBridgeReady] = useState(false);
   const [bridgeError, setBridgeError] = useState(false);
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
-  const [currentModel, setCurrentModel] = useState("qwen3:8b");
+  const [currentModel, setCurrentModelState] = useState("qwen3:8b");
+  const [currentProvider, setCurrentProvider] = useState("ollama");
   const [generating, setGenerating] = useState(false);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [chatTitle, setChatTitle] = useState("Новый чат");
@@ -83,10 +86,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       const data = await apiFetch<Dashboard>("/api/dashboard");
       setDashboard(data);
-      setCurrentModel(data.ollama.model);
     } catch (err) {
       console.error("[dashboard]", err);
     }
+  }, []);
+
+  const refreshModelSelection = useCallback(async () => {
+    try {
+      const data = await apiFetch<SettingsData>("/api/settings");
+      const provider = data.model.provider || "ollama";
+      setCurrentProvider(provider);
+      setCurrentModelState(
+        provider === "openai_compatible" ? data.cloud.model : data.model.local_model,
+      );
+    } catch (err) {
+      console.error("[model-selection]", err);
+    }
+  }, []);
+
+  const setCurrentModel = useCallback((model: string, provider?: string) => {
+    setCurrentModelState(model);
+    if (provider) setCurrentProvider(provider);
   }, []);
 
   useEffect(() => {
@@ -102,7 +122,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await connectBridge();
         if (!alive) return;
         setBridgeReady(true);
-        await refreshDashboard();
+        await Promise.all([refreshDashboard(), refreshModelSelection()]);
         const timer = window.setInterval(() => { void refreshDashboard(); }, 4000);
         return () => window.clearInterval(timer);
       } catch (err) {
@@ -115,7 +135,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener("keydown", onKey);
     return () => { alive = false; window.removeEventListener("keydown", onKey); };
-  }, [refreshDashboard, toggleEnv]);
+  }, [refreshDashboard, refreshModelSelection, toggleEnv]);
 
   const selectNav = useCallback((label: string) => setNavLabel(label), []);
   const showView = useCallback((next: ViewName, label?: string) => {
@@ -178,7 +198,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let stopped = false;
     try {
       await streamChat(
-        { message: prompt, conversation_id: convIdRef.current, model: currentModel, attachments: pendingAttachments },
+        { message: prompt, conversation_id: convIdRef.current, model: currentModel, provider: currentProvider, attachments: pendingAttachments },
         (evt: SSEEvent) => {
           if (evt.delta) { answer += evt.delta; setStreamingText(answer); }
           if (evt.done && evt.conversation_id) {
@@ -205,16 +225,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ]);
       void refreshDashboard();
     }
-  }, [attachments, currentModel, refreshDashboard]);
+  }, [attachments, currentModel, currentProvider, refreshDashboard]);
 
   return (
     <AppContext.Provider value={{
-      view, navLabel, env, setEnvMode, bridgeReady, bridgeError, dashboard, currentModel, generating,
+      view, navLabel, env, setEnvMode, bridgeReady, bridgeError, dashboard, currentModel, currentProvider, generating,
       activeConversationId, chatTitle, messages, setMessages, setGenerating,
       setStreamingText, setActiveConversationId, setChatTitle,
       attachments, setAttachments, attachFiles,
       streamingText, notice,
-      showView, selectNav, toggleEnv, refreshDashboard, setCurrentModel,
+      showView, selectNav, toggleEnv, refreshDashboard, refreshModelSelection, setCurrentModel,
       startNewChat, openConversation, sendMessage, stopGeneration,
     }}>
       {children}
