@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type ViewName =
   | "home" | "history" | "chat" | "memory" | "models" | "settings"
-  | "diagnostics" | "files" | "computer" | "tools" | "homeassistant" | "systemActions";
+  | "diagnostics" | "files" | "computer" | "tools" | "homeassistant" | "systemActions" | "reminders";
 
 export interface BridgeInfo { port: number; token: string }
 export interface ActivityPoint { date: string; label: string; count: number }

@@ -128,7 +128,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!alive) return;
         setBridgeReady(true);
         await Promise.all([refreshDashboard(), refreshModelSelection()]);
-        const timer = window.setInterval(() => { void refreshDashboard(); }, 4000);
+        const checkDue = async () => {
+          try {
+            const due = await apiFetch<{ due: { id: string; text: string }[] }>("/api/reminders/due?mark=1");
+            for (const item of due.due) {
+              setNotice(`⏰ Напоминание: ${item.text}`);
+              void postJson("/api/voice/speak", { text: `Напоминание: ${item.text}` }).catch(() => {});
+            }
+          } catch (err) { console.error("[reminders]", err); }
+        };
+        void checkDue();
+        const timer = window.setInterval(() => { void refreshDashboard(); void checkDue(); }, 4000);
         return () => window.clearInterval(timer);
       } catch (err) {
         console.error("[myai-bridge]", err);

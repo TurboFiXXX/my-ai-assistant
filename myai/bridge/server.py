@@ -53,6 +53,7 @@ from ..core import file_actions
 from ..core.documents import build_attached_document_context, extract_document_text
 from ..core import homeassistant as ha
 from ..core import system_actions as sys_actions
+from ..core import reminders as rem
 from ..core.updater import check_latest_release
 from ..core.memory import (
     context_char_budget,
@@ -1015,6 +1016,20 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if path == "/api/tasks":
             self._json(200, {"tasks": load_tasks()})
             return
+        if path == "/api/reminders":
+            try:
+                self._json(200, {"reminders": rem.load_reminders()})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+        if path == "/api/reminders/due":
+            try:
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                mark = str(q.get("mark", ["0"])[0]) == "1"
+                self._json(200, {"due": rem.due_reminders(mark_notified=mark)})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
         if path == "/api/activity":
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             key = q.get("range", ["week"])[0]
@@ -1177,6 +1192,39 @@ class BridgeHandler(BaseHTTPRequestHandler):
             try:
                 save_tasks(clean)
                 self._json(200, {"tasks": clean})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/reminders":
+            try:
+                text = str(body.get("text") or "").strip()
+                due_at = str(body.get("due_at") or "").strip()
+                snooze = body.get("snooze_minutes")
+                entry = rem.create_reminder(text, due_at or None, snooze_minutes=snooze)
+                self._json(200, {"reminder": entry, "reminders": rem.load_reminders()})
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/reminders/done":
+            try:
+                rows = rem.mark_done(str(body.get("id") or ""), done=bool(body.get("done", True)))
+                self._json(200, {"reminders": rows})
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/reminders/delete":
+            try:
+                rows = rem.delete_reminder(str(body.get("id") or ""))
+                self._json(200, {"reminders": rows})
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
             except Exception as exc:
                 self._json(500, {"error": str(exc)})
             return
@@ -1435,6 +1483,40 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return
             if len(prompt) > 20000:
                 self._json(400, {"error": "Сообщение слишком длинное"})
+                return
+            reminder_match = re.match(
+                r"(?i)^(?:напомни(?:\s+мне)?|поставь\s+напоминание)\s*[: ]\s*(.+)$",
+                prompt,
+            )
+            if reminder_match:
+                raw = reminder_match.group(1).strip()
+                minutes_match = re.search(
+                    r"(?i)\b(?:через|через\s+)\s*(\d{1,4})\s*(?:мин|минут|минуты|ч|час|часа|часов|дн|день|дня|дней)\b",
+                    raw,
+                )
+                snooze = 0
+                text = raw
+                if minutes_match:
+                    amount = int(minutes_match.group(1))
+                    unit = minutes_match.group(0).casefold()
+                    if any(x in unit for x in ("час",)):
+                        snooze = amount * 60
+                    elif any(x in unit for x in ("дн", "день", "дня", "дней")):
+                        snooze = amount * 60 * 24
+                    else:
+                        snooze = amount
+                    text = (raw[:minutes_match.start()] + " " + raw[minutes_match.end():]).strip(" ,.:;-")
+                try:
+                    entry = rem.create_reminder(text, None, snooze_minutes=snooze)
+                except ValueError as exc:
+                    self._json(400, {"error": str(exc)})
+                    return
+                when = entry["due_at"].replace("T", " ")
+                self._json(200, {
+                    "reminder_created": True,
+                    "message": f"Запомнил напоминание: «{entry['text']}» на {when}.",
+                    "reminder": entry,
+                })
                 return
             web_match = re.match(
                 r"(?i)^(?:найди|поищи|найти|поиск)\s+(?:в\s+интернете|в\s+сети|в\s+браузере)\s*:?\s*(.*)$",
