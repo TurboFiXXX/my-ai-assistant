@@ -53,7 +53,10 @@ export interface SettingsData {
   generation: { temperature: number; top_p: number; num_ctx: number; max_tokens: number };
   personality: Record<string, string | number>;
   theme: "light" | "dark";
-  voice: { voice: string; rate: number; volume: number };
+  voice: {
+    voice: string; rate: number; volume: number;
+    wake_word: string; timeout: number; sensitivity: number; speak_confirmations: boolean;
+  };
   models: string[];
   ollama_ok: boolean;
 }

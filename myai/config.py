@@ -373,23 +373,39 @@ def build_system_prompt(personality):
 
 
 def load_voice_settings():
-    defaults = {"voice": "", "rate": 0, "volume": 100}
+    defaults = {
+        "voice": "", "rate": 0, "volume": 100,
+        "wake_word": "Алекс", "timeout": 8, "sensitivity": 60,
+        "speak_confirmations": True,
+    }
     try:
         if VOICE_SETTINGS_PATH.exists():
             data = json.loads(VOICE_SETTINGS_PATH.read_text(encoding="utf-8"))
-            defaults["voice"] = str(data.get("voice", ""))
-            defaults["rate"] = max(-10, min(10, int(data.get("rate", 0))))
-            defaults["volume"] = max(0, min(100, int(data.get("volume", 100))))
+            if isinstance(data, dict):
+                defaults["voice"] = str(data.get("voice", ""))
+                defaults["rate"] = max(-10, min(10, int(data.get("rate", 0))))
+                defaults["volume"] = max(0, min(100, int(data.get("volume", 100))))
+                wake = " ".join(str(data.get("wake_word") or "Алекс").split()).strip()[:40]
+                defaults["wake_word"] = wake or "Алекс"
+                defaults["timeout"] = max(4, min(20, int(data.get("timeout", 8))))
+                defaults["sensitivity"] = max(0, min(100, int(data.get("sensitivity", 60))))
+                defaults["speak_confirmations"] = bool(data.get("speak_confirmations", True))
     except Exception:
         pass
     return defaults
 
 
 def save_voice_settings(settings):
-    VOICE_SETTINGS_PATH.write_text(
-        json.dumps(settings, ensure_ascii=False, indent=2),
-        encoding="utf-8"
-    )
+    safe = load_voice_settings()
+    safe["voice"] = str(settings.get("voice", safe["voice"]))
+    safe["rate"] = max(-10, min(10, int(settings.get("rate", safe["rate"]))))
+    safe["volume"] = max(0, min(100, int(settings.get("volume", safe["volume"]))))
+    safe["wake_word"] = " ".join(str(settings.get("wake_word") or safe["wake_word"]).split()).strip()[:40] or "Алекс"
+    safe["timeout"] = max(4, min(20, int(settings.get("timeout", safe["timeout"]))))
+    safe["sensitivity"] = max(0, min(100, int(settings.get("sensitivity", safe["sensitivity"]))))
+    safe["speak_confirmations"] = bool(settings.get("speak_confirmations", safe["speak_confirmations"]))
+    _write_json_atomically(VOICE_SETTINGS_PATH, safe)
+    return safe
 
 
 __all__ = [
