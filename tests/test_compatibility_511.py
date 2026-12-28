@@ -215,7 +215,10 @@ class Compatibility511Tests(unittest.TestCase):
         spec = (ROOT / "MyAIAssistant_v5_2_0_modular.spec").read_text(encoding="utf-8")
         self.assertIn('#define MyAppExeName "MyAIAssistant.exe"', iss)
         self.assertIn('{{B1A74F2C-9C3E-4E4C-9C1D-4C4E4C9A4900}', iss)
-        self.assertIn(r"..\dist_6_0_0_alpha1\MyAIAssistant\*", iss)
+        from myai.version import APP_VERSION
+        slug = APP_VERSION.replace(".", "_").replace("-", "_")
+        self.assertIn(rf"..\dist_{slug}\MyAIAssistant\*", iss)
+        self.assertIn(f"MyAIAssistant_Setup_{APP_VERSION}", iss)
         self.assertIn("name='MyAIAssistant'", spec)
         self.assertIn("name='MyAIAssistant'", spec.split("coll = COLLECT")[1])
         self.assertIn("assets/alex.ico", spec)
