@@ -45,6 +45,7 @@ from ..config import (
     save_voice_settings,
 )
 from ..core.backup import create_data_backup
+from ..core import backup_schedule
 from ..core.chat_archive import export_conversation_archive, parse_conversation_archive
 from ..core.chat_export import format_conversation_markdown
 from ..core.database import Database
@@ -92,6 +93,7 @@ ACTIVE_STREAMS = {}
 TTS_PROCESS = None
 VOICE_PENDING = None  # Одноразовое голосовое подтверждение (только безопасные домены HA)
 WAKE_LISTENER = None  # Локальный режим пробуждения по ключевому слову (по кнопке пользователя)
+AUTO_BACKUP_STATUS = {"created": False, "reason": "not_started"}
 TASKS_PATH = DATA_DIR / "tasks.json"
 INTEGRATIONS_PATH = DATA_DIR / "integrations.json"
 SCREENSHOTS_DIR = DATA_DIR / "Screenshots"
@@ -1030,6 +1032,16 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if path == "/api/files":
             self._json(200, {"files": user_files()})
             return
+        if path == "/api/backups":
+            try:
+                self._json(200, {
+                    "settings": backup_schedule.load_backup_settings(),
+                    "backups": backup_schedule.list_backups(),
+                    "auto_status": AUTO_BACKUP_STATUS,
+                })
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
         if path == "/api/tasks":
             self._json(200, {"tasks": load_tasks()})
             return
@@ -1249,11 +1261,54 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if path == "/api/backup":
             try:
                 path_out = create_data_backup()
+                backup_schedule.rotate_backups()
                 self._json(200, {
                     "path": str(path_out),
                     "name": path_out.name,
                     "size_kb": round(path_out.stat().st_size / 1024, 1),
+                    "backups": backup_schedule.list_backups(),
                 })
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/backups/settings":
+            try:
+                settings = backup_schedule.save_backup_settings(body)
+                if "run_now" in body and body["run_now"]:
+                    backup_schedule.maybe_auto_backup()
+                self._json(200, {
+                    "settings": settings,
+                    "backups": backup_schedule.list_backups(),
+                })
+            except (ValueError, TypeError) as exc:
+                self._json(400, {"error": str(exc)})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/backups/delete":
+            try:
+                backups = backup_schedule.delete_backup(str(body.get("name") or ""))
+                self._json(200, {"backups": backups})
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/backups/restore":
+            try:
+                if not bool(body.get("confirmed")):
+                    raise ValueError("Требуется явное подтверждение восстановления")
+                result = backup_schedule.restore_with_safety(str(body.get("name") or ""))
+                self._json(200, {
+                    **result,
+                    "settings": backup_schedule.load_backup_settings(),
+                    "backups": backup_schedule.list_backups(),
+                })
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
             except Exception as exc:
                 self._json(500, {"error": str(exc)})
             return
@@ -1839,12 +1894,17 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
 
 def main():
-    global TOKEN
+    global TOKEN, AUTO_BACKUP_STATUS
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--token", required=True)
     args = parser.parse_args()
     TOKEN = args.token
+
+    try:
+        AUTO_BACKUP_STATUS = backup_schedule.maybe_auto_backup()
+    except Exception as exc:
+        AUTO_BACKUP_STATUS = {"created": False, "reason": f"error: {exc}"}
 
     if psutil is not None:
         psutil.cpu_percent(interval=0.05)  # инициализация счётчика

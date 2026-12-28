@@ -75,6 +75,11 @@ export interface ToolsInfo {
   version: string; capabilities: string;
   backups: { name: string; size_kb: number; modified: string }[];
 }
+export interface BackupSettings {
+  auto_enabled: boolean;
+  interval_hours: number;
+  keep_count: number;
+}
 export interface UpdateInfo {
   current: string;
   release: { tag: string; name: string; html_url: string } | null;
