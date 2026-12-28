@@ -93,7 +93,12 @@ export interface SSEEvent {
 let bridgePromise: Promise<BridgeInfo> | null = null;
 
 export function connectBridge(): Promise<BridgeInfo> {
-  if (!bridgePromise) bridgePromise = invoke<BridgeInfo>("start_bridge");
+  if (!bridgePromise) {
+    bridgePromise = invoke<BridgeInfo>("start_bridge").catch((err) => {
+      bridgePromise = null;
+      throw err;
+    });
+  }
   return bridgePromise;
 }
 
@@ -109,9 +114,17 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   const b = await connectBridge();
   const res = await fetch(`http://127.0.0.1:${b.port}${path}`, {
     ...options,
+    signal: options.signal ?? AbortSignal.timeout(15000),
     headers: { "X-Bridge-Token": b.token, ...(options.headers || {}) },
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const body = await res.json() as { error?: string };
+      if (body.error) detail = body.error;
+    } catch { /* keep status */ }
+    throw new Error(detail);
+  }
   return (await res.json()) as T;
 }
 
@@ -136,7 +149,15 @@ export async function streamChat(
     headers: { "X-Bridge-Token": b.token, "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const body = await res.json() as { error?: string };
+      if (body.error) detail = body.error;
+    } catch { /* keep status */ }
+    throw new Error(detail);
+  }
+  if (!res.body) throw new Error("Пустой поток ответа");
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";

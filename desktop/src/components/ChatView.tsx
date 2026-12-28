@@ -37,17 +37,21 @@ export function ChatView() {
   const [actionNotice, setActionNotice] = useState("");
   const [haProposal, setHaProposal] = useState<HAProposal | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const promptBusyRef = useRef(false);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, streamingText, notice, attachments]);
 
   const submit = () => {
     const text = input.trim();
-    if (!text || generating) return;
+    if (!text || generating || promptBusyRef.current) return;
     setInput("");
     void handlePrompt(text);
   };
 
   const handlePrompt = async (text: string) => {
+    if (promptBusyRef.current) return;
+    promptBusyRef.current = true;
+    try {
     try {
       const plan = await postJson<FilePlan>("/api/files/plan", { message: text });
       if (plan.command === "read") {
@@ -180,6 +184,9 @@ export function ChatView() {
       }
     }
     await sendMessage(text);
+    } finally {
+      promptBusyRef.current = false;
+    }
   };
 
   const confirmSystemAction = async (confirmed: boolean) => {

@@ -72,6 +72,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const generatingRef = useRef(false);
   const convIdRef = useRef<string | null>(null);
+  const settingsRef = useRef<{ speak_confirmations?: boolean } | null>(null);
 
   useEffect(() => {
     document.documentElement.dataset.env = env;
@@ -102,6 +103,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const refreshModelSelection = useCallback(async () => {
     try {
       const data = await apiFetch<SettingsData>("/api/settings");
+      settingsRef.current = data.voice;
       const provider = data.model.provider || "ollama";
       setCurrentProvider(provider);
       setCurrentModelState(
@@ -119,30 +121,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let alive = true;
+    let timer: number | null = null;
     (async () => {
       try {
         const status = await enableAcrylic();
-        if (alive) {
-          document.documentElement.dataset.acrylic = status;
-        }
+        if (alive) document.documentElement.dataset.acrylic = status;
       } catch (err) { console.error("[acrylic]", err); }
       try {
         await connectBridge();
         if (!alive) return;
         setBridgeReady(true);
         await Promise.all([refreshDashboard(), refreshModelSelection()]);
+        if (!alive) return;
         const checkDue = async () => {
+          if (generatingRef.current) return;
           try {
             const due = await apiFetch<{ due: { id: string; text: string }[] }>("/api/reminders/due?mark=1");
+            if (!alive) return;
             for (const item of due.due) {
               setNotice(`⏰ Напоминание: ${item.text}`);
-              void postJson("/api/voice/speak", { text: `Напоминание: ${item.text}` }).catch(() => {});
+              if (settingsRef.current?.speak_confirmations !== false) {
+                void postJson("/api/voice/speak", { text: `Напоминание: ${item.text}` }).catch(() => {});
+              }
             }
           } catch (err) { console.error("[reminders]", err); }
         };
         void checkDue();
-        const timer = window.setInterval(() => { void refreshDashboard(); void checkDue(); }, 4000);
-        return () => window.clearInterval(timer);
+        timer = window.setInterval(() => {
+          if (!alive || generatingRef.current) return;
+          void refreshDashboard();
+          void checkDue();
+        }, 8000);
       } catch (err) {
         console.error("[myai-bridge]", err);
         if (alive) setBridgeError(true);
@@ -152,7 +161,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (e.altKey && e.key.toLowerCase() === "t") toggleEnv();
     };
     window.addEventListener("keydown", onKey);
-    return () => { alive = false; window.removeEventListener("keydown", onKey); };
+    return () => {
+      alive = false;
+      if (timer !== null) window.clearInterval(timer);
+      window.removeEventListener("keydown", onKey);
+    };
   }, [refreshDashboard, refreshModelSelection, toggleEnv]);
 
   const selectNav = useCallback((label: string) => setNavLabel(label), []);
