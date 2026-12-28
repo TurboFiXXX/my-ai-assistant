@@ -72,7 +72,7 @@ from ..core.ollama import (
 )
 from ..core import model_providers as cloud
 from ..core.secrets_store import delete_api_key, load_api_key, save_api_key
-from ..core.voice import prepare_speech
+from ..core.voice import has_wake_word, prepare_speech, strip_wake_word, voice_confirm_kind
 
 try:
     import psutil
@@ -85,6 +85,7 @@ STARTED_AT = time.time()
 GPU_CACHE = {"time": 0.0, "value": None}
 ACTIVE_STREAMS = {}
 TTS_PROCESS = None
+VOICE_PENDING = None  # Одноразовое голосовое подтверждение (только безопасные домены HA)
 TASKS_PATH = DATA_DIR / "tasks.json"
 INTEGRATIONS_PATH = DATA_DIR / "integrations.json"
 SCREENSHOTS_DIR = DATA_DIR / "Screenshots"
@@ -685,6 +686,88 @@ def transcribe_voice(timeout=8):
         return {"text": final, "error": ""}
 
 
+VOICE_SAFE_DOMAINS = {"switch", "light", "fan", "cover", "input_boolean", "scene", "script"}
+
+
+def handle_voice_command(timeout=8, name=None):
+    """Голосовая команда с коротким голосовым переспросом и подтверждением.
+
+    Требования:
+    - ключевое слово активации («Алекс») в первой фразе;
+    - только безопасные домены HA (не lock, не запуск программ, не файлы);
+    - подтверждение отдельной фразой «да» с одноразовым токеном (120 сек).
+    """
+    global VOICE_PENDING
+    if name is None:
+        name = load_personality_settings().get("name", "Алекс")
+    transcript = transcribe_voice(timeout=timeout)
+    text = transcript.get("text", "")
+    if transcript.get("error"):
+        return {"heard": text, "error": transcript["error"]}
+    if not text:
+        return {"heard": "", "status": "silence"}
+
+    # Шаг 2: ожидаем короткий ответ «да»/«нет» на переспрос.
+    if VOICE_PENDING is not None:
+        answer = voice_confirm_kind(text) or ("yes" if has_wake_word(text, name) and "да" in text.casefold() else None)
+        if answer == "yes":
+            pending = VOICE_PENDING
+            VOICE_PENDING = None
+            if time.time() - pending["at"] > 120:
+                return {"heard": text, "status": "expired", "spoken": "Срок подтверждения истёк."}
+            try:
+                result = ha.execute_action(load_integrations(), pending["token"], confirmed=True)
+            except Exception as exc:
+                return {"heard": text, "status": "failed", "spoken": "Не удалось выполнить команду.", "error": str(exc)}
+            spoken = f"Готово. {pending['friendly']} — {pending['action_label']}."
+            return {"heard": text, "status": "executed", "spoken": spoken, "result": result}
+        if answer == "no":
+            VOICE_PENDING = None
+            return {"heard": text, "status": "cancelled", "spoken": "Отменил."}
+        VOICE_PENDING = None
+        return {"heard": text, "status": "unclear", "spoken": "Не расслышал подтверждения. Команда отменена."}
+
+    # Шаг 1: ключевое слово + команда управления из whitelist.
+    if not has_wake_word(text, name):
+        return {"heard": text, "status": "ignored", "text": text}
+    clean = strip_wake_word(text, name)
+    if not clean or homeassistant_status()["configured"] is False:
+        return {"heard": text, "status": "ignored", "text": text}
+    try:
+        parsed = ha.parse_chat_command(clean, load_integrations())
+    except ValueError:
+        return {"heard": text, "status": "ignored", "text": text}
+    if not parsed:
+        return {"heard": text, "status": "ignored", "text": text}
+    entity_id, action = parsed
+    domain = entity_id.split(".", 1)[0]
+    if domain not in VOICE_SAFE_DOMAINS:
+        return {
+            "heard": text, "status": "needs_button", "text": text,
+            "spoken": "Эту команду подтверди кнопкой в окне проверки.",
+        }
+    proposal = ha.propose_action(load_integrations(), entity_id, action)
+    friendly = entity_id
+    try:
+        states = ha._request(load_integrations(), "/api/states")
+        for row in states:
+            if row.get("entity_id") == entity_id:
+                friendly = (row.get("attributes") or {}).get("friendly_name") or entity_id
+                break
+    except Exception:
+        pass
+    action_labels = {
+        "turn_on": "включена", "turn_off": "выключена", "toggle": "переключена",
+        "open_cover": "открыта", "close_cover": "закрыта", "stop_cover": "остановлена",
+    }
+    VOICE_PENDING = {
+        "token": proposal["approve_token"], "at": time.time(),
+        "friendly": friendly, "action_label": action_labels.get(action, "выполнена"),
+    }
+    spoken = f"{friendly} — {action_labels.get(action, 'выполнить')}? Скажи «да»."
+    return {"heard": text, "status": "confirm", "spoken": spoken, "proposal": proposal}
+
+
 def pick_files():
     """Нативный диалог выбора файлов; выбранные копируются в USER_FILES_DIR."""
     import shutil
@@ -1268,6 +1351,13 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._json(500, {"error": str(exc)})
             return
 
+        if path == "/api/voice/command":
+            try:
+                self._json(200, handle_voice_command())
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+
         if path == "/api/chat/stop":
             conv_id = str(body.get("conversation_id") or "")
             stop_event = ACTIVE_STREAMS.get(conv_id)
@@ -1284,6 +1374,24 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if len(prompt) > 20000:
                 self._json(400, {"error": "Сообщение слишком длинное"})
                 return
+            if re.match(
+                r"(?i)^(?:включи|выключи|переключи|зажги|погаси|открой|закрой|подними|опусти|заблокируй|разблокируй|останови)\b",
+                prompt,
+            ) and homeassistant_status()["configured"]:
+                try:
+                    integrations = load_integrations()
+                    parsed = ha.parse_chat_command(prompt, integrations)
+                    if parsed:
+                        entity_id, action = parsed
+                        proposal = ha.propose_action(integrations, entity_id, action)
+                        self._json(200, {"ha_proposal": proposal})
+                        return
+                except ValueError as exc:
+                    self._json(200, {"ha_error": str(exc)})
+                    return
+                except Exception as exc:
+                    self._json(500, {"error": str(exc)})
+                    return
             if re.match(
                 r"(?i)^(?:открой\s+(?:сайт|ссылку|папку|диспетчер\s+задач|программу|приложение)|запусти\s+(?:программу|приложение))\b",
                 prompt,

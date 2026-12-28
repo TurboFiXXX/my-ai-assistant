@@ -129,6 +129,84 @@ def list_entities(integrations):
     return {"connected": True, "entities": entities, "allowed": allowed}
 
 
+def parse_chat_command(text, integrations):
+    """Разбирает команду управления умным домом из чата.
+
+    Возвращает (entity_id, action) только если сущность входит в whitelist
+    и действие разрешено SERVICE_MAP. Иначе выбрасывает ValueError с понятной
+    причиной. Произвольные сервисы, шаблоны и автоматизации не поддерживаются.
+    """
+    from .semantic import semantic_similarity, word_set
+
+    raw = " ".join(str(text or "").split()).strip()
+    if not raw:
+        return None
+    lower = raw.casefold()
+    intent_patterns = (
+        (r"(?i)^(?:включи|включить|зажги|зажечь)\b", "turn_on"),
+        (r"(?i)^(?:выключи|выключить|погаси|погасить)\b", "turn_off"),
+        (r"(?i)^(?:переключи|переключить)\b", "toggle"),
+        (r"(?i)^(?:открой|открыть|подними|поднять)\b", "open_cover"),
+        (r"(?i)^(?:закрой|закрыть|опусти|опустить)\b", "close_cover"),
+        (r"(?i)^(?:останови|остановить)\s+(?:шторы|жалюзи|ворота)\b", "stop_cover"),
+        (r"(?i)^(?:заблокируй|заблокировать|запри|запереть)\b", "lock"),
+        (r"(?i)^(?:разблокируй|разблокировать|отпри|отпереть)\b", "unlock"),
+    )
+    action = None
+    for pattern, mapped in intent_patterns:
+        if re.search(pattern, raw):
+            action = mapped
+            break
+    if action is None:
+        return None
+    # «открой дверь» / «запри дверь» для домена lock
+    if action == "open_cover" and re.search(r"(?i)\b(?:двер[ьи]|зам[око]|ворота)\b", raw):
+        action = "unlock"
+    elif action == "close_cover" and re.search(r"(?i)\b(?:двер[ьи]|зам[око]|ворота)\b", raw):
+        action = "lock"
+
+    url, _, allowed = _load_config(integrations)
+    if not url:
+        raise ValueError("Home Assistant не настроен")
+    if not allowed:
+        raise ValueError("Нет разрешённых к управлению сущностей Home Assistant")
+    try:
+        states = _request(integrations, "/api/states")
+    except Exception as exc:
+        audit("ha_chat_states_failed", error=str(exc))
+        raise ValueError("Не удалось получить список сущностей Home Assistant") from exc
+
+    target_words = word_set(raw)
+    candidates = []
+    for row in states:
+        eid = str(row.get("entity_id") or "")
+        if eid not in allowed or not ENTITY_ID_RE.fullmatch(eid):
+            continue
+        domain = eid.split(".", 1)[0]
+        if domain not in SERVICE_MAP or action not in SERVICE_MAP[domain]:
+            continue
+        name = str((row.get("attributes") or {}).get("friendly_name") or eid)
+        score = semantic_similarity(raw, name)
+        name_words = word_set(name)
+        # Устойчивость к падежам («лампу» ↔ «Лампа»): сравниваем корни от 4 символов.
+        stems_a = {w[:4] for w in target_words if len(w) >= 4}
+        stems_b = {w[:4] for w in name_words if len(w) >= 4}
+        overlap = len(target_words & name_words) + len(stems_a & stems_b)
+        if eid.casefold() in lower or name.casefold() in lower:
+            score += 1.0
+        if overlap:
+            score += 0.30 * min(overlap, 3)
+        if score > 0.20:
+            candidates.append((score, eid, action))
+    if not candidates:
+        raise ValueError(
+            "Команда не соответствует ни одной разрешённой сущности Home Assistant. "
+            "Проверьте whitelist на экране «Home Assistant»."
+        )
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    return candidates[0][1], candidates[0][2]
+
+
 def propose_action(integrations, entity_id, action):
     """Создаёт Pending-предложение; Return: dict с approve_token и описанием."""
     entity_id = str(entity_id or "").strip()

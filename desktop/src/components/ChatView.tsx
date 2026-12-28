@@ -9,6 +9,9 @@ import { ScreenHeader } from "./ScreenHeader";
 interface SystemActionProposal {
   approve_token: string; kind: string; summary: string; target: string; expires_in: number;
 }
+interface HAProposal {
+  approve_token: string; entity_id: string; action: string; service: string; summary: string; expires_in: number;
+}
 
 const SUGGESTIONS = [
   "Привет! Расскажи коротко, что ты умеешь.",
@@ -32,6 +35,7 @@ export function ChatView() {
   const [fileNotice, setFileNotice] = useState("");
   const [actionProposal, setActionProposal] = useState<SystemActionProposal | null>(null);
   const [actionNotice, setActionNotice] = useState("");
+  const [haProposal, setHaProposal] = useState<HAProposal | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, streamingText, notice, attachments]);
@@ -92,6 +96,29 @@ export function ChatView() {
         return;
       }
     } catch (err) { console.error("[files/plan]", err); }
+    if (/^(?:включи|выключи|переключи|зажги|погаси|открой|закрой|подними|опусти|заблокируй|разблокируй|останови)\b/i.test(text)) {
+      try {
+        const result = await apiFetch<{ ha_proposal?: HAProposal; ha_error?: string; error?: string }>(
+          "/api/chat",
+          { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text }) },
+        );
+        if (result.ha_proposal) {
+          setHaProposal(result.ha_proposal);
+          return;
+        }
+        if (result.ha_error || result.error) {
+          setMessages((prev) => [
+            ...prev, { role: "user", content: text },
+            { role: "assistant", content: `⚠️ ${result.ha_error || result.error}` },
+          ]);
+          return;
+        }
+      } catch (err) {
+        const errText = err instanceof Error ? err.message : String(err);
+        setMessages((prev) => [...prev, { role: "user", content: text }, { role: "assistant", content: `⚠️ ${errText}` }]);
+        return;
+      }
+    }
     if (/^(?:открой\s+(?:сайт|ссылку|папку|диспетчер\s+задач|программу|приложение)|запусти\s+(?:программу|приложение))\b/i.test(text)) {
       try {
         const result = await apiFetch<{ action_proposal?: SystemActionProposal; error?: string }>(
@@ -126,6 +153,21 @@ export function ChatView() {
       setActionNotice(`⚠️ ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setActionProposal(null);
+      setTimeout(() => setActionNotice(""), 3000);
+    }
+  };
+
+  const confirmHaAction = async (confirmed: boolean) => {
+    if (!haProposal) return;
+    try {
+      const res = await postJson<{ ok: boolean; service?: string }>("/api/homeassistant/execute", {
+        approve_token: haProposal.approve_token, confirmed,
+      });
+      setActionNotice(confirmed ? `✓ Выполнено ${res.service || haProposal.service}` : "Команда отменена");
+    } catch (err) {
+      setActionNotice(`⚠️ ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setHaProposal(null);
       setTimeout(() => setActionNotice(""), 3000);
     }
   };
@@ -248,6 +290,26 @@ export function ChatView() {
         </div>
       )}
 
+      {haProposal && (
+        <div className="overlay">
+          <div className="glass overlay-card" style={{ width: 520 }}>
+            <div className="card-title" style={{ marginBottom: 10 }}>
+              <Icon name="pulse" />Подтверждение команды Home Assistant
+            </div>
+            <div className="diag-desc" style={{ marginBottom: 8 }}>
+              <b>{haProposal.service}</b> · {haProposal.entity_id}
+            </div>
+            <div className="form-note" style={{ marginBottom: 14 }}>
+              Сущность разрешена вами в whitelist. Действие будет записано в локальный журнал аудита ha_audit.jsonl. Срок токена — {haProposal.expires_in} сек.
+            </div>
+            <div style={{ display: "flex", gap: 9, justifyContent: "flex-end" }}>
+              <button className="action-btn" onClick={() => void confirmHaAction(false)}>Отменить</button>
+              <button className="action-btn" onClick={() => void confirmHaAction(true)}>Подтвердить и выполнить</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {actionProposal && (
         <div className="overlay">
           <div className="glass overlay-card" style={{ width: 520 }}>
@@ -316,10 +378,20 @@ export function ChatView() {
         <textarea id="chatInput" rows={1} placeholder="Спросите что угодно..."
           value={input} onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }} />
-        <button className="icon-btn" title="Голосовой ввод" onClick={async () => {
+        <button className="icon-btn" title="Голосовой ввод: «Алекс, включи свет» → «да»" onClick={async () => {
           try {
-            const res = await postJson<{ text: string }>("/api/voice/transcribe", {});
-            if (res.text) setInput((prev) => (prev ? prev + " " : "") + res.text);
+            const res = await postJson<{
+              heard?: string; status?: string; text?: string; spoken?: string; error?: string;
+            }>("/api/voice/command", {});
+            if (res.spoken) {
+              await postJson("/api/voice/speak", { text: res.spoken }).catch(console.error);
+              setActionNotice(res.spoken);
+              setTimeout(() => setActionNotice(""), 4000);
+            }
+            if (res.error) setActionNotice(`⚠️ ${res.error}`);
+            if (res.status === "ignored" && res.text) {
+              setInput((prev) => (prev ? prev + " " : "") + res.text);
+            }
           } catch (err) { console.error(err); }
         }}><Icon name="mic" /></button>
         <button className="send-btn" id="chatSend" title="Отправить" onClick={submit}

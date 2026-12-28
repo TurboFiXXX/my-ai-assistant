@@ -62,3 +62,41 @@ def build_speak_script(text, voice="", rate=0, volume=100):
 def prepare_speech(text, voice="", rate=0, volume=100):
     """Возвращает команду запуска озвучивания и объект процесса (ещё не запущенный)."""
     return _POWERSHELL + [build_speak_script(text, voice, rate, volume)]
+
+
+def has_wake_word(text, name="Алекс"):
+    """Проверяет наличие ключевого слова активации в распознанной фразе."""
+    value = " ".join(str(text or "").casefold().split())
+    wake = " ".join(str(name or "Алекс").casefold().split())
+    return bool(wake) and wake in value
+
+
+def strip_wake_word(text, name="Алекс"):
+    """Удаляет ключевое слово из начала или конца фразы."""
+    value = " ".join(str(text or "").split())
+    wake = " ".join(str(name or "Алекс").split())
+    if not wake:
+        return value
+    low = value.casefold()
+    wake_low = wake.casefold()
+    for sep in (", ", ",", " "):
+        prefix = wake_low + sep
+        if low.startswith(prefix):
+            return value[len(prefix):].strip(" ,.!?")
+    if low.endswith(" " + wake_low):
+        return value[:-(len(wake) + 1)].strip(" ,.!?")
+    return value
+
+
+def voice_confirm_kind(text):
+    """Классифицирует короткий голосовой ответ на переспрос: yes/no/None."""
+    value = " ".join(str(text or "").casefold().split())
+    if not value:
+        return None
+    yes = ("да", "да да", "подтверждаю", "подтверди", "согласен", "согласна", "выполни", "ок", "окей", "хорошо", "yes")
+    no = ("нет", "не надо", "отмена", "отмени", "откажись", "не выполняй", "no")
+    if value in yes or any(value.startswith(word + " ") or value.endswith(" " + word) for word in yes if len(word) > 2):
+        return "yes"
+    if value in no or any(value.startswith(word + " ") or value.endswith(" " + word) for word in no if len(word) > 2):
+        return "no"
+    return None
