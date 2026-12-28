@@ -13,7 +13,7 @@ function StatusRow({ ok, label, value }: { ok: boolean; label: string; value: st
 }
 
 export function RightColumn() {
-  const { dashboard, bridgeError, currentModel, showView, selectNav, startNewChat } = useApp();
+  const { dashboard, bridgeError, currentModel, currentProvider, showView, selectNav, startNewChat } = useApp();
   const [shotText, setShotText] = useState("");
 
   const s = dashboard?.system;
@@ -42,7 +42,8 @@ export function RightColumn() {
         <div className="card-title"><Icon name="pulse" />Состояние системы</div>
         <div className="status-list">
           <StatusRow ok={ollamaOk} label="Ollama" value={ollamaOk ? "Работает" : bridgeError ? "Нет связи" : "Не запущена"} />
-          <StatusRow ok={ollamaOk && Boolean(dashboard?.ollama.model_present)} label="Модель" value={currentModel} />
+          <StatusRow ok={currentProvider === "openai_compatible" || (ollamaOk && Boolean(dashboard?.ollama.model_present))}
+            label="Модель" value={currentProvider === "openai_compatible" ? `${currentModel} · API` : currentModel} />
           <StatusRow ok={dbOk} label="База данных" value={dbOk ? `SQLite (${d?.conversations ?? 0} чатов)` : "Ошибка SQLite"} />
           <StatusRow ok={memOk} label="Память" value={memOk ? `Активна · ${dashboard?.memory.count ?? 0}` : "—"} />
         </div>

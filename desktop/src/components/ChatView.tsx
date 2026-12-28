@@ -14,7 +14,7 @@ const SUGGESTIONS = [
 
 export function ChatView() {
   const {
-    messages, streamingText, notice, generating, currentModel, chatTitle,
+    messages, streamingText, notice, generating, currentModel, currentProvider, chatTitle,
     activeConversationId, attachments, setAttachments, attachFiles,
     sendMessage, stopGeneration, startNewChat, showView, selectNav,
     setMessages, setGenerating, setStreamingText, setActiveConversationId, setChatTitle,
@@ -53,7 +53,7 @@ export function ChatView() {
         let proposed = "";
         try {
           await streamChat(
-            { message: text, conversation_id: activeConversationId, model: currentModel },
+            { message: text, conversation_id: activeConversationId, model: currentModel, provider: currentProvider },
             (evt) => {
               if (evt.delta) { proposed += evt.delta; setStreamingText(proposed); }
               if (evt.done && evt.conversation_id) {
@@ -108,7 +108,7 @@ export function ChatView() {
 
   return (
     <div className="view" id="chatView">
-      <ScreenHeader title={chatTitle} pill={currentModel}>
+      <ScreenHeader title={chatTitle} pill={currentProvider === "openai_compatible" ? `${currentModel} · API` : currentModel}>
         <button className="back-btn" title="Все диалоги"
           onClick={() => { selectNav("Диалоги"); showView("history"); }}><Icon name="chat" /></button>
         {activeConversationId && (
@@ -139,7 +139,7 @@ export function ChatView() {
           <div className="welcome">
             <div className="orb" style={{ width: 104, height: 104 }} />
             <h2>Я — Алекс 👋</h2>
-            <p>Локальный ИИ на базе {currentModel}. Диалоги и память сохраняются автоматически.</p>
+            <p>{currentProvider === "openai_compatible" ? "Облачная модель" : "Локальный ИИ"} на базе {currentModel}. Диалоги и память сохраняются автоматически.</p>
             <div className="suggestions">
               {SUGGESTIONS.map((s, i) => (
                 <button className="suggestion" key={s} onClick={() => void handlePrompt(s)}>

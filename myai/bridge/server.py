@@ -29,6 +29,7 @@ from ..config import (
     USER_FILES_DIR,
     vosk_model_candidates,
     build_system_prompt,
+    load_cloud_settings,
     load_generation_settings,
     load_model_settings,
     load_personality_settings,
@@ -36,6 +37,7 @@ from ..config import (
     load_voice_settings,
     save_generation_settings,
     save_model_settings,
+    save_provider_settings,
     save_personality_settings,
     save_theme_setting,
     save_voice_settings,
@@ -64,6 +66,8 @@ from ..core.ollama import (
     parse_auto_memory_response,
     read_error_message,
 )
+from ..core import model_providers as cloud
+from ..core.secrets_store import delete_api_key, load_api_key, save_api_key
 from ..core.voice import prepare_speech
 
 try:
@@ -312,8 +316,23 @@ def read_settings():
             models = fetch_models(OLLAMA_URL, timeout=2)
         except Exception:
             models = []
+    cloud_settings = load_cloud_settings()
+    try:
+        has_key = bool(load_api_key())
+        key_error = ""
+    except Exception as exc:
+        has_key = False
+        key_error = str(exc)
     return {
         "model": load_model_settings(),
+        "cloud": {
+            "provider": cloud_settings.get("provider", "openai_compatible"),
+            "service": cloud_settings.get("service", "openai"),
+            "base_url": cloud_settings.get("base_url", "https://api.openai.com/v1"),
+            "model": cloud_settings.get("model", "gpt-4.1-mini"),
+            "has_key": has_key,
+            "key_error": key_error,
+        },
         "generation": load_generation_settings(),
         "personality": load_personality_settings(),
         "theme": load_theme_setting(),
@@ -324,12 +343,37 @@ def read_settings():
 
 
 def apply_settings(body):
+    cloud_patch = body.get("cloud") if isinstance(body.get("cloud"), dict) else {}
+    if "api_key" in cloud_patch:
+        raw_key = str(cloud_patch["api_key"] or "").strip()
+        if raw_key:
+            save_api_key(raw_key)
+    elif "clear_key" in cloud_patch and cloud_patch["clear_key"]:
+        delete_api_key()
+
     if "model" in body and isinstance(body["model"], dict):
         m = body["model"]
-        save_model_settings({
-            "provider": "ollama",
+        provider = m.get("provider")
+        if provider not in ("ollama", "openai_compatible"):
+            provider = "ollama"
+        model_settings = {
+            "provider": provider,
             "local_model": str(m.get("local_model") or DEFAULT_MODEL),
-        })
+        }
+        if provider == "openai_compatible" or cloud_patch:
+            incoming = dict(load_cloud_settings())
+            for key in ("service", "base_url", "model"):
+                if key in cloud_patch and str(cloud_patch[key] or "").strip():
+                    incoming[key] = str(cloud_patch[key]).strip()
+            if "base_url" in incoming:
+                incoming["base_url"] = cloud.normalize_api_base_url(incoming["base_url"])
+            if "model" in m and str(m["model"] or "").strip():
+                incoming["model"] = str(m["model"]).strip()
+            if provider == "openai_compatible" and not load_api_key():
+                raise ValueError("Добавь API-ключ перед выбором облачной модели.")
+            save_provider_settings(incoming, model_settings)
+        else:
+            save_model_settings(model_settings)
     if "generation" in body and isinstance(body["generation"], dict):
         g = body["generation"]
         clean = {}
@@ -395,20 +439,36 @@ def resolve_attachment(name):
     return path
 
 
-def run_auto_memory(model, user_text):
+def run_auto_memory(model, user_text, provider=None):
     """Асинхронное извлечение устойчивых фактов по логике AutoMemoryWorker."""
     try:
         instruction = AUTO_MEMORY_INSTRUCTION + user_text[:3000]
-        request = build_chat_request(
-            model,
-            [{"role": "user", "content": instruction}],
-            stream=False,
-            options={"temperature": 0.1},
-            fmt="json",
-        )
-        with open_chat_response(request, timeout=120) as response:
-            result = json.loads(response.read().decode("utf-8"))
-        memories = parse_auto_memory_response(result.get("message", {}).get("content", "{}"))
+        if provider == "openai_compatible":
+            settings = dict(load_cloud_settings())
+            settings["provider"] = "openai_compatible"
+            settings["model"] = model
+            request = cloud.build_cloud_request(
+                settings, load_api_key(),
+                [{"role": "user", "content": instruction}],
+                stream=False,
+                generation_settings={"temperature": 0.1, "top_p": 0.9, "max_tokens": 512},
+            )
+            with cloud.open_cloud_request(request, timeout=120) as response:
+                result = json.loads(response.read().decode("utf-8"))
+            choices = result.get("choices") or []
+            content = choices[0].get("message", {}).get("content", "{}") if choices else "{}"
+        else:
+            request = build_chat_request(
+                model,
+                [{"role": "user", "content": instruction}],
+                stream=False,
+                options={"temperature": 0.1},
+                fmt="json",
+            )
+            with open_chat_response(request, timeout=120) as response:
+                result = json.loads(response.read().decode("utf-8"))
+            content = result.get("message", {}).get("content", "{}")
+        memories = parse_auto_memory_response(content)
         if memories:
             db = Database(DB_PATH)
             return db.upsert_auto_memories(memories)
@@ -866,8 +926,34 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if path == "/api/settings":
             try:
                 self._json(200, apply_settings(body))
+            except (ValueError, RuntimeError) as exc:
+                self._json(400, {"error": str(exc)})
             except Exception as exc:
                 self._json(500, {"error": str(exc)})
+            return
+
+        if path == "/api/models/cloud":
+            action = str(body.get("action") or "list")
+            try:
+                settings = dict(load_cloud_settings())
+                patch = body.get("cloud") if isinstance(body.get("cloud"), dict) else {}
+                for key in ("service", "base_url", "model"):
+                    if key in patch and str(patch[key] or "").strip():
+                        settings[key] = str(patch[key]).strip()
+                settings["base_url"] = cloud.normalize_api_base_url(settings.get("base_url"))
+                key = str(patch.get("api_key") or "").strip() or load_api_key()
+                if not key:
+                    raise ValueError("API-ключ не сохранён. Добавь ключ перед запросом списка моделей.")
+                if action == "verify":
+                    cloud.verify_cloud_connection(settings, key, timeout=30)
+                    self._json(200, {"ok": True})
+                else:
+                    models = cloud.fetch_cloud_models(settings, key, timeout=30)
+                    self._json(200, {"models": models})
+            except (ValueError, RuntimeError) as exc:
+                self._json(400, {"error": str(exc)})
+            except Exception as exc:
+                self._json(502, {"error": str(exc)})
             return
 
         if path == "/api/tasks":
@@ -1139,7 +1225,26 @@ class BridgeHandler(BaseHTTPRequestHandler):
             self._json(404, {"error": "conversation not found"})
             return
 
-        model = str(body.get("model") or load_model_settings().get("local_model") or DEFAULT_MODEL)
+        model_settings = load_model_settings()
+        provider = str(body.get("provider") or model_settings.get("provider") or "ollama")
+        if provider not in ("ollama", "openai_compatible"):
+            provider = "ollama"
+        is_cloud = provider == "openai_compatible"
+        cloud_settings = dict(load_cloud_settings())
+        cloud_settings["provider"] = "openai_compatible"
+        if is_cloud:
+            model = str(body.get("model") or cloud_settings.get("model") or "").strip()
+            cloud_settings["model"] = model
+            try:
+                api_key = load_api_key()
+            except Exception as exc:
+                self._json(400, {"error": "Защищённое хранилище API-ключа недоступно:\n" + str(exc)})
+                return
+            if not api_key:
+                self._json(400, {"error": "API-ключ не сохранён. Открой раздел «Модели» и добавь ключ."})
+                return
+        else:
+            model = str(body.get("model") or model_settings.get("local_model") or DEFAULT_MODEL)
         raw_attachments = body.get("attachments") or []
         names = []
         items = []
@@ -1196,7 +1301,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     "done": True, "conversation_id": conv_id,
                     "title": db.get_conversation_title(conv_id),
                 })
-                threading.Thread(target=run_auto_memory, args=(model, prompt), daemon=True).start()
+                threading.Thread(target=run_auto_memory, args=(model, prompt, provider), daemon=True).start()
                 ACTIVE_STREAMS.pop(conv_id, None)
                 return
 
@@ -1212,26 +1317,44 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
         answer = ""
         completed = False
+        provider_label = "облачной модели" if is_cloud else "Ollama"
         try:
-            request = build_chat_request(model, messages, stream=True, options=options)
-            with open_chat_response(request, timeout=600) as response:
-                for raw_line in response:
-                    if stop_event.is_set():
-                        break
-                    if not raw_line.strip():
-                        continue
-                    item = json.loads(raw_line.decode("utf-8"))
-                    part = item.get("message", {}).get("content", "")
-                    if part:
-                        answer += part
-                        self._sse({"delta": part})
-                    if item.get("done") is True:
-                        completed = True
-                        break
+            if is_cloud:
+                request = cloud.build_cloud_request(
+                    cloud_settings, api_key, messages, stream=True,
+                    generation_settings=generation,
+                )
+                with cloud.open_cloud_request(request, timeout=600) as response:
+                    for raw_line in response:
+                        if stop_event.is_set():
+                            break
+                        part, done = cloud.cloud_stream_content(raw_line)
+                        if part:
+                            answer += part
+                            self._sse({"delta": part})
+                        if done:
+                            completed = True
+                            break
+            else:
+                request = build_chat_request(model, messages, stream=True, options=options)
+                with open_chat_response(request, timeout=600) as response:
+                    for raw_line in response:
+                        if stop_event.is_set():
+                            break
+                        if not raw_line.strip():
+                            continue
+                        item = json.loads(raw_line.decode("utf-8"))
+                        part = item.get("message", {}).get("content", "")
+                        if part:
+                            answer += part
+                            self._sse({"delta": part})
+                        if item.get("done") is True:
+                            completed = True
+                            break
             if stop_event.is_set():
                 self._sse({"stopped": True, "conversation_id": conv_id})
             elif not completed:
-                self._sse({"error": "Поток ответа Ollama завершился рано; частичный ответ не сохранён."})
+                self._sse({"error": f"Поток ответа {provider_label} завершился рано; частичный ответ не сохранён."})
             else:
                 db.save_message(conv_id, "assistant", answer)
                 self._sse({
@@ -1239,13 +1362,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     "conversation_id": conv_id,
                     "title": db.get_conversation_title(conv_id),
                 })
-                threading.Thread(target=run_auto_memory, args=(model, prompt), daemon=True).start()
+                threading.Thread(target=run_auto_memory, args=(model, prompt, provider), daemon=True).start()
         except urllib.error.HTTPError as exc:
             if not stop_event.is_set():
-                self._sse({"error": "Не удалось получить ответ от Ollama:\n" + read_error_message(exc)})
+                detail = cloud.parse_cloud_error(exc) if is_cloud else read_error_message(exc)
+                self._sse({"error": f"Не удалось получить ответ от {provider_label}:\n" + detail})
         except (OSError, ValueError, RuntimeError) as exc:
             if not stop_event.is_set():
-                self._sse({"error": "Не удалось получить ответ от Ollama:\n" + str(exc)})
+                self._sse({"error": f"Не удалось получить ответ от {provider_label}:\n" + str(exc)})
         finally:
             ACTIVE_STREAMS.pop(conv_id, None)
 
