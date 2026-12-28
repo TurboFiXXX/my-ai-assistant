@@ -96,6 +96,26 @@ export function ChatView() {
         return;
       }
     } catch (err) { console.error("[files/plan]", err); }
+    if (/^(?:напомни(?:\s+мне)?|поставь\s+напоминание)\s*[: ]/i.test(text)) {
+      try {
+        const result = await apiFetch<{ reminder_created?: boolean; message?: string; error?: string }>(
+          "/api/chat",
+          { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text }) },
+        );
+        if (result.reminder_created) {
+          setMessages((prev) => [...prev, { role: "user", content: text }, { role: "assistant", content: result.message || "Напоминание сохранено." }]);
+          return;
+        }
+        if (result.error) {
+          setMessages((prev) => [...prev, { role: "user", content: text }, { role: "assistant", content: `⚠️ ${result.error}` }]);
+          return;
+        }
+      } catch (err) {
+        const errText = err instanceof Error ? err.message : String(err);
+        setMessages((prev) => [...prev, { role: "user", content: text }, { role: "assistant", content: `⚠️ ${errText}` }]);
+        return;
+      }
+    }
     if (/^(?:найди|поищи|найти|поиск)\s+(?:в\s+интернете|в\s+сети|в\s+браузере)\s*[: ]/i.test(text)) {
       try {
         const result = await apiFetch<{ search_opened?: boolean; message?: string; error?: string }>(

@@ -9,6 +9,7 @@ import { HomeAssistantView } from "./components/HomeAssistantView";
 import { HomeView } from "./components/HomeView";
 import { MemoryView } from "./components/MemoryView";
 import { ModelsView } from "./components/ModelsView";
+import { RemindersView } from "./components/RemindersView";
 import { RightColumn } from "./components/RightColumn";
 import { SearchOverlay } from "./components/SearchOverlay";
 import { SettingsView } from "./components/SettingsView";
@@ -40,6 +41,7 @@ function Shell() {
             {view === "tools" && <ToolsView />}
             {view === "homeassistant" && <HomeAssistantView />}
             {view === "systemActions" && <SystemActionsView />}
+            {view === "reminders" && <RemindersView />}
           </main>
           <RightColumn />
         </div>
