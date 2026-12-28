@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../AppContext";
-import { streamChat } from "../api";
+import { apiFetch, streamChat } from "../api";
 import { downloadExport, postJson, type FilePlan, type FileProposal } from "../api";
 import { Icon } from "./Icon";
 import { Markdown } from "./Markdown";
 import { ScreenHeader } from "./ScreenHeader";
+
+interface SystemActionProposal {
+  approve_token: string; kind: string; summary: string; target: string; expires_in: number;
+}
 
 const SUGGESTIONS = [
   "Привет! Расскажи коротко, что ты умеешь.",
@@ -26,6 +30,8 @@ export function ChatView() {
   const [fileProposal, setFileProposal] = useState<FileProposal | null>(null);
   const [draftContent, setDraftContent] = useState("");
   const [fileNotice, setFileNotice] = useState("");
+  const [actionProposal, setActionProposal] = useState<SystemActionProposal | null>(null);
+  const [actionNotice, setActionNotice] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, streamingText, notice, attachments]);
@@ -86,7 +92,42 @@ export function ChatView() {
         return;
       }
     } catch (err) { console.error("[files/plan]", err); }
+    if (/^(?:открой\s+(?:сайт|ссылку|папку|диспетчер\s+задач|программу|приложение)|запусти\s+(?:программу|приложение))\b/i.test(text)) {
+      try {
+        const result = await apiFetch<{ action_proposal?: SystemActionProposal; error?: string }>(
+          "/api/chat",
+          { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text }) },
+        );
+        if (result.action_proposal) {
+          setActionProposal(result.action_proposal);
+          return;
+        }
+        if (result.error) {
+          setMessages((prev) => [...prev, { role: "user", content: text }, { role: "assistant", content: `⚠️ ${result.error}` }]);
+          return;
+        }
+      } catch (err) {
+        const errText = err instanceof Error ? err.message : String(err);
+        setMessages((prev) => [...prev, { role: "user", content: text }, { role: "assistant", content: `⚠️ ${errText}` }]);
+        return;
+      }
+    }
     await sendMessage(text);
+  };
+
+  const confirmSystemAction = async (confirmed: boolean) => {
+    if (!actionProposal) return;
+    try {
+      const res = await postJson<{ ok: boolean; summary?: string }>("/api/system/actions/confirm", {
+        approve_token: actionProposal.approve_token, confirmed,
+      });
+      setActionNotice(confirmed ? `✓ ${res.summary || "Действие выполнено"}` : "Действие отменено");
+    } catch (err) {
+      setActionNotice(`⚠️ ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setActionProposal(null);
+      setTimeout(() => setActionNotice(""), 3000);
+    }
   };
 
   const flash = (text: string) => {
@@ -206,6 +247,31 @@ export function ChatView() {
           ))}
         </div>
       )}
+
+      {actionProposal && (
+        <div className="overlay">
+          <div className="glass overlay-card" style={{ width: 520 }}>
+            <div className="card-title" style={{ marginBottom: 10 }}>
+              <Icon name="doc" />Подтверждение действия на компьютере
+            </div>
+            <div className="diag-rec" style={{ marginBottom: 8 }}>
+              {actionProposal.summary}
+            </div>
+            <div className="diag-desc" style={{ marginBottom: 8 }}>
+              Цель: <b>{actionProposal.target}</b>
+            </div>
+            <div className="form-note" style={{ marginBottom: 14 }}>
+              Действие будет выполнено только после вашего нажатия «Подтвердить». Оно записывается в локальный журнал аудита. Срок действия токена — {actionProposal.expires_in} сек.
+            </div>
+            <div style={{ display: "flex", gap: 9, justifyContent: "flex-end" }}>
+              <button className="action-btn" onClick={() => void confirmSystemAction(false)}>Отменить</button>
+              <button className="action-btn" onClick={() => void confirmSystemAction(true)}>Подтвердить и выполнить</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {actionNotice && <div className="glass" style={{ padding: "8px 12px", borderRadius: 12, fontSize: 13 }}>{actionNotice}</div>}
 
       {fileProposal && (
         <div className="overlay">
