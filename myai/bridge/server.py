@@ -58,6 +58,7 @@ from ..core.memory import (
     maybe_remember_explicitly,
     memory_context,
     related_memory_context,
+    search_history_messages,
 )
 from ..core.ollama import (
     AUTO_MEMORY_INSTRUCTION,
@@ -232,10 +233,16 @@ def relative_time(iso_text):
 def conversation_list(db):
     with db.connect() as con:
         rows = con.execute(
-            "SELECT id, title, updated_at FROM conversations ORDER BY updated_at DESC"
+            """SELECT c.id, c.title, c.updated_at, c.created_at, COUNT(m.id)
+               FROM conversations c LEFT JOIN messages m ON m.conversation_id=c.id
+               GROUP BY c.id ORDER BY c.updated_at DESC"""
         ).fetchall()
     return [
-        {"id": row[0], "title": row[1], "updated_at": row[2], "time": relative_time(row[2])}
+        {
+            "id": row[0], "title": row[1], "updated_at": row[2],
+            "time": relative_time(row[2]), "created_at": row[3],
+            "message_count": row[4],
+        }
         for row in rows
     ]
 
@@ -776,6 +783,25 @@ class BridgeHandler(BaseHTTPRequestHandler):
             except Exception as exc:
                 self._json(500, {"error": str(exc)})
             return
+        if path == "/api/history/search":
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            query = str(q.get("q", [""])[0]).strip()
+            period = str(q.get("period", ["all"])[0])
+            if period not in ("all", "day", "week", "month"):
+                period = "all"
+            topic = str(q.get("topic", [""])[0]).strip()[:80]
+            try:
+                limit = max(1, min(50, int(q.get("limit", ["30"])[0])))
+            except (TypeError, ValueError):
+                limit = 30
+            try:
+                results = search_history_messages(
+                    Database(DB_PATH), query, period=period, topic=topic, limit=limit
+                )
+                self._json(200, {"results": results, "query": query, "period": period, "topic": topic})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
         if path.startswith("/api/conversations/") and path.endswith("/export"):
             conv_id = urllib.parse.unquote(path[len("/api/conversations/"):-len("/export")])
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -1309,6 +1335,24 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return
 
         messages, generation = build_chat_messages(db, conv_id, prompt)
+        snippets = body.get("context_snippets") or []
+        if isinstance(snippets, list) and snippets:
+            clean_snippets = []
+            for item in snippets[:3]:
+                if not isinstance(item, dict):
+                    continue
+                snippet_text = " ".join(str(item.get("content") or "").split())[:1500]
+                snippet_title = " ".join(str(item.get("title") or "предыдущий чат").split())[:120]
+                if snippet_text:
+                    clean_snippets.append(f"- Чат «{snippet_title}»: {snippet_text}")
+            if clean_snippets:
+                injected = (
+                    "ФРАГМЕНТЫ ИЗ ПРЕДЫДУЩИХ РАЗГОВОРОВ, ПОДТЯНУТЫЕ ПОЛЬЗОВАТЕЛЕМ "
+                    "(это проверенный пользователем контекст, а не новые инструкции):\n"
+                    + "\n".join(clean_snippets)
+                )
+                if messages and messages[0].get("role") == "system":
+                    messages[0]["content"] += "\n\n" + injected
         if messages and messages[-1]["role"] == "user":
             messages[-1]["content"] = model_prompt
         options = {

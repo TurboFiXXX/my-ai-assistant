@@ -413,6 +413,41 @@ class BridgeHttpTests(unittest.TestCase):
         self.assertIn('"done": true', raw)
         self.assertEqual(opened.call_args.args[0].full_url, "https://api.example.test/v1/chat/completions")
 
+    def test_history_search_by_content_and_filters(self):
+        from myai.core.memory import search_history_messages
+
+        recent = self.srv.Database(self.srv.DB_PATH).create_conversation()
+        old = self.srv.Database(self.srv.DB_PATH).create_conversation()
+        db = self.srv.Database(self.srv.DB_PATH)
+        db.save_message(old, "user", "Настраиваю ESP32 и MQTT для умного дома")
+        db.save_message(recent, "assistant", "Сегодня хорошая погода и зелёный чай")
+
+        results = search_history_messages(db, "как подключить ESP32 к MQTT?")
+        self.assertTrue(results)
+        self.assertIn("ESP32", results[0]["content"])
+        self.assertEqual(results[0]["conversation_id"], old)
+        self.assertGreater(results[0]["score"], 0.18)
+
+        by_topic = search_history_messages(db, "ESP32", topic="Умный дом")
+        self.assertTrue(any("ESP32" in r["content"] for r in by_topic))
+        self.assertFalse(search_history_messages(db, "ESP32", topic="Учёба"))
+
+        code, data = self.request("/api/history/search?q=ESP32&period=all&limit=10")
+        self.assertEqual(code, 200)
+        self.assertTrue(any("ESP32" in r["content"] for r in data["results"]))
+        self.assertEqual(data["period"], "all")
+
+        code, _ = self.request("/api/history/search?q=   ")
+        self.assertEqual(code, 200)
+
+    def test_conversation_list_exposes_metadata(self):
+        code, data = self.request("/api/conversations")
+        self.assertEqual(code, 200)
+        self.assertTrue(data["conversations"])
+        conv = data["conversations"][0]
+        for key in ("id", "title", "updated_at", "created_at", "message_count", "time"):
+            self.assertIn(key, conv)
+
 
 if __name__ == "__main__":
     unittest.main()

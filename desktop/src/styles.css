@@ -523,6 +523,15 @@
   .form-note { font-size: 12px; color: var(--text-dim); line-height: 1.5; }
   .form-note.error { color: #e06b6b; }
   .form-note.success { color: var(--green); }
+  .history-filters { flex: none; padding: 10px 14px; border-radius: var(--radius); display: flex; flex-direction: column; gap: 8px; }
+  .history-filters select {
+    background: var(--status-bg); border: 1px solid var(--chip-border); border-radius: 10px;
+    color: var(--text); font: inherit; font-size: 13px; padding: 7px 10px; outline: none;
+  }
+  .history-snippet { padding: 12px 14px; border-radius: 14px; background: var(--tile-bg); border: 1px solid var(--chip-border); display: flex; flex-direction: column; gap: 8px; }
+  .history-snippet-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .history-snippet-head .action-btn { padding: 5px 10px; font-size: 12px; }
+  .history-snippet-text { font-size: 13px; line-height: 1.5; color: var(--text-dim); white-space: pre-wrap; }
   .kv-row { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--divider); font-size: 13px; }
   .kv-row:last-child { border-bottom: none; }
   .kv-row span:first-child { color: var(--text-dim); width: 160px; flex: none; }

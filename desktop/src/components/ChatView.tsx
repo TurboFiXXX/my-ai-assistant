@@ -16,6 +16,7 @@ export function ChatView() {
   const {
     messages, streamingText, notice, generating, currentModel, currentProvider, chatTitle,
     activeConversationId, attachments, setAttachments, attachFiles,
+    pinnedSnippets, setPinnedSnippets,
     sendMessage, stopGeneration, startNewChat, showView, selectNav,
     setMessages, setGenerating, setStreamingText, setActiveConversationId, setChatTitle,
   } = useApp();
@@ -181,6 +182,24 @@ export function ChatView() {
             <span className="pill" key={name} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
               <Icon name="doc" style={{ width: 14, height: 14 }} />{name}
               <button className="card-icon-btn" onClick={() => setAttachments(attachments.filter((x) => x !== name))} title="Убрать">
+                <Icon name="close" style={{ width: 12, height: 12 }} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {pinnedSnippets.length > 0 && (
+        <div className="glass" style={{ padding: "8px 12px", borderRadius: 14, display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {pinnedSnippets.map((s) => (
+            <span className="pill" key={`${s.conversation_id}-${s.content.slice(0, 40)}`}
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, maxWidth: "100%" }}>
+              <Icon name="chat" style={{ width: 14, height: 14 }} />
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 360 }}>
+                Контекст из «{s.title}»: {s.content.slice(0, 90)}
+              </span>
+              <button className="card-icon-btn" title="Убрать фрагмент"
+                onClick={() => setPinnedSnippets(pinnedSnippets.filter((x) => x !== s))}>
                 <Icon name="close" style={{ width: 12, height: 12 }} />
               </button>
             </span>

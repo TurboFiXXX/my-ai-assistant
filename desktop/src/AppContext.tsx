@@ -2,7 +2,8 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { invoke } from "@tauri-apps/api/core";
 import {
   apiFetch, connectBridge, enableAcrylic, postJson, streamChat,
-  type ChatMessage, type Dashboard, type SSEEvent, type SettingsData, type ViewName,
+  type ChatMessage, type Dashboard, type HistorySnippet, type SSEEvent,
+  type SettingsData, type ViewName,
 } from "./api";
 
 export type EnvMode = "warm" | "cool" | "night";
@@ -29,6 +30,9 @@ interface AppContextValue {
   attachments: string[];
   setAttachments: (files: string[]) => void;
   attachFiles: () => Promise<string[]>;
+  pinnedSnippets: HistorySnippet[];
+  setPinnedSnippets: (snippets: HistorySnippet[]) => void;
+  pullSnippetToChat: (snippet: HistorySnippet) => void;
   streamingText: string;
   notice: string;
   showView: (view: ViewName, navLabel?: string) => void;
@@ -59,6 +63,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [chatTitle, setChatTitle] = useState("Новый чат");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [attachments, setAttachments] = useState<string[]>([]);
+  const [pinnedSnippets, setPinnedSnippets] = useState<HistorySnippet[]>([]);
   const [streamingText, setStreamingText] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -150,6 +155,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setMessages([]);
     setStreamingText("");
     setNotice("");
+    setAttachments([]);
+    setPinnedSnippets([]);
+    setNavLabel("Новый чат");
+    setView("chat");
+  }, []);
+
+  const pullSnippetToChat = useCallback((snippet: HistorySnippet) => {
+    convIdRef.current = null;
+    setActiveConversationId(null);
+    setChatTitle("Новый чат");
+    setMessages([]);
+    setStreamingText("");
+    setNotice("");
+    setAttachments([]);
+    setPinnedSnippets((prev) => [
+      ...prev.filter((item) => item.conversation_id !== snippet.conversation_id || item.content !== snippet.content),
+      snippet,
+    ].slice(-3));
     setNavLabel("Новый чат");
     setView("chat");
   }, []);
@@ -198,7 +221,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let stopped = false;
     try {
       await streamChat(
-        { message: prompt, conversation_id: convIdRef.current, model: currentModel, provider: currentProvider, attachments: pendingAttachments },
+        {
+          message: prompt, conversation_id: convIdRef.current,
+          model: currentModel, provider: currentProvider,
+          attachments: pendingAttachments,
+          context_snippets: pinnedSnippets.map((s) => ({ title: s.title, content: s.content })),
+        },
         (evt: SSEEvent) => {
           if (evt.delta) { answer += evt.delta; setStreamingText(answer); }
           if (evt.done && evt.conversation_id) {
@@ -217,6 +245,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       generatingRef.current = false;
       setGenerating(false);
       setAttachments([]);
+      setPinnedSnippets([]);
       setStreamingText("");
       setNotice(errText ? `⚠️ ${errText}` : stopped ? "[Генерация остановлена]" : "");
       setMessages((prev) => [
@@ -225,7 +254,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ]);
       void refreshDashboard();
     }
-  }, [attachments, currentModel, currentProvider, refreshDashboard]);
+  }, [attachments, pinnedSnippets, currentModel, currentProvider, refreshDashboard]);
 
   return (
     <AppContext.Provider value={{
@@ -233,6 +262,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       activeConversationId, chatTitle, messages, setMessages, setGenerating,
       setStreamingText, setActiveConversationId, setChatTitle,
       attachments, setAttachments, attachFiles,
+      pinnedSnippets, setPinnedSnippets, pullSnippetToChat,
       streamingText, notice,
       showView, selectNav, toggleEnv, refreshDashboard, refreshModelSelection, setCurrentModel,
       startNewChat, openConversation, sendMessage, stopGeneration,
