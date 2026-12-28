@@ -18,7 +18,7 @@
 
 **My AI Assistant (Alex)** is an open-source personal AI assistant for Windows. It runs locally on your machine with a unified long-term memory, document understanding, offline voice, and a frosted-glass interface powered by native Windows DWM Acrylic. No cloud dependency, no hidden telemetry, no sale of user data.
 
-> **Current version:** 6.0.0-alpha1 · **[Official release](https://github.com/TurboFiXXX/my-ai-assistant/releases/tag/v6.0.0-alpha1)** · [Changelog](CHANGELOG.md) · [License (Apache 2.0)](LICENSE)
+> **Current version:** 6.0.0-beta1 · **[Official release](https://github.com/TurboFiXXX/my-ai-assistant/releases/tag/v6.0.0-beta1)** · [Changelog](CHANGELOG.md) · [License (Apache 2.0)](LICENSE)
 
 ## Positioning
 
@@ -29,14 +29,14 @@ The single source of truth for what Alex can and cannot do is [`myai/capabilitie
 ## Interface
 
 <p align="center">
-  <img src="assets/screenshot-main.png" alt="My AI Assistant 6.0.0-alpha1 interface" width="100%">
+  <img src="assets/screenshot-main.png" alt="My AI Assistant 6.0.0-beta1 interface" width="100%">
 </p>
 
 ## Verifiable demo
 
 [30-second scenario and screenshot](docs/DEMO.md): creating a file from chat with an editable preview and mandatory confirmation — no cloud, no silent writes.
 
-## What actually works in 6.0.0-alpha1
+## What actually works in 6.0.0-beta1
 
 - **Local streaming chat** with Qwen3:8B via Ollama; conversation history, search across past chats, and retrieved context.
 - **Long-term memory** in SQLite: view/edit facts, explicit «remember», and background extraction of stable facts (without retraining model weights).
@@ -49,16 +49,16 @@ The single source of truth for what Alex can and cannot do is [`myai/capabilitie
 
 ## Honest limitations
 
-**Not implemented** in 6.0.0-alpha1: running arbitrary commands or programs, Windows settings control, Home Assistant control from chat, arbitrary HA services/automations, MQTT/inverter control, built-in web search inside chat, background agents, and cloud sync. See [`myai/capabilities.py`](myai/capabilities.py).
+**Not implemented** in 6.0.0-beta1: running arbitrary commands/programs outside the user whitelist, PowerShell/CMD/scripts, Windows settings control, arbitrary HA services/automations, MQTT/inverter control, built-in web search inside chat (search opens in your browser), autonomous background operation when the app is closed, and cloud sync. See [`myai/capabilities.py`](myai/capabilities.py).
 
 ## Installers (Windows x64)
 
 | Asset | Size | Notes |
 |---|---|---|
-| `MyAIAssistant_6.0.0-alpha1_Tauri_Setup.exe` | 53.4 MB | New interface, **fully autonomous** — Python, `myai.core`, dependencies and Vosk model bundled. No Python needed. |
-| `MyAIAssistant_Setup_6.0.0-alpha1.exe` | 182.8 MB | Classic PySide6/PyInstaller build (fallback, used by the auto-updater). |
+| `MyAIAssistant_6.0.0-beta1_Tauri_Setup.exe` | TBD | New interface, **fully autonomous** — Python, `myai.core`, dependencies and Vosk model bundled. No Python needed. |
+| `MyAIAssistant_Setup_6.0.0-beta1.exe` | TBD | Classic PySide6/PyInstaller build (fallback, used by the auto-updater). |
 
-Both require **Ollama** with `qwen3:8b` installed. SHA-256 checksums are published next to each asset in the [release](https://github.com/TurboFiXXX/my-ai-assistant/releases/tag/v6.0.0-alpha1).
+Both require **Ollama** with `qwen3:8b` installed. SHA-256 checksums are published next to each asset in the [release](https://github.com/TurboFiXXX/my-ai-assistant/releases/tag/v6.0.0-beta1).
 
 User data lives separately in `%APPDATA%\MyAIAssistant\` and is preserved across upgrades (verified in CI with a real 5.1.1 → 6.0.0-alpha1 upgrade).
 

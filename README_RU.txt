@@ -1,4 +1,4 @@
-MY AI ASSISTANT (АЛЕКС) 6.0.0-alpha1
+MY AI ASSISTANT (АЛЕКС) 6.0.0-beta1
 Твой компьютер. Твой ИИ. Твои правила.
 
 ОТКРЫТЫЙ ПЕРСОНАЛЬНЫЙ ИИ-АССИСТЕНТ ДЛЯ WINDOWS
@@ -8,14 +8,14 @@ MY AI ASSISTANT (АЛЕКС) 6.0.0-alpha1
 Лицензия: Apache 2.0 (LICENSE).
 
 ОФИЦИАЛЬНЫЙ РЕЛИЗ
-https://github.com/TurboFiXXX/my-ai-assistant/releases/tag/v6.0.0-alpha1
+https://github.com/TurboFiXXX/my-ai-assistant/releases/tag/v6.0.0-beta1
 
 ДВА УСТАНОВЩИКА
-1) MyAIAssistant_6.0.0-alpha1_Tauri_Setup.exe (53,5 МБ)
+1) MyAIAssistant_6.0.0-beta1_Tauri_Setup.exe
    Новый интерфейс Tauri 2 + Rust + React/TypeScript. Полностью автономный:
    Python, myai.core, зависимости и русская модель Vosk уже внутри.
    На компьютере пользователя Python не требуется.
-2) MyAIAssistant_Setup_6.0.0-alpha1.exe (182,8 МБ)
+2) MyAIAssistant_Setup_6.0.0-beta1.exe
    Классическая сборка PySide6 + PyInstaller + Inno Setup (fallback;
    используется авто-обновлятелем). Для неё нужен Python 3.11/3.12 только
    при сборке из исходников, пользователю после установки не требуется.

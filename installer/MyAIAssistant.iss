@@ -1,5 +1,5 @@
 ﻿#define MyAppName "My AI Assistant"
-#define MyAppVersion "6.0.0-alpha1"
+#define MyAppVersion "6.0.0-beta1"
 #define MyAppPublisher "MyAI"
 #define MyAppExeName "MyAIAssistant.exe"
 
@@ -12,8 +12,8 @@ DefaultDirName={localappdata}\Programs\MyAIAssistant
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-OutputDir=..\release_6_0_0_alpha1
-OutputBaseFilename=MyAIAssistant_Setup_6.0.0-alpha1
+OutputDir=..\release_6_0_0_beta1
+OutputBaseFilename=MyAIAssistant_Setup_6.0.0-beta1
 SetupIconFile=..\assets\alex.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 ArchitecturesInstallIn64BitMode=x64
