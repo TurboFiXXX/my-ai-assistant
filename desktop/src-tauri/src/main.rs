@@ -167,6 +167,20 @@ fn set_night_mode(window: tauri::WebviewWindow, enabled: bool) -> Result<String,
     }
 }
 
+#[tauri::command]
+fn picker_owner_hwnd(window: tauri::WebviewWindow) -> Result<u64, String> {
+    #[cfg(windows)]
+    {
+        let hwnd = window.hwnd().map_err(|e| e.to_string())?.0 as u64;
+        Ok(hwnd)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = window;
+        Ok(0)
+    }
+}
+
 // --- Локальный Python-мост к существующему myai.core ---
 
 #[cfg(windows)]
@@ -283,7 +297,7 @@ fn main() {
             child: Mutex::new(None),
             info: Mutex::new(None),
         })
-        .invoke_handler(tauri::generate_handler![enable_acrylic, set_night_mode, start_bridge])
+        .invoke_handler(tauri::generate_handler![enable_acrylic, set_night_mode, picker_owner_hwnd, start_bridge])
         .setup(|app| {
             use tauri::Manager;
             #[cfg(windows)]

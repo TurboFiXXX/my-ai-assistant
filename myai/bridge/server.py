@@ -6,6 +6,7 @@
 
 import argparse
 import json
+import os
 import platform
 import re
 import subprocess
@@ -768,17 +769,78 @@ def handle_voice_command(timeout=8, name=None):
     return {"heard": text, "status": "confirm", "spoken": spoken, "proposal": proposal}
 
 
-def pick_files():
-    """Нативный диалог выбора файлов; выбранные копируются в USER_FILES_DIR."""
+def _win32_open_files(owner_hwnd=0):
+    """Нативный диалог Windows с owner-окном, чтобы открывался поверх приложения."""
+    import ctypes
+    from ctypes import wintypes
+
+    class OPENFILENAMEW(ctypes.Structure):
+        _fields_ = [
+            ("lStructSize", wintypes.DWORD),
+            ("hwndOwner", wintypes.HWND),
+            ("hInstance", wintypes.HINSTANCE),
+            ("lpstrFilter", wintypes.LPCWSTR),
+            ("lpstrCustomFilter", wintypes.LPWSTR),
+            ("nMaxCustFilter", wintypes.DWORD),
+            ("nFilterIndex", wintypes.DWORD),
+            ("lpstrFile", wintypes.LPWSTR),
+            ("nMaxFile", wintypes.DWORD),
+            ("lpstrFileTitle", wintypes.LPWSTR),
+            ("nMaxFileTitle", wintypes.DWORD),
+            ("lpstrInitialDir", wintypes.LPCWSTR),
+            ("lpstrTitle", wintypes.LPCWSTR),
+            ("Flags", wintypes.DWORD),
+            ("nFileOffset", wintypes.WORD),
+            ("nFileExtension", wintypes.WORD),
+            ("lpstrDefExt", wintypes.LPCWSTR),
+            ("lCustData", wintypes.LPARAM),
+            ("lpfnHook", ctypes.c_void_p),
+            ("lpTemplateName", wintypes.LPCWSTR),
+            ("pvReserved", ctypes.c_void_p),
+            ("dwReserved", wintypes.DWORD),
+            ("FlagsEx", wintypes.DWORD),
+        ]
+
+    buffer = ctypes.create_unicode_buffer(65536)
+    dialog = OPENFILENAMEW()
+    dialog.lStructSize = ctypes.sizeof(OPENFILENAMEW)
+    dialog.hwndOwner = int(owner_hwnd or 0)
+    dialog.lpstrFile = buffer
+    dialog.nMaxFile = len(buffer)
+    dialog.lpstrTitle = "Прикрепить файлы к Алексу"
+    # OFN_ALLOWMULTISELECT | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER
+    dialog.Flags = 0x00000200 | 0x00000020 | 0x00000800 | 0x00000080
+    ok = ctypes.windll.comdlg32.GetOpenFileNameW(ctypes.byref(dialog))
+    if not ok:
+        return []
+    raw = buffer.value
+    first = dialog.nFileOffset
+    directory = raw[:first].rstrip("\x00")
+    names = raw[first:].split("\x00")
+    if len(names) <= 1 or not names[0]:
+        return [raw]
+    return [str(Path(directory) / name) for name in names if name]
+
+
+def pick_files(owner_hwnd=0):
+    """Нативный диалог выбора файлов поверх окна приложения; копирует в USER_FILES_DIR."""
     import shutil
-    import tkinter as tk
-    from tkinter import filedialog
-    root = tk.Tk()
-    root.withdraw()
     try:
-        paths = filedialog.askopenfilenames(title="Прикрепить файлы к Алексу")
-    finally:
-        root.destroy()
+        owner_hwnd = int(owner_hwnd or 0)
+    except (TypeError, ValueError):
+        owner_hwnd = 0
+    if os.name == "nt":
+        paths = _win32_open_files(owner_hwnd)
+    else:
+        import tkinter as tk
+        from tkinter import filedialog
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+        try:
+            paths = filedialog.askopenfilenames(title="Прикрепить файлы к Алексу")
+        finally:
+            root.destroy()
     USER_FILES_DIR.mkdir(parents=True, exist_ok=True)
     copied = []
     for path in paths:
@@ -1306,7 +1368,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
         if path == "/api/files/attach":
             try:
-                self._json(200, {"files": pick_files()})
+                self._json(200, {"files": pick_files(body.get("owner_hwnd", 0))})
             except Exception as exc:
                 self._json(500, {"error": str(exc)})
             return

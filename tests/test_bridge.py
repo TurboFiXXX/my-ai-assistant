@@ -440,6 +440,14 @@ class BridgeHttpTests(unittest.TestCase):
         code, _ = self.request("/api/history/search?q=   ")
         self.assertEqual(code, 200)
 
+    def test_files_attach_passes_owner_hwnd(self):
+        from unittest.mock import patch
+        with patch.object(self.srv, "pick_files", return_value=["note.txt"]) as picker:
+            code, data = self.request("/api/files/attach", method="POST", payload={"owner_hwnd": 12345})
+        self.assertEqual(code, 200)
+        self.assertEqual(data["files"], ["note.txt"])
+        picker.assert_called_once_with(12345)
+
     def test_chat_opens_browser_search_without_backend_http(self):
         from unittest.mock import patch
         with patch("webbrowser.open", return_value=True) as opened:

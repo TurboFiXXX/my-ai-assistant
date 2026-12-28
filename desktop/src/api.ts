@@ -98,6 +98,10 @@ export async function enableAcrylic(): Promise<string> {
   return invoke<string>("enable_acrylic");
 }
 
+export async function pickerOwnerHwnd(): Promise<number> {
+  return invoke<number>("picker_owner_hwnd");
+}
+
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const b = await connectBridge();
   const res = await fetch(`http://127.0.0.1:${b.port}${path}`, {
