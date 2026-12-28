@@ -196,24 +196,54 @@ def write_new_text_file(path, data, max_bytes=TEXT_FILE_MAX_BYTES):
 
 
 def update_text_file_with_backup(path, data, max_bytes=TEXT_FILE_MAX_BYTES):
-    """Обновляет существующий файл: .bak создаётся один раз, запись через .tmp."""
+    """Обновляет обычный файл атомарно; резервная копия создаётся эксклюзивно."""
+    import tempfile
+
     target = Path(path)
     encoded = encode_utf8_limited(data, max_bytes)
+    if target.is_symlink():
+        raise ValueError("Редактирование символических ссылок запрещено.")
     if not target.is_file():
         raise FileNotFoundError("Исходный файл не найден.")
+
     backup = target.with_name(target.name + ".bak")
-    if backup.exists():
+    try:
+        backup_handle = backup.open("xb")
+    except FileExistsError:
         raise FileExistsError(
             f"{backup.name} уже существует и не будет перезаписан. "
             "Перемести или переименуй старую копию вручную."
         )
-    temp = target.with_name(target.name + ".tmp")
+
+    temp_path = None
     try:
-        shutil.copy2(target, backup)
-        with temp.open("x", encoding="utf-8", newline="") as handle:
-            handle.write(encoded.decode("utf-8"))
-        os.replace(str(temp), str(target))
+        before = target.stat()
+        with target.open("rb") as source, backup_handle:
+            shutil.copyfileobj(source, backup_handle, length=1024 * 1024)
+            backup_handle.flush()
+            os.fsync(backup_handle.fileno())
+
+        after_backup = target.stat()
+        if (before.st_size, before.st_mtime_ns) != (after_backup.st_size, after_backup.st_mtime_ns):
+            raise RuntimeError("Исходный файл изменился во время создания резервной копии. Изменения отменены.")
+
+        fd, raw_temp = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent))
+        temp_path = Path(raw_temp)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(encoded)
+            handle.flush()
+            os.fsync(handle.fileno())
+
+        current = target.stat()
+        if (after_backup.st_size, after_backup.st_mtime_ns) != (current.st_size, current.st_mtime_ns):
+            raise RuntimeError("Исходный файл изменился перед сохранением. Изменения отменены.")
+
+        os.replace(str(temp_path), str(target))
+        temp_path = None
     finally:
-        if temp.exists():
-            temp.unlink()
+        if temp_path is not None:
+            try:
+                temp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
     return backup
