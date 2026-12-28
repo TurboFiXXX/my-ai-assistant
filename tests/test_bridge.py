@@ -84,6 +84,21 @@ class BridgeHttpTests(unittest.TestCase):
             "USER_FILES_DIR": srv.USER_FILES_DIR, "TASKS_PATH": srv.TASKS_PATH,
             "INTEGRATIONS_PATH": srv.INTEGRATIONS_PATH,
         }
+        import myai.config as cfg
+        import myai.core.secrets_store as store
+        cls.cfg = cfg
+        cls.store = store
+        cls.cfg_previous = {
+            "MODEL_SETTINGS_PATH": cfg.MODEL_SETTINGS_PATH,
+            "CLOUD_SETTINGS_PATH": cfg.CLOUD_SETTINGS_PATH,
+        }
+        cls.store_previous = {
+            "DATA_DIR": store.DATA_DIR, "_KEY_FILE": store._KEY_FILE,
+        }
+        cfg.MODEL_SETTINGS_PATH = Path(cls.tmp.name) / "model_settings.json"
+        cfg.CLOUD_SETTINGS_PATH = Path(cls.tmp.name) / "cloud_settings.json"
+        store.DATA_DIR = Path(cls.tmp.name)
+        store._KEY_FILE = Path(cls.tmp.name) / "cloud_api_key.dpapi"
         import myai.core.homeassistant as ha
         import myai.core.file_actions as fa
         cls.ha = ha
@@ -117,6 +132,10 @@ class BridgeHttpTests(unittest.TestCase):
             setattr(cls.ha, key, value)
         for key, value in cls.fa_previous.items():
             setattr(cls.fa, key, value)
+        for key, value in cls.cfg_previous.items():
+            setattr(cls.cfg, key, value)
+        for key, value in cls.store_previous.items():
+            setattr(cls.store, key, value)
         cls.srv.USER_FILES_DIR = cls.prev_user_files
         cls.tmp.cleanup()
 
@@ -306,6 +325,93 @@ class BridgeHttpTests(unittest.TestCase):
         self.assertIn("note", ha)
         code, _ = self.request("/api/open_search", method="POST", payload={"query": "   "})
         self.assertEqual(code, 400)
+
+    def test_cloud_settings_and_api_key_never_leak(self):
+        from unittest.mock import patch
+        secret = "sk-test-secret-never-returned"
+        with patch.object(self.store, "_dpapi_transform", return_value=b"encrypted"):
+            code, settings = self.request("/api/settings", method="POST", payload={
+                "model": {"provider": "ollama", "local_model": "qwen3:8b"},
+                "cloud": {
+                    "service": "openrouter",
+                    "base_url": "https://openrouter.ai/api/v1/",
+                    "model": "demo-model",
+                    "api_key": secret,
+                },
+            })
+            self.assertEqual(code, 200)
+            self.assertTrue(settings["cloud"]["has_key"])
+            self.assertNotIn(secret, json.dumps(settings))
+
+            code, settings = self.request("/api/settings")
+            self.assertEqual(code, 200)
+            self.assertTrue(settings["cloud"]["has_key"])
+            self.assertNotIn(secret, json.dumps(settings))
+            self.assertNotIn("api_key", settings["cloud"])
+
+            with patch("myai.bridge.server.load_api_key", return_value=""):
+                code, _ = self.request("/api/models/cloud", method="POST", payload={
+                    "action": "list", "cloud": {"base_url": "https://api.example.test/v1"},
+                })
+                self.assertEqual(code, 400)
+
+            code, settings = self.request("/api/settings", method="POST", payload={
+                "cloud": {"clear_key": True},
+            })
+            self.assertEqual(code, 200)
+            self.assertFalse(settings["cloud"]["has_key"])
+        self.assertEqual(settings["cloud"]["service"], "openrouter")
+        self.assertEqual(settings["cloud"]["base_url"], "https://openrouter.ai/api/v1")
+        self.assertEqual(settings["cloud"]["model"], "demo-model")
+
+    def test_cloud_models_and_verify_endpoints(self):
+        from unittest.mock import patch
+        with patch("myai.bridge.server.load_api_key", return_value="test-key"):
+            with patch("myai.bridge.server.cloud.fetch_cloud_models", return_value=["model-a", "model-b"]) as fetch:
+                code, data = self.request("/api/models/cloud", method="POST", payload={
+                    "action": "list",
+                    "cloud": {"service": "custom", "base_url": "https://api.example.test/v1"},
+                })
+            self.assertEqual(code, 200)
+            self.assertEqual(data["models"], ["model-a", "model-b"])
+            self.assertEqual(fetch.call_args.args[0]["base_url"], "https://api.example.test/v1")
+            self.assertEqual(fetch.call_args.args[1], "test-key")
+
+            with patch("myai.bridge.server.cloud.verify_cloud_connection", return_value=True) as verify:
+                code, data = self.request("/api/models/cloud", method="POST", payload={"action": "verify"})
+            self.assertEqual(code, 200)
+            self.assertTrue(data["ok"])
+            self.assertTrue(verify.called)
+
+        code, data = self.request("/api/models/cloud", method="POST", payload={
+            "cloud": {"base_url": "http://remote.example.test/v1"},
+        })
+        self.assertEqual(code, 400)
+
+    def test_cloud_chat_streams_and_saves_answer(self):
+        from unittest.mock import patch
+        import io
+        sse = (
+            b'data: {"choices":[{"delta":{"content":"Hello "}}]}\n'
+            b'data: {"choices":[{"delta":{"content":"from API"}}]}\n'
+            b'data: [DONE]\n'
+        )
+        with patch("myai.bridge.server.load_api_key", return_value="test-key"), patch.object(
+            self.srv, "load_cloud_settings", return_value={
+                "provider": "openai_compatible", "service": "custom",
+                "base_url": "https://api.example.test/v1", "model": "demo-model",
+            }
+        ), patch("myai.bridge.server.cloud.open_cloud_request", return_value=io.BytesIO(sse)) as opened, patch(
+            "myai.bridge.server.run_auto_memory", return_value=(0, 0)
+        ):
+            code, raw = self.request("/api/chat", method="POST", payload={
+                "message": "Привет", "provider": "openai_compatible", "model": "demo-model",
+            }, raw=True)
+        self.assertEqual(code, 200)
+        self.assertIn('"delta": "Hello "', raw)
+        self.assertIn('"delta": "from API"', raw)
+        self.assertIn('"done": true', raw)
+        self.assertEqual(opened.call_args.args[0].full_url, "https://api.example.test/v1/chat/completions")
 
 
 if __name__ == "__main__":
