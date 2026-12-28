@@ -1374,6 +1374,33 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if len(prompt) > 20000:
                 self._json(400, {"error": "Сообщение слишком длинное"})
                 return
+            web_match = re.match(
+                r"(?i)^(?:найди|поищи|найти|поиск)\s+(?:в\s+интернете|в\s+сети|в\s+браузере)\s*:?\s*(.*)$",
+                prompt,
+            )
+            if web_match:
+                query = " ".join(web_match.group(1).split()).strip()[:400]
+                if not query:
+                    self._json(400, {"error": "Укажите запрос для поиска"})
+                    return
+                url = "https://yandex.ru/search/?text=" + urllib.parse.quote(query)
+                import webbrowser
+                try:
+                    webbrowser.open(url)
+                except Exception as exc:
+                    self._json(500, {"error": "Не удалось открыть браузер: " + str(exc)})
+                    return
+                self._json(200, {
+                    "search_opened": True,
+                    "query": query,
+                    "url": url,
+                    "message": (
+                        f"Открыл поиск по запросу «{query}» в системном браузере. "
+                        "Алекс сам не выходит в интернет и не видит результаты; "
+                        "вставь найденный текст в чат вручную, если хочешь обсудить его."
+                    ),
+                })
+                return
             if re.match(
                 r"(?i)^(?:включи|выключи|переключи|зажги|погаси|открой|закрой|подними|опусти|заблокируй|разблокируй|останови)\b",
                 prompt,
