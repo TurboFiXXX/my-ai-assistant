@@ -440,6 +440,23 @@ class BridgeHttpTests(unittest.TestCase):
         code, _ = self.request("/api/history/search?q=   ")
         self.assertEqual(code, 200)
 
+    def test_chat_proposes_homeassistant_action(self):
+        from unittest.mock import patch
+        with patch.object(self.srv, "homeassistant_status", return_value={"configured": True}), patch.object(
+            self.srv, "load_integrations", return_value={
+                "url": "http://127.0.0.1:8123", "token": "secret",
+                "allowed_entities": ["switch.lamp"],
+            }
+        ), patch.object(self.ha, "_request", return_value=[
+            {"entity_id": "switch.lamp", "state": "off", "attributes": {"friendly_name": "Лампа"}},
+        ]):
+            code, data = self.request("/api/chat", method="POST", payload={"message": "включи лампу"})
+        self.assertEqual(code, 200)
+        self.assertIn("ha_proposal", data)
+        self.assertEqual(data["ha_proposal"]["entity_id"], "switch.lamp")
+        self.assertEqual(data["ha_proposal"]["service"], "switch.turn_on")
+        self.assertNotIn("secret", json.dumps(data))
+
     def test_conversation_list_exposes_metadata(self):
         code, data = self.request("/api/conversations")
         self.assertEqual(code, 200)

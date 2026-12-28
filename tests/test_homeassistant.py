@@ -111,6 +111,15 @@ class HomeAssistantSafetyTests(unittest.TestCase):
         self.assertIn("ha_action_executed", audit_text)
         self.assertNotIn("test-token", audit_text)
 
+    def test_parse_chat_command_matches_whitelist_and_rejects_unknown(self):
+        self.assertEqual(ha.parse_chat_command("включи лампу", self.cfg), ("switch.lamp", "turn_on"))
+        self.assertEqual(ha.parse_chat_command("выключи switch.lamp", self.cfg), ("switch.lamp", "turn_off"))
+        self.assertIsNone(ha.parse_chat_command("что ты умеешь?", self.cfg))
+        with self.assertRaises(ValueError):
+            ha.parse_chat_command("включи температуру", self.cfg)
+        with self.assertRaises(ValueError):
+            ha.parse_chat_command("включи automation.boot", self.cfg)
+
 
 if __name__ == "__main__":
     unittest.main()

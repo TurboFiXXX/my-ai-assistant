@@ -1285,6 +1285,24 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._json(400, {"error": "Сообщение слишком длинное"})
                 return
             if re.match(
+                r"(?i)^(?:включи|выключи|переключи|зажги|погаси|открой|закрой|подними|опусти|заблокируй|разблокируй|останови)\b",
+                prompt,
+            ) and homeassistant_status()["configured"]:
+                try:
+                    integrations = load_integrations()
+                    parsed = ha.parse_chat_command(prompt, integrations)
+                    if parsed:
+                        entity_id, action = parsed
+                        proposal = ha.propose_action(integrations, entity_id, action)
+                        self._json(200, {"ha_proposal": proposal})
+                        return
+                except ValueError as exc:
+                    self._json(200, {"ha_error": str(exc)})
+                    return
+                except Exception as exc:
+                    self._json(500, {"error": str(exc)})
+                    return
+            if re.match(
                 r"(?i)^(?:открой\s+(?:сайт|ссылку|папку|диспетчер\s+задач|программу|приложение)|запусти\s+(?:программу|приложение))\b",
                 prompt,
             ):
