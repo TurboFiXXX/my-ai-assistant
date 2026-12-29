@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { invoke } from "@tauri-apps/api/core";
 import type { Lang } from "./i18n";
 import {
-  apiFetch, connectBridge, enableAcrylic, pickerOwnerHwnd, postJson, streamChat,
+  apiFetch, connectBridge, enableAcrylic, pickerOwnerHwnd, postJson, setBridgeLanguage, streamChat,
   type ChatMessage, type Dashboard, type HistorySnippet, type SSEEvent,
   type SettingsData, type ViewName,
 } from "./api";
@@ -86,6 +86,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     document.documentElement.dataset.lang = lang;
     langRef.current = lang;
+    setBridgeLanguage(lang);
   }, [lang]);
 
   const setEnvMode = useCallback((mode: EnvMode) => {
@@ -140,6 +141,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let alive = true;
     let timer: number | null = null;
+    let metricsTimer: number | null = null;
     (async () => {
       try {
         const status = await enableAcrylic();
@@ -166,6 +168,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           } catch (err) { console.error("[reminders]", err); }
         };
         void checkDue();
+        const refreshMetrics = async () => {
+          try {
+            const data = await apiFetch<{ system: Dashboard["system"] }>("/api/metrics");
+            if (alive) setDashboard((prev) => prev ? { ...prev, system: data.system } : prev);
+          } catch (err) { console.error("[metrics]", err); }
+        };
+        void refreshMetrics();
+        metricsTimer = window.setInterval(() => {
+          if (alive) void refreshMetrics();
+        }, 1000);
         timer = window.setInterval(() => {
           if (!alive || generatingRef.current) return;
           void refreshDashboard();
@@ -183,6 +195,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => {
       alive = false;
       if (timer !== null) window.clearInterval(timer);
+      if (metricsTimer !== null) window.clearInterval(metricsTimer);
       window.removeEventListener("keydown", onKey);
     };
   }, [refreshDashboard, refreshModelSelection, toggleEnv]);

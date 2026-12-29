@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { useApp } from "../AppContext";
-import { apiFetch, postJson, type UserFile } from "../api";
+import { apiFetch, pickerOwnerHwnd, postJson, type UserFile } from "../api";
 import { useBridgeLoad } from "../useBridgeLoad";
 import { t } from "../i18n";
 import { Icon } from "./Icon";
@@ -23,8 +23,9 @@ export function FilesView() {
   return (
     <div className="view" id="filesView">
       <ScreenHeader title={t(lang, "files.title")} pill={`${files.length} ${lang === "en" ? "files" : "файлов"}`}>
-        <button className="action-btn" onClick={() => {
-          void postJson("/api/files/open", {}).catch(console.error);
+        <button className="action-btn" onClick={async () => {
+          const owner_hwnd = await pickerOwnerHwnd().catch(() => 0);
+          void postJson("/api/files/open", { owner_hwnd }).catch(console.error);
           setFlash(lang === "en" ? "Folder opened" : "Папка открыта");
           setTimeout(() => setFlash(""), 1600);
         }}>{flash || t(lang, "files.open")}</button>

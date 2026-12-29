@@ -91,6 +91,7 @@ except ImportError:
 TOKEN = ""
 STARTED_AT = time.time()
 GPU_CACHE = {"time": 0.0, "value": None}
+CPU_LAST_PERCENT = {"value": 0.0}
 ACTIVE_STREAMS = {}
 TTS_PROCESS = None
 VOICE_PENDING = None  # Одноразовое голосовое подтверждение (только безопасные домены HA)
@@ -108,9 +109,9 @@ DEFAULT_TASKS = [
 
 
 def gpu_usage():
-    """Загрузка GPU через nvidia-smi, если доступна; результат кэшируется на 8 с."""
+    """Загрузка GPU через nvidia-smi, если доступна; результат кэшируется на 2 с."""
     now = time.time()
-    if now - GPU_CACHE["time"] < 8:
+    if now - GPU_CACHE["time"] < 2:
         return GPU_CACHE["value"]
     value = None
     try:
@@ -156,7 +157,7 @@ def system_metrics():
             "percent": usage.percent,
         }
     return {
-        "cpu": round(psutil.cpu_percent(interval=None)),
+        "cpu": round(CPU_LAST_PERCENT["value"] or psutil.cpu_percent(interval=None)),
         "ram": round(ram.percent),
         "ram_used_gb": round(ram.used / (1024 ** 3), 1),
         "ram_total_gb": round(ram.total / (1024 ** 3), 1),
@@ -226,6 +227,137 @@ def activity_range(db, range_key="week"):
             "count": counts.get(day.isoformat(), 0),
         })
     return series
+
+
+def request_language(handler=None):
+    """Язык ответа бэкенда из заголовка X-App-Language (RU по умолчанию)."""
+    try:
+        value = (handler.headers.get("X-App-Language") or "").strip().casefold()
+        if value in ("en", "en-us"):
+            return "en"
+    except Exception:
+        pass
+    return "ru"
+
+
+DIAGNOSTIC_EN = {
+    "Ollama": ("Ollama", "HTTP API available at {url}"),
+    "Выбранная модель": ("Selected model", 'Model "{model}" is present in Ollama.'),
+    "База SQLite": ("SQLite database", "Database opened read-only; SQLite quick_check passed."),
+    "Папка APPDATA": ("APPDATA folder", "APPDATA and user data folder available: {path}"),
+    "Компоненты приложения": ("Application components", "Key application modules are importable."),
+    "Свободное место (данные)": ("Free space (user data)", "Free: {free} MB."),
+    "Свободное место (приложение)": ("Free space (application)", "Free: {free} MB."),
+}
+
+
+def localize_diagnostic(row):
+    """Переводит название и описание проверки на английский по известным шаблонам."""
+    if not isinstance(row, dict):
+        return row
+    name = str(row.get("name") or "")
+    entry = DIAGNOSTIC_EN.get(name)
+    result = dict(row)
+    if entry:
+        result["name"] = entry[0]
+        template = entry[1]
+        desc = str(row.get("description") or "")
+        url = re.search(r"https?://\S+", desc)
+        path = re.search(r"[A-Z]:\\[^\s]+", desc)
+        free = re.search(r"(\d+)\s*МБ", desc)
+        result["description"] = template.format(
+            url=url.group(0) if url else "",
+            model=re.search(r"«([^»]+)»", desc).group(1) if "«" in desc else "",
+            path=path.group(0) if path else "",
+            free=free.group(1) if free else "",
+        )
+    rec = str(row.get("recommendation") or "")
+    if rec:
+        result["recommendation"] = translate_backend_text(rec)
+    return result
+
+
+MEMORY_CATEGORY_EN = {
+    "Обо мне": "About me", "Предпочтения": "Preferences", "Проекты": "Projects",
+    "Техника": "Technology", "Учёба": "Education", "Работа": "Work",
+    "Общее": "General", "Из разговора": "From conversation",
+}
+
+
+def localize_memory_row(row):
+    """Переводит категорию и известные авто-факты для EN-интерфейса."""
+    if not isinstance(row, dict):
+        return row
+    result = dict(row)
+    result["category"] = MEMORY_CATEGORY_EN.get(row.get("category"), row.get("category"))
+    result["content"] = translate_backend_text(str(row.get("content") or ""))
+    return result
+
+
+def translate_backend_text(text):
+    """Переводит известные сообщения бэкенда на английский (EN-интерфейс)."""
+    rules = [
+        ("Укажите адрес Home Assistant и длинный токен доступа (Long-Lived Access Token), чтобы проверить подключение. Данные хранятся только локально.",
+         "Enter your Home Assistant address and Long-Lived Access Token to verify the connection. Data is stored locally only."),
+        ("Укажите адрес и длинный токен доступа (Long-Lived Access Token), чтобы проверить подключение. Данные хранятся только локально.",
+         "Enter the address and Long-Lived Access Token to verify the connection. Data is stored locally only."),
+        ("Срок подтверждения истёк.", "Confirmation expired."),
+        ("Не удалось выполнить команду.", "Could not execute the command."),
+        ("Отменил.", "Cancelled."),
+        ("Не расслышал подтверждения. Команда отменена.", "Confirmation not understood. Command cancelled."),
+        ("Эту команду подтверди кнопкой в окне проверки.", "Confirm this command with the button in the review window."),
+        ("Запустить разрешённую программу", "Launch allowed program"),
+        ("Открыть папку пользовательских файлов в Проводнике", "Open user files folder in Explorer"),
+        ("Открыть Диспетчер задач Windows", "Open Windows Task Manager"),
+        ("Открыть ссылку в системном браузере", "Open link in system browser"),
+        ("Используется версия ПО для сохранения истории 5.2.0", "Software version used to save history: 5.2.0"),
+        ("Проверка версии 5.1.1", "Version check: 5.1.1"),
+        ("Имя пользователя: Алекс", "User name: Alex"),
+        ("Работа над улучшением приложения для расширения его влияния в интернете", "Working on improving the app to expand its reach online"),
+        ("Цель — улучшение качества системы без нарушения существующих функций.", "Goal: improve system quality without breaking existing features."),
+        ("Пользователь предпочитает проверку кода в отдельных форматированных блоках с подсветкой синтаксиса.", "The user prefers code review in separate formatted blocks with syntax highlighting."),
+        ("Предпочитает отображать код в Markdown-блоках", "Prefers code displayed in Markdown blocks"),
+        ("Использует Python для программирования", "Uses Python for programming"),
+        ("Пользуется Windows 11", "Uses Windows 11"),
+        ("Использует Ollama с моделью Qwen3:8B", "Uses Ollama with the Qwen3:8B model"),
+    ]
+    for ru, en in rules:
+        if text == ru:
+            return en
+    return text
+
+
+def localize_capability_report(lang):
+    """Карта возможностей на английском для EN-интерфейса."""
+    if lang != "en":
+        return build_capability_report()
+    return """CAPABILITY PROFILE OF THIS VERSION. This is the single source of truth for actions the app can perform. Do not infer capabilities from general model knowledge or treat roadmap plans as implemented.
+
+AVAILABLE:
+- Local chat with the selected Ollama model.
+- Optional cloud models via OpenAI-compatible Chat Completions API (OpenAI, OpenRouter, Groq, DeepSeek, Together AI, AI Keys For You proxy, or a custom HTTPS endpoint). API keys are encrypted with Windows DPAPI. With a cloud model, chat text is sent to the chosen provider; local memory stays on your computer.
+- SQLite long-term memory: view/edit facts, explicit save and background extraction of stable facts with secret/command/noise filtering and semantic deduplication. Offline local semantic search (no model or cloud required) and contextual links between facts. Not model training and not weight changes.
+- Semantic search across conversation history with period/topic filters and manual pinning of a chosen snippet into chat.
+- Document reading and safe chat-driven text file actions (create/edit with editable preview, one-time confirmation token, .bak backup, path isolation, audit log).
+- Local reminders with in-app notification and optional speech (no background daemon).
+- Safe computer actions: launch only whitelisted programs (no shell/arguments), open user files folder, browser link or Task Manager, with explicit confirmation and audit log.
+- Home Assistant: entity whitelist, safe domains, confirmation (including short spoken yes/no for safe devices) and audit log without the token.
+- Web search from chat opens in the system browser; Alex never fetches web pages itself.
+- Basic OS/computer info, disk metrics, Windows TTS and offline Vosk voice input with wake-word mode, automatic backups with rotation and restore with a safety backup.
+
+NOT AVAILABLE IN THIS VERSION:
+- Running arbitrary commands, PowerShell/CMD/scripts or programs outside the whitelist; controlling Windows settings, startup or services.
+- Arbitrary Home Assistant services/automations, MQTT or inverter; direct HA actions without confirmation.
+- Built-in in-chat web search or autonomous internet access; autonomous background operation when the app is closed; cloud sync.
+
+STRICT RULES:
+1. Claim an action was performed only if the corresponding tool actually ran and succeeded.
+2. If a capability is not listed under AVAILABLE, reply: "Not implemented in this version".
+3. You may prepare code or instructions, but clearly state that the user will run them.
+4. Never invent APIs, connections, permissions, file operations or system tools.
+5. Previous assistant replies promising nonexistent features are not evidence they exist.
+6. If unsure, state the limitation and ask to check the feature instead of guessing.
+"""
 
 
 def relative_time(iso_text):
@@ -579,7 +711,7 @@ def computer_info():
     }
 
 
-def tools_info():
+def tools_info(lang="ru"):
     backups = []
     try:
         backup_dir = DATA_DIR / "Backups"
@@ -592,7 +724,7 @@ def tools_info():
                 })
     except OSError:
         pass
-    return {"version": APP_VERSION, "capabilities": build_capability_report(), "backups": backups}
+    return {"version": APP_VERSION, "capabilities": localize_capability_report(lang), "backups": backups}
 
 
 def load_integrations():
@@ -734,19 +866,21 @@ def handle_voice_command(timeout=8, name=None):
         if answer == "yes":
             pending = VOICE_PENDING
             VOICE_PENDING = None
+            en = load_language_setting() == "en"
             if time.time() - pending["at"] > 120:
-                return {"heard": text, "status": "expired", "spoken": "Срок подтверждения истёк."}
+                return {"heard": text, "status": "expired", "spoken": "Confirmation expired." if en else "Срок подтверждения истёк."}
             try:
                 result = ha.execute_action(load_integrations(), pending["token"], confirmed=True)
             except Exception as exc:
-                return {"heard": text, "status": "failed", "spoken": "Не удалось выполнить команду.", "error": str(exc)}
-            spoken = f"Готово. {pending['friendly']} — {pending['action_label']}."
+                return {"heard": text, "status": "failed", "spoken": "Could not execute the command." if en else "Не удалось выполнить команду.", "error": str(exc)}
+            spoken = (f"Done. {pending['friendly']} — {pending['action_label_en']}." if en
+                      else f"Готово. {pending['friendly']} — {pending['action_label']}.")
             return {"heard": text, "status": "executed", "spoken": spoken, "result": result}
         if answer == "no":
             VOICE_PENDING = None
-            return {"heard": text, "status": "cancelled", "spoken": "Отменил."}
+            return {"heard": text, "status": "cancelled", "spoken": "Cancelled." if load_language_setting() == "en" else "Отменил."}
         VOICE_PENDING = None
-        return {"heard": text, "status": "unclear", "spoken": "Не расслышал подтверждения. Команда отменена."}
+        return {"heard": text, "status": "unclear", "spoken": ("Confirmation not understood. Command cancelled." if load_language_setting() == "en" else "Не расслышал подтверждения. Команда отменена.")}
 
     # Шаг 1: ключевое слово + команда управления из whitelist.
     if not has_wake_word(text, name):
@@ -778,14 +912,18 @@ def handle_voice_command(timeout=8, name=None):
     except Exception:
         pass
     action_labels = {
-        "turn_on": "включена", "turn_off": "выключена", "toggle": "переключена",
-        "open_cover": "открыта", "close_cover": "закрыта", "stop_cover": "остановлена",
+        "turn_on": ("включена", "turned on"), "turn_off": ("выключена", "turned off"),
+        "toggle": ("переключена", "toggled"), "open_cover": ("открыта", "opened"),
+        "close_cover": ("закрыта", "closed"), "stop_cover": ("остановлена", "stopped"),
+        "lock": ("заблокирована", "locked"), "unlock": ("разблокирована", "unlocked"),
     }
+    en = load_language_setting() == "en"
+    label_ru, label_en = action_labels.get(action, ("выполнена", "executed"))
     VOICE_PENDING = {
         "token": proposal["approve_token"], "at": time.time(),
-        "friendly": friendly, "action_label": action_labels.get(action, "выполнена"),
+        "friendly": friendly, "action_label": label_ru, "action_label_en": label_en,
     }
-    spoken = f"{friendly} — {action_labels.get(action, 'выполнить')}? Скажи «да»."
+    spoken = (f"{friendly} — {label_en}? Say yes." if en else f"{friendly} — {label_ru}? Скажи «да».")
     return {"heard": text, "status": "confirm", "spoken": spoken, "proposal": proposal}
 
 
@@ -940,6 +1078,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
             self._json(401, {"error": "unauthorized"})
             return
         path = urllib.parse.urlparse(self.path).path
+        if path == "/api/metrics":
+            try:
+                self._json(200, {"system": system_metrics(), "language": request_language(self)})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
         if path == "/api/health":
             self._json(200, {"ok": True, "uptime": round(time.time() - STARTED_AT)})
             return
@@ -1010,7 +1154,10 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/memory":
             try:
-                self._json(200, {"rows": Database(DB_PATH).get_memory_rows()})
+                rows = Database(DB_PATH).get_memory_rows()
+                if request_language(self) == "en":
+                    rows = [localize_memory_row(row) for row in rows]
+                self._json(200, {"rows": rows})
             except Exception as exc:
                 self._json(500, {"error": str(exc)})
             return
@@ -1030,6 +1177,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     DATA_DIR,
                     APP_DIR,
                 )
+                if request_language(self) == "en":
+                    results = [localize_diagnostic(r) for r in results]
                 self._json(200, {"results": results})
             except Exception as exc:
                 self._json(500, {"error": str(exc)})
@@ -1086,7 +1235,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/tools":
             try:
-                self._json(200, tools_info())
+                self._json(200, tools_info(request_language(self)))
             except Exception as exc:
                 self._json(500, {"error": str(exc)})
             return
@@ -1105,11 +1254,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
                         for name, path in sorted(sys_actions.load_whitelist().items())
                     ],
                     "builtin": [
-                        {"id": key, "label": label}
+                        {"id": key, "label": translate_backend_text(label) if request_language(self) == "en" else label}
                         for key, label in sys_actions.BUILTIN_ACTIONS.items()
                     ],
                     "audit": sys_actions.recent_audit(30),
                     "note": (
+                        "Only whitelisted programs and built-in safe actions run after explicit confirmation. "
+                        "PowerShell, CMD, scripts and arbitrary arguments are forbidden."
+                        if request_language(self) == "en" else
                         "Запускаются только программы из whitelist и встроенные безопасные действия "
                         "после явного подтверждения. PowerShell, CMD, скрипты и произвольные аргументы запрещены."
                     ),
@@ -1118,7 +1270,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._json(500, {"error": str(exc)})
             return
         if path == "/api/homeassistant":
-            self._json(200, homeassistant_status())
+            status = homeassistant_status()
+            if request_language(self) == "en":
+                status["note"] = translate_backend_text(status.get("note", ""))
+                if status.get("error"):
+                    status["error"] = "Could not connect: " + status["error"].split(":", 1)[-1].strip()
+            self._json(200, status)
             return
         if path == "/api/homeassistant/entities":
             try:
@@ -1327,7 +1484,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
         if path == "/api/system/actions/propose":
             try:
-                proposal = sys_actions.propose(str(body.get("command") or ""))
+                proposal = sys_actions.propose(
+                    str(body.get("command") or ""), owner_hwnd=body.get("owner_hwnd", 0)
+                )
                 self._json(200, proposal)
             except ValueError as exc:
                 self._json(400, {"error": str(exc)})
@@ -1480,10 +1639,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/files/open":
-            import os
-            USER_FILES_DIR.mkdir(parents=True, exist_ok=True)
-            os.startfile(str(USER_FILES_DIR))
-            self._json(200, {"opened": True})
+            try:
+                sys_actions.open_folder_on_top(USER_FILES_DIR, body.get("owner_hwnd", 0))
+                self._json(200, {"opened": True})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
             return
 
         if path == "/api/pc/taskmgr":
@@ -1923,6 +2083,15 @@ def main():
 
     if psutil is not None:
         psutil.cpu_percent(interval=0.05)  # инициализация счётчика
+
+        def cpu_sampler():
+            while True:
+                try:
+                    CPU_LAST_PERCENT["value"] = psutil.cpu_percent(interval=1.0)
+                except Exception:
+                    time.sleep(1.0)
+
+        threading.Thread(target=cpu_sampler, daemon=True).start()
 
     server = ThreadingHTTPServer(("127.0.0.1", args.port), BridgeHandler)
     if sys.stdout is not None:

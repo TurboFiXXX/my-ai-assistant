@@ -97,6 +97,11 @@ export interface SSEEvent {
 }
 
 let bridgePromise: Promise<BridgeInfo> | null = null;
+let activeLanguage: "ru" | "en" = "ru";
+
+export function setBridgeLanguage(lang: "ru" | "en") {
+  activeLanguage = lang;
+}
 
 export function connectBridge(): Promise<BridgeInfo> {
   if (!bridgePromise) {
@@ -121,7 +126,7 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   const res = await fetch(`http://127.0.0.1:${b.port}${path}`, {
     ...options,
     signal: options.signal ?? AbortSignal.timeout(15000),
-    headers: { "X-Bridge-Token": b.token, ...(options.headers || {}) },
+    headers: { "X-Bridge-Token": b.token, "X-App-Language": activeLanguage, ...(options.headers || {}) },
   });
   if (!res.ok) {
     let detail = `HTTP ${res.status}`;
