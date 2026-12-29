@@ -1,31 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "../AppContext";
 import { apiFetch, downloadExport, postJson, type Conversation, type HistorySearchResult, type HistorySnippet } from "../api";
+import { t } from "../i18n";
 import { useBridgeLoad } from "../useBridgeLoad";
 import { Icon } from "./Icon";
 import { ScreenHeader } from "./ScreenHeader";
 
-const PERIODS = [
-  { id: "all", label: "Всё время" },
-  { id: "day", label: "Сегодня" },
-  { id: "week", label: "Неделя" },
-  { id: "month", label: "Месяц" },
-] as const;
-
-const TOPICS = [
-  { id: "", label: "Все темы" },
-  { id: "Проекты", label: "Проекты" },
-  { id: "Техника", label: "Техника" },
-  { id: "Умный дом", label: "Умный дом" },
-  { id: "Предпочтения", label: "Предпочтения" },
-  { id: "Обо мне", label: "Обо мне" },
-  { id: "Работа", label: "Работа" },
-  { id: "Учёба", label: "Учёба" },
-  { id: "Данные", label: "Данные" },
-] as const;
+const PERIODS = ["all", "day", "week", "month"] as const;
+const TOPICS = ["", "Проекты", "Техника", "Умный дом", "Предпочтения", "Обо мне", "Работа", "Учёба", "Данные"] as const;
 
 export function HistoryView() {
-  const { openConversation, startNewChat, pullSnippetToChat } = useApp();
+  const { openConversation, startNewChat, pullSnippetToChat, lang } = useApp();
   const [items, setItems] = useState<Conversation[]>([]);
   const [search, setSearch] = useState("");
   const [period, setPeriod] = useState("all");
@@ -77,10 +62,10 @@ export function HistoryView() {
     try {
       const raw = await file.text();
       const res = await postJson<{ id: string; title: string }>("/api/conversations/import", { raw });
-      notify(`Импортирован чат: ${res.title}`);
+      notify(t(lang, "history.imported", { title: res.title }));
       void load();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Ошибка импорта");
+      notify(t(lang, "history.importError"));
     }
   };
 
@@ -99,72 +84,75 @@ export function HistoryView() {
     (!search.trim() || c.title.toLowerCase().includes(search.trim().toLowerCase()))
   );
 
+  const topicLabel = (id: string) =>
+    id === "" ? t(lang, "history.allTopics") : id;
+
   return (
     <div className="view" id="historyView">
-      <ScreenHeader title="Диалоги" pill={`${items.length} чатов`}>
-        <button className="action-btn" onClick={() => fileRef.current?.click()}>{flash || "Импорт архива"}</button>
+      <ScreenHeader title={t(lang, "history.title")} pill={t(lang, "right.chatsCount", { n: items.length })}>
+        <button className="action-btn" onClick={() => fileRef.current?.click()}>{flash || t(lang, "history.import")}</button>
         <input ref={fileRef} type="file" accept=".json,application/json" hidden
           onChange={(e) => {
             const file = e.target.files?.[0];
             if (file) void importArchive(file);
             e.target.value = "";
           }} />
-        <button className="back-btn" title="Новый чат" onClick={startNewChat}><Icon name="plus-chat" /></button>
+        <button className="back-btn" title={t(lang, "chat.newChat")} onClick={startNewChat}><Icon name="plus-chat" /></button>
       </ScreenHeader>
 
       <div className="glass history-filters">
         <div className="provider-tabs">
-          <button className={`provider-tab ${mode === "chats" ? "active" : ""}`} onClick={() => setMode("chats")}>Чаты</button>
-          <button className={`provider-tab ${mode === "snippets" ? "active" : ""}`} onClick={() => setMode("snippets")}>Фрагменты по смыслу</button>
+          <button className={`provider-tab ${mode === "chats" ? "active" : ""}`} onClick={() => setMode("chats")}>{t(lang, "history.chatsTab")}</button>
+          <button className={`provider-tab ${mode === "snippets" ? "active" : ""}`} onClick={() => setMode("snippets")}>{t(lang, "history.snippetsTab")}</button>
         </div>
         <div className="form-actions">
           <select value={period} onChange={(e) => setPeriod(e.target.value)}>
-            {PERIODS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+            {PERIODS.map((p) => <option key={p} value={p}>{t(lang, `history.${p}`)}</option>)}
           </select>
           <select value={topic} onChange={(e) => setTopic(e.target.value)}>
-            {TOPICS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+            {TOPICS.map((top) => <option key={top} value={top}>{topicLabel(top)}</option>)}
           </select>
         </div>
       </div>
 
       <div className="glass history-list">
-        {error ? <div className="empty-note">Ошибка загрузки: {error}</div>
+        {error ? <div className="empty-note">{t(lang, "history.loadError", { error })}</div>
           : mode === "chats"
             ? (visibleChats.length ? visibleChats.map((c) => (
               <div className="history-row" key={c.id} onClick={() => void openConversation(c.id)}>
                 <Icon name="chat" style={{ color: "var(--text-dim)" }} />
                 <span className="history-title">{c.title}</span>
-                {typeof c.message_count === "number" && <span className="history-time">{c.message_count} сообщ.</span>}
+                {typeof c.message_count === "number" && <span className="history-time">{t(lang, "history.messages", { n: c.message_count })}</span>}
                 <span className="history-time">{c.time}</span>
-                <button className="history-del" title="Экспорт в Markdown" onClick={(e) => {
+                <button className="history-del" title={t(lang, "history.exportMd")} onClick={(e) => {
                   e.stopPropagation();
                   void downloadExport(c.id, "md").catch(console.error);
                 }}><Icon name="doc" style={{ width: 15, height: 15 }} /></button>
-                <button className="history-del" title="Удалить диалог" onClick={async (e) => {
+                <button className="history-del" title={t(lang, "history.delete")} onClick={async (e) => {
                   e.stopPropagation();
                   await apiFetch(`/api/conversations/${encodeURIComponent(c.id)}`, { method: "DELETE" });
                   void load();
                 }}><Icon name="close" style={{ width: 16, height: 16 }} /></button>
               </div>
-            )) : <div className="empty-note">{search || period !== "all" || topic ? "Ничего не найдено" : "Диалогов пока нет"}</div>)
-            : (searching ? <div className="empty-note">Ищу по смыслу…</div>
-              : !search.trim() ? <div className="empty-note">Введите запрос, чтобы найти фрагменты по смыслу</div>
+            )) : <div className="empty-note">{search || period !== "all" || topic ? t(lang, "history.notFound") : t(lang, "history.empty")}</div>)
+            : (searching ? <div className="empty-note">{t(lang, "history.searching")}</div>
+              : !search.trim() ? <div className="empty-note">{t(lang, "history.enterQuery")}</div>
                 : snippets.length ? snippets.map((s, idx) => (
                   <div className="history-snippet" key={`${s.conversation_id}-${idx}`}>
                     <div className="history-snippet-head">
-                      <span className="pill">Чат «{s.title}»</span>
-                      <span className="history-time">{s.role === "user" ? "Вы" : "Алекс"} · релевантность {Math.round(s.score * 100)}%</span>
-                      <button className="action-btn" title="Открыть весь диалог" onClick={() => void openConversation(s.conversation_id)}>Открыть чат</button>
-                      <button className="action-btn" title="Подтянуть этот фрагмент в новый чат" onClick={() => pullSnippetToChat(s)}>Подтянуть в чат</button>
+                      <span className="pill">{t(lang, "history.chatNamed", { title: s.title })}</span>
+                      <span className="history-time">{s.role === "user" ? t(lang, "history.you") : t(lang, "history.alex")} · {t(lang, "history.relevance", { n: Math.round(s.score * 100) })}</span>
+                      <button className="action-btn" title={t(lang, "history.openChat")} onClick={() => void openConversation(s.conversation_id)}>{t(lang, "history.openChat")}</button>
+                      <button className="action-btn" title={t(lang, "history.pinToChat")} onClick={() => pullSnippetToChat(s)}>{t(lang, "history.pinToChat")}</button>
                     </div>
                     <div className="history-snippet-text">{s.content}</div>
                   </div>
-                )) : <div className="empty-note">По этому запросу ничего не найдено</div>)}
+                )) : <div className="empty-note">{t(lang, "history.nothingSemantic")}</div>)}
       </div>
 
       <div className="glass input-bar">
-        <button className="icon-btn" title="Новый чат" onClick={startNewChat}><Icon name="plus-chat" /></button>
-        <input type="text" placeholder={mode === "snippets" ? "Поиск по смыслу во всех сообщениях..." : "Поиск по диалогам..."}
+        <button className="icon-btn" title={t(lang, "chat.newChat")} onClick={startNewChat}><Icon name="plus-chat" /></button>
+        <input type="text" placeholder={mode === "snippets" ? t(lang, "history.searchSemantic") : t(lang, "history.searchChats")}
           value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
     </div>

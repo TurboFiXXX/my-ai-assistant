@@ -53,6 +53,7 @@ export interface SettingsData {
   generation: { temperature: number; top_p: number; num_ctx: number; max_tokens: number };
   personality: Record<string, string | number>;
   theme: "light" | "dark";
+  language?: string;
   voice: {
     voice: string; rate: number; volume: number;
     wake_word: string; timeout: number; sensitivity: number; speak_confirmations: boolean;

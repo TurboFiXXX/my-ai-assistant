@@ -1,7 +1,8 @@
 import { useCallback, useState } from "react";
 import { useApp } from "../AppContext";
-import { useBridgeLoad } from "../useBridgeLoad";
 import { apiFetch, postJson } from "../api";
+import { t, translateBackendMessage } from "../i18n";
+import { useBridgeLoad } from "../useBridgeLoad";
 import { Icon } from "./Icon";
 import { ScreenHeader } from "./ScreenHeader";
 
@@ -17,7 +18,7 @@ interface SystemActionsData {
 }
 
 export function SystemActionsView() {
-  const { selectNav, startNewChat } = useApp();
+  const { selectNav, startNewChat, lang } = useApp();
   const [data, setData] = useState<SystemActionsData | null>(null);
   const [programs, setPrograms] = useState<WhitelistEntry[]>([]);
   const [name, setName] = useState("");
@@ -56,9 +57,9 @@ export function SystemActionsView() {
     try {
       await postJson("/api/system/actions/whitelist", { programs });
       await load();
-      notify("Список разрешённых программ сохранён");
+      notify(t(lang, "sys.saved"));
     } catch (err) {
-      notify(err instanceof Error ? err.message : String(err), true);
+      notify(translateBackendMessage(lang, err instanceof Error ? err.message : String(err)), true);
     }
   };
 
@@ -67,72 +68,69 @@ export function SystemActionsView() {
       const proposal = await postJson<{ approve_token: string; summary: string; target: string; expires_in: number }>(
         "/api/system/actions/propose", { command },
       );
-      if (!window.confirm(`${proposal.summary}\nЦель: ${proposal.target}\n\nВыполнить?`)) {
+      if (!window.confirm(`${proposal.summary}\n${t(lang, "chat.systemTarget", { target: proposal.target })}\n\n${t(lang, "common.confirm")}?`)) {
         await postJson("/api/system/actions/confirm", { approve_token: proposal.approve_token, confirmed: false });
         return;
       }
       await postJson("/api/system/actions/confirm", { approve_token: proposal.approve_token, confirmed: true });
       await load();
-      notify("Действие выполнено");
+      notify(t(lang, "sys.executed"));
     } catch (err) {
-      notify(err instanceof Error ? err.message : String(err), true);
+      notify(translateBackendMessage(lang, err instanceof Error ? err.message : String(err)), true);
     }
   };
 
   return (
     <div className="view" id="systemActionsView">
-      <ScreenHeader title="Безопасные действия" pill={`${programs.length} программ в whitelist`}>
-        <button className="action-btn" onClick={() => void save()}>{flash || "Сохранить whitelist"}</button>
+      <ScreenHeader title={t(lang, "sys.title")} pill={`${programs.length} ${t(lang, "sys.programs")}`}>
+        <button className="action-btn" onClick={() => void save()}>{flash || t(lang, "sys.save")}</button>
       </ScreenHeader>
       <div className="glass panel-scroll">
         <div className="panel-card">
-          <h3>Встроенные безопасные действия</h3>
-          <div className="form-note" style={{ marginBottom: 10 }}>{data?.note}</div>
+          <h3>{t(lang, "sys.builtin")}</h3>
+          <div className="form-note" style={{ marginBottom: 10 }}>{t(lang, "sys.note")}</div>
           <div className="form-actions">
             {(data?.builtin || []).map((b) => (
               <button className="action-btn" key={b.id} onClick={() => void quickAction(b.id)}>{b.label}</button>
             ))}
-            <button className="action-btn" onClick={() => { selectNav("Новый чат"); startNewChat(); }}>Открыть ссылку из чата</button>
+            <button className="action-btn" onClick={() => { selectNav(t(lang, "nav.newChat")); startNewChat(); }}>{t(lang, "sys.openLinkChat")}</button>
           </div>
         </div>
 
         <div className="panel-card">
-          <h3>Разрешённые программы (whitelist)</h3>
-          <div className="form-note" style={{ marginBottom: 10 }}>
-            Запуск только этих программ возможен из чата по команде «запусти программу Название» после окна подтверждения.
-            PowerShell, CMD, скрипты (.ps1/.bat/.cmd/.vbs/.js) и произвольные аргументы запрещены.
-          </div>
+          <h3>{t(lang, "sys.whitelist")}</h3>
+          <div className="form-note" style={{ marginBottom: 10 }}>{t(lang, "sys.whitelistNote")}</div>
           <div className="form-grid">
-            <label className="field">Название
-              <input value={name} placeholder="например, Блокнот" onChange={(e) => setName(e.target.value)} />
+            <label className="field">{t(lang, "sys.programName")}
+              <input value={name} placeholder={lang === "en" ? "e.g. Notepad" : "например, Блокнот"} onChange={(e) => setName(e.target.value)} />
             </label>
-            <label className="field">Полный путь к .exe
+            <label className="field">{t(lang, "sys.programPath")}
               <input value={path} placeholder="C:\Windows\System32\notepad.exe" onChange={(e) => setPath(e.target.value)} />
             </label>
           </div>
           <div className="form-actions" style={{ marginTop: 10 }}>
-            <button className="action-btn" onClick={addProgram}>+ Добавить в список</button>
+            <button className="action-btn" onClick={addProgram}>{t(lang, "sys.add")}</button>
           </div>
           {programs.length ? programs.map((p) => (
             <div className="tool-row" key={p.name} style={{ marginTop: 8 }}>
               <span style={{ fontWeight: 580, minWidth: 140 }}>{p.name}</span>
               <span className="form-note" style={{ flex: 1, overflowWrap: "anywhere" }}>{p.path}</span>
-              <button className="history-del" title="Убрать из whitelist"
+              <button className="history-del" title={t(lang, "sys.remove")}
                 onClick={() => setPrograms(programs.filter((x) => x !== p))}>
                 <Icon name="close" style={{ width: 16, height: 16 }} />
               </button>
             </div>
-          )) : <div className="empty-note">Список пуст. Добавьте программы, которые Алексу можно запускать после подтверждения.</div>}
+          )) : <div className="empty-note">{t(lang, "sys.empty")}</div>}
         </div>
 
         <div className="panel-card">
-          <h3>Журнал аудита</h3>
+          <h3>{t(lang, "sys.audit")}</h3>
           {data?.audit.length ? data.audit.map((row, i) => (
             <div className="kv-row" key={`${row.at}-${i}`}>
               <span>{row.at}</span>
               <span>{row.event}{row.target ? ` · ${row.target}` : ""}{row.error ? ` · ${row.error}` : ""}</span>
             </div>
-          )) : <div className="empty-note">Событий пока нет</div>}
+          )) : <div className="empty-note">{t(lang, "sys.noEvents")}</div>}
         </div>
 
         {error && <div className="form-note error">{error}</div>}

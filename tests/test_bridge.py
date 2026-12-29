@@ -465,6 +465,24 @@ class BridgeHttpTests(unittest.TestCase):
         self.assertEqual(data["files"], ["note.txt"])
         picker.assert_called_once_with(12345)
 
+    def test_english_chat_commands(self):
+        from unittest.mock import patch
+        with patch("webbrowser.open", return_value=True) as opened:
+            code, data = self.request("/api/chat", method="POST", payload={
+                "message": "search the web: local llm benchmarks",
+            })
+        self.assertEqual(code, 200)
+        self.assertTrue(data["search_opened"])
+        self.assertIn("Alex does not access the internet", data["message"])
+        opened.assert_called_once()
+
+        code, data = self.request("/api/chat", method="POST", payload={
+            "message": "remind me to call mom in 2 hours",
+        })
+        self.assertEqual(code, 200)
+        self.assertTrue(data["reminder_created"])
+        self.assertIn("Saved reminder", data["message"])
+
     def test_chat_opens_browser_search_without_backend_http(self):
         from unittest.mock import patch
         with patch("webbrowser.open", return_value=True) as opened:

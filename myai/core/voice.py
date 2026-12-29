@@ -194,8 +194,10 @@ def voice_confirm_kind(text):
     value = " ".join(str(text or "").casefold().split())
     if not value:
         return None
-    yes = ("да", "да да", "подтверждаю", "подтверди", "согласен", "согласна", "выполни", "ок", "окей", "хорошо", "yes")
-    no = ("нет", "не надо", "отмена", "отмени", "откажись", "не выполняй", "no")
+    yes = ("да", "да да", "подтверждаю", "подтверди", "согласен", "согласна", "выполни", "ок", "окей", "хорошо",
+           "yes", "yeah", "yep", "confirm", "approve", "ok", "okay", "sure", "do it")
+    no = ("нет", "не надо", "отмена", "отмени", "откажись", "не выполняй",
+          "no", "nope", "cancel", "deny", "don't", "stop")
     if value in yes or any(value.startswith(word + " ") or value.endswith(" " + word) for word in yes if len(word) > 2):
         return "yes"
     if value in no or any(value.startswith(word + " ") or value.endswith(" " + word) for word in no if len(word) > 2):

@@ -33,11 +33,13 @@ from ..config import (
     build_system_prompt,
     load_cloud_settings,
     load_generation_settings,
+    load_language_setting,
     load_model_settings,
     load_personality_settings,
     load_theme_setting,
     load_voice_settings,
     save_generation_settings,
+    save_language_setting,
     save_model_settings,
     save_provider_settings,
     save_personality_settings,
@@ -357,6 +359,7 @@ def read_settings():
         "generation": load_generation_settings(),
         "personality": load_personality_settings(),
         "theme": load_theme_setting(),
+        "language": load_language_setting(),
         "voice": load_voice_settings(),
         "models": models,
         "ollama_ok": ollama_ok,
@@ -419,6 +422,8 @@ def apply_settings(body):
         save_personality_settings(current)
     if "theme" in body and body["theme"] in ("light", "dark"):
         save_theme_setting(body["theme"])
+    if "language" in body and str(body["language"]).casefold() in ("ru", "en"):
+        save_language_setting(body["language"])
     if "voice" in body and isinstance(body["voice"], dict):
         current = load_voice_settings()
         v = body["voice"]
@@ -1588,13 +1593,13 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._json(400, {"error": "Сообщение слишком длинное"})
                 return
             reminder_match = re.match(
-                r"(?i)^(?:напомни(?:\s+мне)?|поставь\s+напоминание)\s*[: ]\s*(.+)$",
+                r"(?i)^(?:напомни(?:\s+мне)?|поставь\s+напоминание|remind(?:\s+me)?|set\s+(?:a\s+)?reminder)\s*[: ]\s*(.+)$",
                 prompt,
             )
             if reminder_match:
                 raw = reminder_match.group(1).strip()
                 minutes_match = re.search(
-                    r"(?i)\b(?:через|через\s+)\s*(\d{1,4})\s*(?:мин|минут|минуты|ч|час|часа|часов|дн|день|дня|дней)\b",
+                    r"(?i)\b(?:через\s+|in\s+)\s*(\d{1,4})\s*(?:мин|минут|минуты|ч|час|часа|часов|дн|день|дня|дней|min(?:ute|utes)?|h(?:our|ours)?|d(?:ay|ays)?)\b",
                     raw,
                 )
                 snooze = 0
@@ -1602,9 +1607,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 if minutes_match:
                     amount = int(minutes_match.group(1))
                     unit = minutes_match.group(0).casefold()
-                    if any(x in unit for x in ("час",)):
+                    if any(x in unit for x in ("час", "h")):
                         snooze = amount * 60
-                    elif any(x in unit for x in ("дн", "день", "дня", "дней")):
+                    elif any(x in unit for x in ("дн", "день", "дня", "дней", "d")):
                         snooze = amount * 60 * 24
                     else:
                         snooze = amount
@@ -1615,33 +1620,39 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     self._json(400, {"error": str(exc)})
                     return
                 when = entry["due_at"].replace("T", " ")
+                is_en = bool(re.match(r"(?i)^(?:remind|set\s+)", prompt))
                 self._json(200, {
                     "reminder_created": True,
-                    "message": f"Запомнил напоминание: «{entry['text']}» на {when}.",
+                    "message": (f'Saved reminder: "{entry["text"]}" for {when}.' if is_en
+                                else f"Запомнил напоминание: «{entry['text']}» на {when}."),
                     "reminder": entry,
                 })
                 return
             web_match = re.match(
-                r"(?i)^(?:найди|поищи|найти|поиск)\s+(?:в\s+интернете|в\s+сети|в\s+браузере)\s*:?\s*(.*)$",
+                r"(?i)^(?:найди|поищи|найти|поиск)\s+(?:в\s+интернете|в\s+сети|в\s+браузере)\s*:?\s*(.*)$|"
+                r"^(?:search\s+(?:the\s+)?(?:web|internet)|google|look\s+up)\s*[: ]\s*(.*)$",
                 prompt,
             )
             if web_match:
-                query = " ".join(web_match.group(1).split()).strip()[:400]
+                query = " ".join((web_match.group(1) or web_match.group(2) or "").split()).strip()[:400]
+                is_en = bool(re.match(r"(?i)^(?:search|google|look\s+up)", prompt))
                 if not query:
-                    self._json(400, {"error": "Укажите запрос для поиска"})
+                    self._json(400, {"error": "Specify a search query" if is_en else "Укажите запрос для поиска"})
                     return
                 url = "https://yandex.ru/search/?text=" + urllib.parse.quote(query)
                 import webbrowser
                 try:
                     webbrowser.open(url)
                 except Exception as exc:
-                    self._json(500, {"error": "Не удалось открыть браузер: " + str(exc)})
+                    self._json(500, {"error": ("Could not open browser: " if is_en else "Не удалось открыть браузер: ") + str(exc)})
                     return
                 self._json(200, {
                     "search_opened": True,
                     "query": query,
                     "url": url,
                     "message": (
+                        f'Opened a browser search for "{query}". Alex does not access the internet and cannot see the results; paste found text into chat manually if needed.'
+                        if is_en else
                         f"Открыл поиск по запросу «{query}» в системном браузере. "
                         "Алекс сам не выходит в интернет и не видит результаты; "
                         "вставь найденный текст в чат вручную, если хочешь обсудить его."
@@ -1649,7 +1660,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 })
                 return
             if re.match(
-                r"(?i)^(?:включи|выключи|переключи|зажги|погаси|открой|закрой|подними|опусти|заблокируй|разблокируй|останови)\b",
+                r"(?i)^(?:включи|выключи|переключи|зажги|погаси|открой|закрой|подними|опусти|заблокируй|разблокируй|останови|"
+                r"turn\s+on|turn\s+off|switch\s+on|switch\s+off|toggle|open|close|lock|unlock|stop)\b",
                 prompt,
             ) and homeassistant_status()["configured"]:
                 try:
@@ -1667,16 +1679,19 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     self._json(500, {"error": str(exc)})
                     return
             if re.match(
-                r"(?i)^(?:открой\s+(?:сайт|ссылку|папку|диспетчер\s+задач|программу|приложение)|запусти\s+(?:программу|приложение))\b",
+                r"(?i)^(?:открой\s+(?:сайт|ссылку|папку|диспетчер\s+задач|программу|приложение)|запусти\s+(?:программу|приложение)|"
+                r"open\s+(?:site|link|url|folder|task\s+manager|program|app)|launch\s+(?:program|app))\b",
                 prompt,
             ):
                 try:
                     normalized = prompt
                     low = prompt.casefold()
-                    if low.startswith("открой папку"):
+                    if low.startswith("открой папку") or low.startswith("open folder"):
                         normalized = "open_files"
-                    elif low.startswith("открой диспетчер задач"):
+                    elif low.startswith("открой диспетчер задач") or low.startswith("open task manager"):
                         normalized = "open_taskmgr"
+                    elif low.startswith("open site ") or low.startswith("open link ") or low.startswith("open url "):
+                        normalized = "открой сайт " + prompt.split(None, 2)[2]
                     proposal = sys_actions.propose(normalized)
                     self._json(200, {"action_proposal": proposal})
                 except ValueError as exc:
