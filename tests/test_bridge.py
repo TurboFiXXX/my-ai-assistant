@@ -465,6 +465,16 @@ class BridgeHttpTests(unittest.TestCase):
         self.assertEqual(data["files"], ["note.txt"])
         picker.assert_called_once_with(12345)
 
+    def test_cors_allows_language_header(self):
+        req = urllib.request.Request(
+            self.base + "/api/settings", method="OPTIONS",
+            headers={"Origin": "http://tauri.localhost", "Access-Control-Request-Headers": "x-bridge-token, x-app-language"},
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            allowed = resp.headers.get("Access-Control-Allow-Headers", "")
+        self.assertIn("X-App-Language", allowed)
+        self.assertIn("X-Bridge-Token", allowed)
+
     def test_english_backend_payloads_and_metrics(self):
         def get(path, lang="en"):
             req = urllib.request.Request(
