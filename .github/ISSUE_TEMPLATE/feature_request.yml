@@ -1,0 +1,52 @@
+name: 💡 Предложение функции
+description: Что можно улучшить в My AI Assistant? Предложите идею с описанием пользы и границ
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо за идею! 💙 Мы развиваем Алекса открыто и честно: сначала проверяем,
+        что функция действительно полезна и не нарушает локальность и контроль пользователя.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Какая задача или неудобство есть сейчас
+      placeholder: "Например, хочется ..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Какой вариант решения вы предлагаете
+      placeholder: "Опишите, как это должно работать в интерфейсе/чате"
+    validations:
+      required: true
+
+  - type: textarea
+    id: privacy
+    attributes:
+      label: Влияние на приватность и безопасность
+      description: |
+        Уходит ли что-то в интернет? Требует ли подтверждения? Должно ли быть отключено по умолчанию?
+      placeholder: "Полностью локально, без сетевых запросов, с окном подтверждения"
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Раздел
+      options:
+        - Память и поиск
+        - Модели и чат
+        - Документы и файлы
+        - Голос
+        - Home Assistant
+        - Управление компьютером
+        - Напоминания / фоновые задачи
+        - Бэкапы
+        - Интерфейс
+        - Другое
+    validations:
+      required: true

@@ -1,0 +1,101 @@
+name: 🐞 Сообщение об ошибке
+description: Расскажите о проблеме в My AI Assistant 6.0.0-beta1 — помогите сделать Алекса надёжнее
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо, что тестируете **My AI Assistant (Алекс)**! 💙
+        Заполните форму по возможности — даже короткий отзыв помогает.
+        **Важно:** не прикладывайте API-ключи, токены Home Assistant, пароли и личные данные из логов или базы памяти.
+
+  - type: input
+    id: version
+    attributes:
+      label: Версия приложения
+      description: Указана в разделе «Инструменты» и в названии установщика
+      placeholder: "6.0.0-beta1"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: installer
+    attributes:
+      label: Какой установщик использовали
+      options:
+        - Tauri (MyAIAssistant_6.0.0-beta1_Tauri_Setup.exe)
+        - Классический PySide6 (MyAIAssistant_Setup_6.0.0-beta1.exe)
+        - Другое / из исходников
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: ОС и версия Windows
+      placeholder: "Windows 11 24H2"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Раздел, где возникла проблема
+      options:
+        - Чат / модель (Ollama или облачная)
+        - Память и поиск по истории
+        - Документы и файлы
+        - Голос (Vosk / TTS / пробуждение)
+        - Home Assistant
+        - Безопасные действия на ПК
+        - Напоминания
+        - Резервные копии и восстановление
+        - Интерфейс / установка / обновление
+        - Другое
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги для воспроизведения
+      description: Что вы нажали или сказали перед тем, как возникла ошибка
+      placeholder: |
+        1. Открыл чат
+        2. Нажал 🎙 и сказал «Алекс, включи лампу»
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Что ожидалось
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Что произошло на самом деле
+      description: Можно приложить скриншот (без ключей и приватных данных)
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Сообщение об ошибке или фрагмент лога
+      description: |
+        Прикрепляйте только безопасный фрагмент. НЕ отправляйте:
+        API-ключи, Long-Lived Access Token Home Assistant, пароли, содержимое личных файлов и памяти.
+      render: text
+
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Проверка конфиденциальности
+      options:
+        - label: Я проверил(а), что в отчёте нет API-ключей, токенов и личных данных
+          required: true
