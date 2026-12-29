@@ -1,6 +1,7 @@
 /* Нейтральный материал стекла: цвет задаёт не панель, а размытое окружение за ней */
   /* Основная тема: тёмно-серое матовое стекло с белым текстом (образец тест.jpg) */
   :root {
+    color-scheme: dark;
     --text: #f5f8ff;
     --text-dim: rgba(235, 242, 255, 0.72);
     --text-faint: rgba(220, 230, 250, 0.46);
@@ -83,6 +84,8 @@
   }
   html[data-env="night"] body { background: #090d16; }
   html[data-env="night"] .glass::before { background: linear-gradient(180deg, rgba(160, 190, 235, 0.05), transparent 30%); }
+
+  html, html[data-env="warm"], html[data-env="cool"], html[data-env="night"] { color-scheme: dark; }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
   svg.icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -492,6 +495,17 @@
   .field input, .field select, .field textarea, .mem-row select, .mem-row textarea {
     background: var(--status-bg); border: 1px solid var(--chip-border); border-radius: 10px;
     color: var(--text); font: inherit; font-size: 13.5px; padding: 8px 10px; outline: none;
+  }
+  /* Нативные выпадающие списки WebView2 должны рисоваться в тёмной схеме
+     даже при светлой теме Windows: иначе option получает белый фон и белый текст. */
+  select, select option, select optgroup {
+    color-scheme: dark;
+    background-color: #242b38;
+    color: #f5f8ff;
+  }
+  select option:checked, select option:hover {
+    background-color: #3a465c;
+    color: #ffffff;
   }
   .field input:focus, .field select:focus, .field textarea:focus, .mem-row textarea:focus { border-color: var(--glass-highlight); }
   .field input[type="range"] { padding: 0; border: none; background: transparent; }
