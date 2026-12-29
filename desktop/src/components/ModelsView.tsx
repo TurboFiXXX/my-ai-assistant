@@ -5,12 +5,13 @@ import { apiFetch, postJson, type SettingsData } from "../api";
 import { ScreenHeader } from "./ScreenHeader";
 
 const CLOUD_SERVICES = [
-  { id: "openai", label: "OpenAI", base_url: "https://api.openai.com/v1" },
-  { id: "openrouter", label: "OpenRouter", base_url: "https://openrouter.ai/api/v1" },
-  { id: "groq", label: "Groq", base_url: "https://api.groq.com/openai/v1" },
-  { id: "deepseek", label: "DeepSeek", base_url: "https://api.deepseek.com/v1" },
-  { id: "together", label: "Together AI", base_url: "https://api.together.xyz/v1" },
-  { id: "custom", label: "Другой OpenAI-compatible API", base_url: "" },
+  { id: "openai", label: "OpenAI", base_url: "https://api.openai.com/v1", default_model: "gpt-4.1-mini", keys_url: "https://platform.openai.com/api-keys" },
+  { id: "openrouter", label: "OpenRouter", base_url: "https://openrouter.ai/api/v1", default_model: "openai/gpt-4.1-mini", keys_url: "https://openrouter.ai/keys" },
+  { id: "groq", label: "Groq", base_url: "https://api.groq.com/openai/v1", default_model: "llama-3.3-70b-versatile", keys_url: "https://console.groq.com/keys" },
+  { id: "deepseek", label: "DeepSeek", base_url: "https://api.deepseek.com/v1", default_model: "deepseek-chat", keys_url: "https://platform.deepseek.com/api_keys" },
+  { id: "together", label: "Together AI", base_url: "https://api.together.xyz/v1", default_model: "meta-llama/Llama-3.3-70B-Instruct-Turbo", keys_url: "https://api.together.xyz/settings/api-keys" },
+  { id: "aikeysforyou", label: "AI Keys For You (прокси)", base_url: "https://api.aikeysforyou.com/v1", default_model: "gpt-6.1-terra", keys_url: "https://aikeysforyou.com" },
+  { id: "custom", label: "Другой OpenAI-compatible API", base_url: "", default_model: "", keys_url: "" },
 ] as const;
 
 export function ModelsView() {
@@ -55,8 +56,15 @@ export function ModelsView() {
   const chooseService = (id: string) => {
     setService(id);
     const preset = CLOUD_SERVICES.find((s) => s.id === id);
-    if (preset && preset.base_url) setBaseUrl(preset.base_url);
+    if (preset) {
+      if (preset.base_url) setBaseUrl(preset.base_url);
+      // Не оставляем модель предыдущего провайдера (например gpt-4.1-mini у DeepSeek).
+      if (preset.default_model && (!cloudModel || CLOUD_SERVICES.some((s) => s.default_model === cloudModel))) {
+        setCloudModel(preset.default_model);
+      }
+    }
     setCloudModels([]);
+    setStatus("");
   };
 
   const save = async () => {
@@ -82,10 +90,28 @@ export function ModelsView() {
       await refreshModelSelection();
       notify("Настройки моделей сохранены");
     } catch (err) {
-      notify(err instanceof Error ? err.message : String(err), "error");
+      notify(explainCloudError(err instanceof Error ? err.message : String(err)), "error");
     } finally {
       setBusy(false);
     }
+  };
+
+  const explainCloudError = (message: string) => {
+    const lower = message.toLowerCase();
+    const preset = CLOUD_SERVICES.find((s) => s.id === service);
+    const authProblem = [
+      "authentication", "invalid api key", "401", "unauthorized", "incorrect api key",
+    ].some((needle) => lower.includes(needle));
+    if (authProblem) {
+      const keyHint = preset?.keys_url
+        ? `Ключ должен быть выдан именно провайдером ${preset.label}: ${preset.keys_url}.`
+        : "Используйте ключ, выданный именно для указанного API endpoint.";
+      const storedHint = !apiKey.trim() && hasKey
+        ? "Поле ключа пустое, поэтому проверяется ранее сохранённый ключ. Чтобы заменить его, нажмите «Удалить ключ» или введите новый ключ в поле."
+        : "Если вы вставляли ключ от другого сервиса или стороннего агрегатора, он не подойдёт.";
+      return `${message}\n\n${keyHint} ${storedHint}`;
+    }
+    return message;
   };
 
   const cloudRequest = async (action: "list" | "verify") => {
@@ -105,11 +131,14 @@ export function ModelsView() {
       } else {
         const models = res.models || [];
         setCloudModels(models);
-        if (models.length && !cloudModel) setCloudModel(models[0]);
+        if (models.length && (!cloudModel || CLOUD_SERVICES.some((s) => s.default_model === cloudModel))) {
+          setCloudModel(models[0]);
+        }
         notify(`Загружено моделей: ${models.length}`);
       }
     } catch (err) {
-      notify(err instanceof Error ? err.message : String(err), "error");
+      const message = err instanceof Error ? err.message : String(err);
+      notify(explainCloudError(message), "error");
     } finally {
       setBusy(false);
     }
@@ -180,6 +209,13 @@ export function ModelsView() {
                   <input value={baseUrl} placeholder="https://api.openai.com/v1"
                     onChange={(e) => setBaseUrl(e.target.value)} />
                 </label>
+                {service === "custom" && (
+                  <div className="field full">
+                    <div className="form-note">
+                      Если ключ выдан сторонним прокси/агрегатором (а не официальным сайтом модели), укажите здесь именно его OpenAI-compatible endpoint и нажмите «Загрузить модели» — ключ от официального DeepSeek/OpenAI к такому прокси не подойдёт, и наоборот.
+                    </div>
+                  </div>
+                )}
                 <label className="field full">API-ключ
                   <input type="password" autoComplete="off" value={apiKey}
                     placeholder={hasKey ? "Ключ сохранён; введите новый для замены" : "Вставьте API-ключ"}
@@ -190,8 +226,10 @@ export function ModelsView() {
                     {data?.cloud.key_error
                       ? `Защищённое хранилище недоступно: ${data.cloud.key_error}`
                       : hasKey
-                        ? "Ключ сохранён в защищённом хранилище Windows (DPAPI) и никогда не отображается."
-                        : "Ключ хранится локально в защищённом хранилище Windows (DPAPI)."}
+                        ? (apiKey.trim()
+                          ? "Введённый ключ заменит сохранённый при нажатии «Применить» и будет использован для проверки."
+                          : "Сохранённый ключ используется при проверке автоматически (поле можно оставить пустым). Чтобы заменить его, введите новый ключ или нажмите «Удалить ключ». Ключ хранится в DPAPI и не отображается.")
+                        : "Ключ хранится локально в защищённом хранилище Windows (DPAPI). Ключ должен быть выдан именно для указанного выше API endpoint."}
                   </div>
                   <div className="form-actions" style={{ marginTop: 8 }}>
                     <button className="action-btn" disabled={busy} onClick={() => void cloudRequest("verify")}>Проверить ключ</button>
