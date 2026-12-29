@@ -1023,7 +1023,7 @@ def take_screenshot():
 class BridgeHandler(BaseHTTPRequestHandler):
     def _cors(self):
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "X-Bridge-Token, Content-Type")
+        self.send_header("Access-Control-Allow-Headers", "X-Bridge-Token, Content-Type, X-App-Language")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
 
     def _json(self, code, payload):

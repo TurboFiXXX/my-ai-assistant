@@ -52,7 +52,9 @@ class VoiceCommandFlowTests(unittest.TestCase):
             srv, "homeassistant_status", return_value={"configured": True}
         ), patch.object(srv, "load_integrations", return_value=self.integrations), patch.object(
             srv.ha, "_request", return_value=self.states
-        ), patch.object(srv.ha, "execute_action", return_value={"ok": True, "service": "switch.turn_on"}) as execute:
+        ), patch.object(srv, "load_language_setting", return_value="ru"), patch.object(
+            srv.ha, "execute_action", return_value={"ok": True, "service": "switch.turn_on"}
+        ) as execute:
             step1 = srv.handle_voice_command()
             self.assertEqual(step1["status"], "confirm")
             self.assertIn("Лампа", step1["spoken"])
