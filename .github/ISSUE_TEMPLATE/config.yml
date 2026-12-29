@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 Вопросы и помощь (Q&A)
+    url: https://github.com/TurboFiXXX/my-ai-assistant/discussions/categories/q-a
+    about: Не удаётся установить, настроить Ollama или понять функцию? Задайте вопрос в Discussions.
+  - name: 📢 Объявления и тестирование
+    url: https://github.com/TurboFiXXX/my-ai-assistant/discussions/categories/announcements
+    about: Новости релизов и набор тестировщиков 6.0.0-beta1.
+  - name: 💡 Идеи и обсуждения
+    url: https://github.com/TurboFiXXX/my-ai-assistant/discussions/categories/ideas
+    about: Обсудите идею перед тем, как оформлять предложение функции.
