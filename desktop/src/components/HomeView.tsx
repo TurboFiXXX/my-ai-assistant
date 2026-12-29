@@ -2,10 +2,10 @@ import { useCallback, useState } from "react";
 import { useApp } from "../AppContext";
 import { apiFetch, postJson, type ActivityPoint, type TaskItem } from "../api";
 import { useBridgeLoad } from "../useBridgeLoad";
+import { t } from "../i18n";
 import { Icon } from "./Icon";
 
 type RangeKey = "day" | "week" | "month";
-const RANGE_LABELS: Record<RangeKey, string> = { day: "За день", week: "За неделю", month: "За месяц" };
 
 const DEFAULT_TASKS: TaskItem[] = [
   { id: "1", title: "Курсовой проект", done: true, progress: 80 },
@@ -64,7 +64,7 @@ function ActivityChart({ series, dayMode }: { series: ActivityPoint[]; dayMode: 
 }
 
 export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
-  const { dashboard, bridgeError, generating, sendMessage, showView, selectNav, attachFiles } = useApp();
+  const { dashboard, bridgeError, generating, sendMessage, showView, selectNav, attachFiles, lang } = useApp();
   const [tasks, setTasks] = useState<TaskItem[]>(DEFAULT_TASKS);
   const [input, setInput] = useState("");
   const [hint, setHint] = useState("");
@@ -115,9 +115,12 @@ export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
 
   const now = new Date();
   const h = now.getHours();
-  const greeting = h < 6 ? "Доброй ночи" : h < 12 ? "Доброе утро" : h < 18 ? "Добрый день" : "Добрый вечер";
-  const month = now.toLocaleDateString("ru-RU", { month: "short" }).replace(".", "");
-  const weekday = now.toLocaleDateString("ru-RU", { weekday: "short" }).replace(".", "");
+  const greeting = lang === "en"
+    ? (h < 12 ? t(lang, "home.greeting") : h < 18 ? t(lang, "home.greetingDay") : t(lang, "home.greetingEvening"))
+    : (h < 6 ? "Доброй ночи" : h < 12 ? "Доброе утро" : h < 18 ? "Добрый день" : "Добрый вечер");
+  const locale = lang === "en" ? "en-US" : "ru-RU";
+  const month = now.toLocaleDateString(locale, { month: "short" }).replace(".", "");
+  const weekday = now.toLocaleDateString(locale, { weekday: "short" }).replace(".", "");
   const today = `${now.getDate()} ${month} ${now.getFullYear()}, ${weekday}`;
 
   const handleSend = () => {
@@ -130,7 +133,7 @@ export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
   const handleAttach = async () => {
     try {
       const names = await attachFiles();
-      if (names.length) flash(`Прикреплено: ${names.join(", ")} — отправьте сообщение`);
+      if (names.length) flash(t(lang, "home.attached", { names: names.join(", ") }));
     } catch (err) { console.error("[attach]", err); }
   };
 
@@ -138,7 +141,7 @@ export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
     try {
       const res = await postJson<{ text: string; error: string }>("/api/voice/transcribe", {});
       if (res.text) setInput(res.text);
-      else if (res.error) flash("Модель голоса не найдена");
+      else if (res.error) flash(t(lang, "home.voiceMissing"));
     } catch (err) { console.error("[mic]", err); }
   };
 
@@ -149,9 +152,9 @@ export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
   };
 
   const quickAccess = [
-    { key: "files", icon: "doc", label: "Работа с файлами", go: () => goTo("Файлы", "files") },
-    { key: "search", icon: "globe", label: "Поиск в интернете", go: onOpenSearch },
-    { key: "pc", icon: "monitor", label: "Управление ПК", go: () => goTo("Компьютер", "computer") },
+    { key: "files", icon: "doc", label: t(lang, "home.files"), go: () => goTo(t(lang, "nav.files"), "files") },
+    { key: "search", icon: "globe", label: t(lang, "home.web"), go: onOpenSearch },
+    { key: "pc", icon: "monitor", label: t(lang, "home.pc"), go: () => goTo(t(lang, "nav.computer"), "computer") },
     { key: "hassistant", icon: "hass", label: "Home Assistant", go: () => goTo("Home Assistant", "homeassistant") },
   ];
 
@@ -160,26 +163,26 @@ export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
       <section className="glass hero">
         <div className="orb" />
         <div className="hero-text">
-          <div className="hero-title">{greeting}, Михаил 👋</div>
-          <div className="hero-sub">Я — Алекс, ваш интеллектуальный помощник.<br />Чем могу помочь сегодня?</div>
+          <div className="hero-title">{greeting}, {lang === "en" ? "Mikhail" : "Михаил"} 👋</div>
+          <div className="hero-sub" style={{ whiteSpace: "pre-line" }}>{t(lang, "home.sub")}</div>
         </div>
         <div className="time-card">
           <div className="time-date"><Icon name="calendar" style={{ width: 15, height: 15 }} />{today}</div>
-          <div className="time-value" id="clock">{now.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}</div>
+          <div className="time-value" id="clock">{now.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}</div>
         </div>
       </section>
 
       <div className="row-mid">
         <section className="glass card">
           <div className="card-title">
-            <Icon name="chart" />Активность
+            <Icon name="chart" />{t(lang, "home.activity")}
             <div className="card-menu-holder" style={{ marginLeft: "auto" }}>
-              <button className="chip" onClick={() => setRangeOpen((v) => !v)}>{RANGE_LABELS[range]} ⌄</button>
+              <button className="chip" onClick={() => setRangeOpen((v) => !v)}>{t(lang, `home.range.${range}`)} ⌄</button>
               {rangeOpen && (
                 <div className="dropdown" style={{ top: 34, right: 0 }}>
                   {(["day", "week", "month"] as RangeKey[]).map((key) => (
                     <button className="dropdown-item" key={key} onClick={() => changeRange(key)}>
-                      {RANGE_LABELS[key]}{range === key ? " ✓" : ""}
+                      {t(lang, `home.range.${key}`)}{range === key ? " ✓" : ""}
                     </button>
                   ))}
                 </div>
@@ -192,20 +195,20 @@ export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
         <section className="glass card">
           <div className="card-title">
             <div className="card-menu-holder">
-              <button className="card-icon-btn" title="Меню быстрого доступа" onClick={() => setMenuOpen((v) => !v)}>
+              <button className="card-icon-btn" title={t(lang, "home.quickMenu")} onClick={() => setMenuOpen((v) => !v)}>
                 <Icon name="dots" />
               </button>
               {menuOpen && (
                 <div className="dropdown" style={{ top: 30, left: 0, right: "auto" }}>
-                  <button className="dropdown-item" onClick={() => goTo("Файлы", "files")}><Icon name="doc" />Работа с файлами</button>
-                  <button className="dropdown-item" onClick={() => { setMenuOpen(false); onOpenSearch(); }}><Icon name="globe" />Поиск в интернете</button>
-                  <button className="dropdown-item" onClick={() => goTo("Компьютер", "computer")}><Icon name="monitor" />Компьютер</button>
+                  <button className="dropdown-item" onClick={() => goTo(t(lang, "nav.files"), "files")}><Icon name="doc" />{t(lang, "home.files")}</button>
+                  <button className="dropdown-item" onClick={() => { setMenuOpen(false); onOpenSearch(); }}><Icon name="globe" />{t(lang, "home.web")}</button>
+                  <button className="dropdown-item" onClick={() => goTo(t(lang, "nav.computer"), "computer")}><Icon name="monitor" />{t(lang, "nav.computer")}</button>
                   <button className="dropdown-item" onClick={() => goTo("Home Assistant", "homeassistant")}><Icon name="hass" />Home Assistant</button>
-                  <button className="dropdown-item" onClick={() => goTo("Настройки", "settings")}><Icon name="gear" />Настройки</button>
+                  <button className="dropdown-item" onClick={() => goTo(t(lang, "nav.settings"), "settings")}><Icon name="gear" />{t(lang, "nav.settings")}</button>
                 </div>
               )}
             </div>
-            Быстрый доступ
+            {t(lang, "home.quick")}
           </div>
           <div className="tile-grid">
             {quickAccess.map((tile) => (
@@ -220,14 +223,14 @@ export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
       <div className="row-low">
         <section className="glass card">
           <div className="card-title">
-            <Icon name="layers" />Проекты и задачи
+            <Icon name="layers" />{t(lang, "home.tasks")}
             <button className="action-btn" style={{ marginLeft: "auto", padding: "4px 10px", fontSize: 11.5 }}
               onClick={() => {
-                const title = window.prompt("Новая задача:");
-                if (title?.trim()) void saveTasks([{ id: String(Date.now()), title: title.trim(), done: false, progress: 0 }, ...tasks], "Задача добавлена");
-              }}>+ Задача</button>
+                const title = window.prompt(t(lang, "home.newTaskPrompt"));
+                if (title?.trim()) void saveTasks([{ id: String(Date.now()), title: title.trim(), done: false, progress: 0 }, ...tasks], t(lang, "home.taskAdded"));
+              }}>{t(lang, "home.addTask")}</button>
           </div>
-          <div className="task-hint">Нажми на строку: галочка = выполнено, прогресс 100% · по названию — переименовать</div>
+          <div className="task-hint">{t(lang, "home.taskHint")}</div>
           <div className="task-list">
             {tasks.map((task, i) => (
               <div className={`task ${task.done ? "done" : ""}`} key={task.id}
@@ -235,21 +238,21 @@ export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
                   const done = !task.done;
                   void saveTasks(
                     tasks.map((t, j) => j === i ? { ...t, done, progress: done ? 100 : 50 } : t),
-                    `${task.title}: ${done ? "выполнено ✓" : "отметка снята"}`,
+                    `${task.title}: ${done ? t(lang, "home.taskDone") : t(lang, "home.taskUndone")}`,
                   );
                 }}>
                 <span className={`check ${task.done ? "done" : ""}`}><Icon name="check" /></span>
-                <span className="task-name" title="Нажми, чтобы переименовать"
+                <span className="task-name" title={t(lang, "home.renamePrompt")}
                   onClick={(e) => {
                     e.stopPropagation();
-                    const title = window.prompt("Название задачи:", task.title);
-                    if (title?.trim()) void saveTasks(tasks.map((t, j) => j === i ? { ...t, title: title.trim() } : t), "Название обновлено");
+                    const title = window.prompt(t(lang, "home.renamePrompt"), task.title);
+                    if (title?.trim()) void saveTasks(tasks.map((t, j) => j === i ? { ...t, title: title.trim() } : t), t(lang, "home.renamed"));
                   }}>{task.title}</span>
                 <span className="progress"><i style={{ width: `${task.progress}%` }} /></span>
                 <span className="task-pct">{task.progress}%</span>
-                <button className="history-del" title="Удалить задачу" onClick={(e) => {
+                <button className="history-del" title={t(lang, "home.deleteTask")} onClick={(e) => {
                   e.stopPropagation();
-                  void saveTasks(tasks.filter((_, j) => j !== i), "Задача удалена");
+                  void saveTasks(tasks.filter((_, j) => j !== i), t(lang, "home.taskDeleted"));
                 }}><Icon name="close" style={{ width: 14, height: 14 }} /></button>
               </div>
             ))}
@@ -257,26 +260,26 @@ export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
         </section>
 
         <section className="glass card">
-          <div className="card-title"><Icon name="clock" />Последняя активность</div>
+          <div className="card-title"><Icon name="clock" />{t(lang, "home.recent")}</div>
           <div className="activity-list">
             {dashboard?.recent.length ? dashboard.recent.map((item, i) => (
               <div className="activity-row" key={i}>
-                <Icon name="chat" /><span className="activity-label">Диалог: {item.title}</span>
+                <Icon name="chat" /><span className="activity-label">{t(lang, "home.dialog", { title: item.title })}</span>
                 <span className="activity-time">{item.time}</span>
               </div>
             )) : (
-              <div className="activity-row"><Icon name="chat" /><span className="activity-label">История диалогов пока пуста</span></div>
+              <div className="activity-row"><Icon name="chat" /><span className="activity-label">{lang === "en" ? "No conversation history yet" : "История диалогов пока пуста"}</span></div>
             )}
           </div>
         </section>
       </div>
 
       <div className="glass input-bar" id="homeInputBar">
-        <button className="icon-btn" title="Прикрепить файл" onClick={() => void handleAttach()}><Icon name="paperclip" /></button>
-        <input type="text" id="homeInput" placeholder={hint || "Спросите что угодно..."}
+        <button className="icon-btn" title={t(lang, "chat.attach")} onClick={() => void handleAttach()}><Icon name="paperclip" /></button>
+        <input type="text" id="homeInput" placeholder={hint || t(lang, "home.placeholder")}
           value={input} onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleSend(); } }} />
-        <button className="icon-btn" title="Голосовой ввод" onClick={() => void handleMic()}><Icon name="mic" /></button>
+        <button className="icon-btn" title={t(lang, "chat.mic")} onClick={() => void handleMic()}><Icon name="mic" /></button>
         <button className="icon-btn" title="Параметры генерации"
           onClick={() => { selectNav("Настройки"); showView("settings"); }}><Icon name="sliders" /></button>
         <button className="send-btn" title="Отправить в чат" onClick={handleSend}><Icon name="send" /></button>

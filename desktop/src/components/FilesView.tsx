@@ -1,10 +1,13 @@
 import { useCallback, useState } from "react";
+import { useApp } from "../AppContext";
 import { apiFetch, postJson, type UserFile } from "../api";
 import { useBridgeLoad } from "../useBridgeLoad";
+import { t } from "../i18n";
 import { Icon } from "./Icon";
 import { ScreenHeader } from "./ScreenHeader";
 
 export function FilesView() {
+  const { lang } = useApp();
   const [files, setFiles] = useState<UserFile[]>([]);
   const [flash, setFlash] = useState("");
 
@@ -19,21 +22,21 @@ export function FilesView() {
 
   return (
     <div className="view" id="filesView">
-      <ScreenHeader title="Файлы" pill={`${files.length} файлов`}>
+      <ScreenHeader title={t(lang, "files.title")} pill={`${files.length} ${lang === "en" ? "files" : "файлов"}`}>
         <button className="action-btn" onClick={() => {
           void postJson("/api/files/open", {}).catch(console.error);
-          setFlash("Папка открыта");
+          setFlash(lang === "en" ? "Folder opened" : "Папка открыта");
           setTimeout(() => setFlash(""), 1600);
-        }}>{flash || "Открыть папку"}</button>
+        }}>{flash || t(lang, "files.open")}</button>
       </ScreenHeader>
       <div className="glass panel-scroll">
         {files.length ? files.map((f) => (
           <div className="history-row" key={f.name}>
             <Icon name="doc" style={{ color: "var(--text-dim)" }} />
             <span className="history-title">{f.name}</span>
-            <span className="history-time">{f.size_kb} КБ</span>
+            <span className="history-time">{f.size_kb} KB</span>
           </div>
-        )) : <div className="empty-note">Папка пользовательских файлов пока пуста</div>}
+        )) : <div className="empty-note">{lang === "en" ? "The user files folder is empty" : "Папка пользовательских файлов пока пуста"}</div>}
       </div>
     </div>
   );

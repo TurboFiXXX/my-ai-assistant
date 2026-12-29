@@ -1,12 +1,15 @@
 import { useCallback, useState } from "react";
+import { useApp } from "../AppContext";
 import { apiFetch, postJson, type MemoryRow } from "../api";
 import { useBridgeLoad } from "../useBridgeLoad";
+import { t } from "../i18n";
 import { Icon } from "./Icon";
 import { ScreenHeader } from "./ScreenHeader";
 
 const ALL_CATS = ["Обо мне", "Предпочтения", "Проекты", "Техника", "Учёба", "Работа", "Общее", "Из разговора"];
 
 export function MemoryView() {
+  const { lang } = useApp();
   const [rows, setRows] = useState<MemoryRow[]>([]);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
@@ -31,22 +34,22 @@ export function MemoryView() {
     try {
       const data = await postJson<{ rows: MemoryRow[] }>("/api/memory", { rows });
       setRows(data.rows);
-      flash("Сохранено");
-    } catch (err) { console.error(err); flash("Ошибка"); }
+      flash(t(lang, "common.saved"));
+    } catch (err) { console.error(err); flash(t(lang, "common.error")); }
   };
 
   return (
     <div className="view" id="memoryView">
-      <ScreenHeader title="Долговременная память" pill={`${rows.length} записей`}>
-        <button className="action-btn" onClick={() => setRows([{ category: "Общее", content: "", source: "manual" }, ...rows])}>+ Запись</button>
-        <button className="action-btn" onClick={() => void save()}>{message || "Сохранить"}</button>
+      <ScreenHeader title={t(lang, "memory.title")} pill={t(lang, "memory.records", { n: rows.length })}>
+        <button className="action-btn" onClick={() => setRows([{ category: "Общее", content: "", source: "manual" }, ...rows])}>{t(lang, "memory.add")}</button>
+        <button className="action-btn" onClick={() => void save()}>{message || t(lang, "common.save")}</button>
       </ScreenHeader>
       <div className="glass panel-scroll" style={{ flex: "none", flexDirection: "row", alignItems: "center", gap: 10, padding: "10px 14px" }}>
-        <input placeholder="Поиск по памяти..." value={search} onChange={(e) => setSearch(e.target.value)}
+        <input placeholder={t(lang, "memory.search")} value={search} onChange={(e) => setSearch(e.target.value)}
           style={{ flex: 1, background: "var(--status-bg)", border: "1px solid var(--chip-border)", borderRadius: 10, color: "var(--text)", font: "inherit", fontSize: 13.5, padding: "8px 11px", outline: "none" }} />
         <select value={category} onChange={(e) => setCategory(e.target.value)}
           style={{ background: "var(--status-bg)", border: "1px solid var(--chip-border)", borderRadius: 10, color: "var(--text)", font: "inherit", fontSize: 13, padding: "8px 10px", outline: "none" }}>
-          <option value="">Все категории</option>
+          <option value="">{t(lang, "memory.allCategories")}</option>
           {[...new Set(rows.map((r) => r.category || "Общее"))].sort().map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       </div>
@@ -57,11 +60,11 @@ export function MemoryView() {
               {cats.map((c) => <option key={c}>{c}</option>)}
             </select>
             <textarea className="mem-text" rows={2} value={r.content} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, content: e.target.value } : x))} />
-            <button className="history-del" title="Удалить запись" onClick={() => setRows(rows.filter((_, j) => j !== i))}>
+            <button className="history-del" title={t(lang, "memory.delete")} onClick={() => setRows(rows.filter((_, j) => j !== i))}>
               <Icon name="close" style={{ width: 16, height: 16 }} />
             </button>
           </div>
-        )) : <div className="empty-note">{search || category ? "Ничего не найдено" : "Записей пока нет"}</div>}
+        )) : <div className="empty-note">{search || category ? t(lang, "memory.notFound") : t(lang, "memory.empty")}</div>}
       </div>
     </div>
   );

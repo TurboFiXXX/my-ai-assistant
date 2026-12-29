@@ -143,14 +143,14 @@ def parse_chat_command(text, integrations):
         return None
     lower = raw.casefold()
     intent_patterns = (
-        (r"(?i)^(?:включи|включить|зажги|зажечь)\b", "turn_on"),
-        (r"(?i)^(?:выключи|выключить|погаси|погасить)\b", "turn_off"),
-        (r"(?i)^(?:переключи|переключить)\b", "toggle"),
-        (r"(?i)^(?:открой|открыть|подними|поднять)\b", "open_cover"),
-        (r"(?i)^(?:закрой|закрыть|опусти|опустить)\b", "close_cover"),
-        (r"(?i)^(?:останови|остановить)\s+(?:шторы|жалюзи|ворота)\b", "stop_cover"),
-        (r"(?i)^(?:заблокируй|заблокировать|запри|запереть)\b", "lock"),
-        (r"(?i)^(?:разблокируй|разблокировать|отпри|отпереть)\b", "unlock"),
+        (r"(?i)^(?:включи|включить|зажги|зажечь|turn\s+on|switch\s+on)\b", "turn_on"),
+        (r"(?i)^(?:выключи|выключить|погаси|погасить|turn\s+off|switch\s+off)\b", "turn_off"),
+        (r"(?i)^(?:переключи|переключить|toggle)\b", "toggle"),
+        (r"(?i)^(?:открой|открыть|подними|поднять|open|raise)\b", "open_cover"),
+        (r"(?i)^(?:закрой|закрыть|опусти|опустить|close|lower)\b", "close_cover"),
+        (r"(?i)^(?:останови|остановить|stop)\s+(?:шторы|жалюзи|ворота|blinds|curtains|cover|gate)\b", "stop_cover"),
+        (r"(?i)^(?:заблокируй|заблокировать|запри|запереть|lock)\b", "lock"),
+        (r"(?i)^(?:разблокируй|разблокировать|отпри|отпереть|unlock)\b", "unlock"),
     )
     action = None
     for pattern, mapped in intent_patterns:
@@ -160,9 +160,9 @@ def parse_chat_command(text, integrations):
     if action is None:
         return None
     # «открой дверь» / «запри дверь» для домена lock
-    if action == "open_cover" and re.search(r"(?i)\b(?:двер[ьи]|зам[око]|ворота)\b", raw):
+    if action == "open_cover" and re.search(r"(?i)\b(?:двер[ьи]|зам[око]|ворота|door|gate|lock)\b", raw):
         action = "unlock"
-    elif action == "close_cover" and re.search(r"(?i)\b(?:двер[ьи]|зам[око]|ворота)\b", raw):
+    elif action == "close_cover" and re.search(r"(?i)\b(?:двер[ьи]|зам[око]|ворота|door|gate|lock)\b", raw):
         action = "lock"
 
     url, _, allowed = _load_config(integrations)

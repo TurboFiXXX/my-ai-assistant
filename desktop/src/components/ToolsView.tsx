@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { useApp } from "../AppContext";
 import { apiFetch, postJson, type BackupSettings, type ToolsInfo, type UpdateInfo } from "../api";
+import { t, translateBackendMessage } from "../i18n";
 import { useBridgeLoad } from "../useBridgeLoad";
 import { Icon } from "./Icon";
 import { ScreenHeader } from "./ScreenHeader";
@@ -13,7 +14,7 @@ interface BackupsData {
 }
 
 export function ToolsView() {
-  const { refreshDashboard } = useApp();
+  const { refreshDashboard, lang } = useApp();
   const [info, setInfo] = useState<ToolsInfo | null>(null);
   const [updates, setUpdates] = useState<UpdateInfo | null>(null);
   const [backups, setBackups] = useState<BackupsData | null>(null);
@@ -51,10 +52,10 @@ export function ToolsView() {
     setBusy(true);
     try {
       const res = await postJson<{ name?: string }>("/api/backup", {});
-      notify(res.name ? `Бэкап создан: ${res.name}` : "Ошибка создания бэкапа", !res.name);
+      notify(res.name ? t(lang, "tools.created", { name: res.name }) : t(lang, "common.error"), !res.name);
       await loadBackups();
       void load();
-    } catch (err) { notify(err instanceof Error ? err.message : String(err), true); }
+    } catch (err) { notify(translateBackendMessage(lang, err instanceof Error ? err.message : String(err)), true); }
     finally { setBusy(false); }
   };
 
@@ -63,8 +64,8 @@ export function ToolsView() {
     try {
       await postJson("/api/backups/settings", settings);
       await loadBackups();
-      notify("Настройки бэкапов сохранены");
-    } catch (err) { notify(err instanceof Error ? err.message : String(err), true); }
+      notify(t(lang, "common.saved"));
+    } catch (err) { notify(translateBackendMessage(lang, err instanceof Error ? err.message : String(err)), true); }
     finally { setBusy(false); }
   };
 
@@ -72,8 +73,8 @@ export function ToolsView() {
     try {
       const res = await postJson<{ backups: BackupEntry[] }>("/api/backups/delete", { name });
       setBackups((prev) => prev ? { ...prev, backups: res.backups } : prev);
-      notify("Архив удалён");
-    } catch (err) { notify(err instanceof Error ? err.message : String(err), true); }
+      notify(lang === "en" ? "Archive deleted" : "Архив удалён");
+    } catch (err) { notify(translateBackendMessage(lang, err instanceof Error ? err.message : String(err)), true); }
   };
 
   const confirmRestore = async () => {
@@ -86,8 +87,8 @@ export function ToolsView() {
       setRestoreTarget(null);
       await loadBackups();
       void refreshDashboard();
-      notify(`Восстановлено. Страховочный архив: ${res.safety_backup}`);
-    } catch (err) { notify(err instanceof Error ? err.message : String(err), true); }
+      notify(t(lang, "tools.restored", { name: res.safety_backup }));
+    } catch (err) { notify(translateBackendMessage(lang, err instanceof Error ? err.message : String(err)), true); }
     finally { setBusy(false); }
   };
 
@@ -95,39 +96,36 @@ export function ToolsView() {
 
   return (
     <div className="view" id="toolsView">
-      <ScreenHeader title="Инструменты" pill={info?.version || "—"}>
+      <ScreenHeader title={t(lang, "tools.title")} pill={info?.version || "—"}>
         <button className="action-btn" disabled={busy} onClick={() => void createBackup()}>
-          {busy ? "Работаю…" : "Создать бэкап"}
+          {busy ? t(lang, "tools.working") : t(lang, "tools.createBackup")}
         </button>
       </ScreenHeader>
       <div className="glass panel-scroll">
         <div className="panel-card">
-          <h3>Автоматическое резервное копирование</h3>
+          <h3>{t(lang, "tools.auto")}</h3>
           {s && (
             <>
-              <div className="form-note" style={{ marginBottom: 10 }}>
-                Архив создаётся при запуске приложения, если с последнего бэкапа прошло больше заданного интервала.
-                Перед восстановлением всегда сохраняется страховочный архив текущего состояния.
-              </div>
+              <div className="form-note" style={{ marginBottom: 10 }}>{t(lang, "tools.autoNote")}</div>
               <div className="form-grid">
-                <label className="field">Автобэкап
+                <label className="field">{t(lang, "tools.autoEnabled")}
                   <select value={s.auto_enabled ? "yes" : "no"}
                     onChange={(e) => void saveSettings({ ...s, auto_enabled: e.target.value === "yes" })}>
-                    <option value="yes">Включён</option><option value="no">Выключен</option>
+                    <option value="yes">{t(lang, "tools.on")}</option><option value="no">{t(lang, "tools.off")}</option>
                   </select>
                 </label>
-                <label className="field">Интервал (часов)
+                <label className="field">{t(lang, "tools.interval")}
                   <input type="number" min="1" max="720" value={s.interval_hours}
                     onChange={(e) => void saveSettings({ ...s, interval_hours: Number(e.target.value) })} />
                 </label>
-                <label className="field">Хранить архивов
+                <label className="field">{t(lang, "tools.keep")}
                   <input type="number" min="1" max="50" value={s.keep_count}
                     onChange={(e) => void saveSettings({ ...s, keep_count: Number(e.target.value) })} />
                 </label>
               </div>
               {backups?.auto_status?.created && (
                 <div className="form-note success" style={{ marginTop: 8 }}>
-                  При запуске создан архив {backups.auto_status.name}
+                  {t(lang, "tools.autoCreated", { name: backups.auto_status.name || "" })}
                 </div>
               )}
             </>
@@ -135,32 +133,32 @@ export function ToolsView() {
         </div>
 
         <div className="panel-card">
-          <h3>Резервные копии ({backups?.backups.length ?? 0})</h3>
+          <h3>{t(lang, "tools.backups", { n: backups?.backups.length ?? 0 })}</h3>
           {backups?.backups.length ? backups.backups.map((b) => (
             <div className="tool-row" key={b.name} style={{ marginTop: 8 }}>
               <Icon name="db" style={{ color: "var(--text-dim)" }} />
               <span style={{ flex: 1, fontSize: 13.5 }}>{b.name}</span>
-              <span className="pill">{b.size_kb} КБ</span>
-              <button className="action-btn" disabled={busy} onClick={() => setRestoreTarget(b.name)}>Восстановить</button>
-              <button className="history-del" title="Удалить архив" onClick={() => void removeBackup(b.name)}>
+              <span className="pill">{b.size_kb} KB</span>
+              <button className="action-btn" disabled={busy} onClick={() => setRestoreTarget(b.name)}>{t(lang, "tools.restore")}</button>
+              <button className="history-del" title={t(lang, "tools.deleteBackup")} onClick={() => void removeBackup(b.name)}>
                 <Icon name="close" style={{ width: 16, height: 16 }} />
               </button>
             </div>
-          )) : <div className="empty-note" style={{ padding: 6 }}>Копий пока нет</div>}
+          )) : <div className="empty-note" style={{ padding: 6 }}>{t(lang, "tools.noBackups")}</div>}
         </div>
 
         <div className="panel-card">
-          <h3>Обновления</h3>
+          <h3>{t(lang, "tools.updates")}</h3>
           {updates?.release ? (
             <>
-              <div className="kv-row"><span>Текущая версия</span><span>{updates.current}</span></div>
-              <div className="kv-row"><span>Последний релиз GitHub</span><span>{updates.release.tag}</span></div>
+              <div className="kv-row"><span>{t(lang, "tools.currentVersion")}</span><span>{updates.current}</span></div>
+              <div className="kv-row"><span>{t(lang, "tools.latestRelease")}</span><span>{updates.release.tag}</span></div>
               <div className="diag-desc" style={{ marginTop: 8 }}>{updates.release.name}</div>
             </>
-          ) : <div className="diag-desc">{updates?.error || "Проверка GitHub Release..."}</div>}
+          ) : <div className="diag-desc">{updates?.error || t(lang, "tools.checkingRelease")}</div>}
         </div>
         <div className="panel-card">
-          <h3>Карта возможностей</h3>
+          <h3>{t(lang, "tools.capabilities")}</h3>
           <div className="cap-box">{info?.capabilities || ""}</div>
         </div>
 
@@ -172,17 +170,15 @@ export function ToolsView() {
         <div className="overlay">
           <div className="glass overlay-card" style={{ width: 520 }}>
             <div className="card-title" style={{ marginBottom: 10 }}>
-              <Icon name="db" />Подтверждение восстановления
+              <Icon name="db" />{t(lang, "tools.restoreTitle")}
             </div>
             <div className="diag-desc" style={{ marginBottom: 8 }}>
-              Текущие память, настройки и файлы будут заменены данными из архива <b>{restoreTarget}</b>.
+              {t(lang, "tools.restoreText", { name: restoreTarget })}
             </div>
-            <div className="form-note" style={{ marginBottom: 14 }}>
-              Перед заменой автоматически создаётся страховочный архив. После восстановления перезапустите приложение.
-            </div>
+            <div className="form-note" style={{ marginBottom: 14 }}>{t(lang, "tools.restoreNote")}</div>
             <div style={{ display: "flex", gap: 9, justifyContent: "flex-end" }}>
-              <button className="action-btn" onClick={() => setRestoreTarget(null)}>Отмена</button>
-              <button className="action-btn" disabled={busy} onClick={() => void confirmRestore()}>Восстановить</button>
+              <button className="action-btn" onClick={() => setRestoreTarget(null)}>{t(lang, "common.cancel")}</button>
+              <button className="action-btn" disabled={busy} onClick={() => void confirmRestore()}>{t(lang, "tools.restore")}</button>
             </div>
           </div>
         </div>

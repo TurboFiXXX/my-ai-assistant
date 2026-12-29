@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import type { Lang } from "./i18n";
 import {
   apiFetch, connectBridge, enableAcrylic, pickerOwnerHwnd, postJson, streamChat,
   type ChatMessage, type Dashboard, type HistorySnippet, type SSEEvent,
@@ -13,6 +14,8 @@ interface AppContextValue {
   navLabel: string;
   env: EnvMode;
   setEnvMode: (mode: EnvMode) => void;
+  lang: Lang;
+  setLang: (lang: Lang) => Promise<void>;
   bridgeReady: boolean;
   bridgeError: boolean;
   dashboard: Dashboard | null;
@@ -55,6 +58,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [view, setView] = useState<ViewName>("home");
   const [navLabel, setNavLabel] = useState("Главная");
   const [env, setEnv] = useState<EnvMode>("warm");
+  const [lang, setLangState] = useState<Lang>("ru");
   const [bridgeReady, setBridgeReady] = useState(false);
   const [bridgeError, setBridgeError] = useState(false);
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
@@ -73,10 +77,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const generatingRef = useRef(false);
   const convIdRef = useRef<string | null>(null);
   const settingsRef = useRef<{ speak_confirmations?: boolean } | null>(null);
+  const langRef = useRef<Lang>("ru");
 
   useEffect(() => {
     document.documentElement.dataset.env = env;
   }, [env]);
+
+  useEffect(() => {
+    document.documentElement.dataset.lang = lang;
+    langRef.current = lang;
+  }, [lang]);
 
   const setEnvMode = useCallback((mode: EnvMode) => {
     setEnv(mode);
@@ -104,6 +114,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       const data = await apiFetch<SettingsData>("/api/settings");
       settingsRef.current = data.voice;
+      if (data.language === "en" || data.language === "ru") setLangState(data.language);
       const provider = data.model.provider || "ollama";
       setCurrentProvider(provider);
       setCurrentModelState(
@@ -112,6 +123,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch (err) {
       console.error("[model-selection]", err);
     }
+  }, []);
+
+  const setLang = useCallback(async (next: Lang) => {
+    setLangState(next);
+    document.documentElement.dataset.lang = next;
+    try { await postJson("/api/settings", { language: next }); }
+    catch (err) { console.error("[language]", err); }
   }, []);
 
   const setCurrentModel = useCallback((model: string, provider?: string) => {
@@ -139,9 +157,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             const due = await apiFetch<{ due: { id: string; text: string }[] }>("/api/reminders/due?mark=1");
             if (!alive) return;
             for (const item of due.due) {
-              setNotice(`⏰ Напоминание: ${item.text}`);
+              const label = langRef.current === "en" ? "Reminder" : "Напоминание";
+              setNotice(`⏰ ${label}: ${item.text}`);
               if (settingsRef.current?.speak_confirmations !== false) {
-                void postJson("/api/voice/speak", { text: `Напоминание: ${item.text}` }).catch(() => {});
+                void postJson("/api/voice/speak", { text: `${label}: ${item.text}` }).catch(() => {});
               }
             }
           } catch (err) { console.error("[reminders]", err); }
@@ -326,7 +345,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AppContext.Provider value={{
-      view, navLabel, env, setEnvMode, bridgeReady, bridgeError, dashboard, currentModel, currentProvider, generating,
+      view, navLabel, env, setEnvMode, lang, setLang, bridgeReady, bridgeError, dashboard, currentModel, currentProvider, generating,
       activeConversationId, chatTitle, messages, setMessages, setGenerating,
       setStreamingText, setActiveConversationId, setChatTitle,
       attachments, setAttachments, attachFiles,

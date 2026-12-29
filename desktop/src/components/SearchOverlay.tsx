@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useApp } from "../AppContext";
 import { postJson } from "../api";
+import { t } from "../i18n";
 import { Icon } from "./Icon";
 
 export function SearchOverlay({ onClose }: { onClose: () => void }) {
-  const { setPinnedSnippets, startNewChat } = useApp();
+  const { setPinnedSnippets, startNewChat, lang } = useApp();
   const [query, setQuery] = useState("");
   const [pasted, setPasted] = useState(false);
   const go = async () => {
@@ -19,8 +20,11 @@ export function SearchOverlay({ onClose }: { onClose: () => void }) {
     if (!text) return;
     startNewChat();
     setPinnedSnippets([{
-      conversation_id: "web-search", title: "Поиск в браузере", role: "user",
-      content: `Запрос для поиска: ${text}`, created_at: new Date().toISOString(), score: 1,
+      conversation_id: "web-search",
+      title: lang === "en" ? "Browser search" : "Поиск в браузере",
+      role: "user",
+      content: lang === "en" ? `Search query: ${text}` : `Запрос для поиска: ${text}`,
+      created_at: new Date().toISOString(), score: 1,
     }]);
     setPasted(true);
     setTimeout(onClose, 700);
@@ -29,18 +33,16 @@ export function SearchOverlay({ onClose }: { onClose: () => void }) {
   return (
     <div className="overlay" id="searchOverlay">
       <div className="glass overlay-card">
-        <div className="card-title" style={{ marginBottom: 14 }}><Icon name="globe" />Поиск в интернете</div>
-        <input autoFocus placeholder="Что найти в Яндексе?" value={query}
+        <div className="card-title" style={{ marginBottom: 14 }}><Icon name="globe" />{t(lang, "search.title")}</div>
+        <input autoFocus placeholder={t(lang, "search.placeholder")} value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") void go(); if (e.key === "Escape") onClose(); }} />
         <div style={{ display: "flex", gap: 9, justifyContent: "flex-end", marginTop: 14 }}>
-          <button className="action-btn" onClick={() => void pasteToChat()}>{pasted ? "Вставлено" : "Вставить запрос в чат"}</button>
-          <button className="action-btn" onClick={onClose}>Отмена</button>
-          <button className="action-btn" onClick={() => void go()}>Открыть в браузере</button>
+          <button className="action-btn" onClick={() => void pasteToChat()}>{pasted ? t(lang, "search.pasted") : t(lang, "search.paste")}</button>
+          <button className="action-btn" onClick={onClose}>{t(lang, "search.cancel")}</button>
+          <button className="action-btn" onClick={() => void go()}>{t(lang, "search.open")}</button>
         </div>
-        <div className="diag-rec" style={{ marginTop: 10 }}>
-          Поиск открывается в системном браузере — Алекс не получает доступ к интернету.
-        </div>
+        <div className="diag-rec" style={{ marginTop: 10 }}>{t(lang, "search.note")}</div>
       </div>
     </div>
   );

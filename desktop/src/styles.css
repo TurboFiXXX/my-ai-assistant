@@ -515,6 +515,9 @@
     transition: transform .15s, border-color .15s;
   }
   .action-btn:hover { transform: translateY(-1px); border-color: var(--glass-highlight); }
+  .lang-switch { display: inline-flex; padding: 2px; border-radius: 10px; background: var(--status-bg); border: 1px solid var(--chip-border); gap: 2px; }
+  .lang-btn { padding: 3px 8px; border: none; border-radius: 8px; background: transparent; color: var(--text-dim); font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; letter-spacing: .04em; }
+  .lang-btn.active { background: var(--active-bg); color: var(--text); }
   .mem-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 14px; background: var(--tile-bg); border: 1px solid var(--chip-border); }
   .mem-row select { width: 130px; flex: none; font-size: 12.5px; padding: 7px 8px; }
   .mem-row textarea { flex: 1; resize: vertical; min-height: 44px; font-size: 13px; line-height: 1.4; }

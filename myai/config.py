@@ -72,6 +72,7 @@ DB_PATH = DATA_DIR / "assistant_memory.db"
 VOICE_SETTINGS_PATH = DATA_DIR / "voice_settings.json"
 PERSONALITY_SETTINGS_PATH = DATA_DIR / "personality_settings.json"
 THEME_SETTINGS_PATH = DATA_DIR / "theme_settings.json"
+LANGUAGE_SETTINGS_PATH = DATA_DIR / "language_settings.json"
 MODEL_SETTINGS_PATH = DATA_DIR / "model_settings.json"
 CLOUD_SETTINGS_PATH = DATA_DIR / "cloud_settings.json"
 GENERATION_SETTINGS_PATH = DATA_DIR / "generation_settings.json"
@@ -267,6 +268,24 @@ def vosk_model_candidates():
     return candidates
 
 
+def load_language_setting():
+    """Язык интерфейса: 'ru' или 'en' (по умолчанию русский)."""
+    try:
+        if LANGUAGE_SETTINGS_PATH.is_file():
+            data = json.loads(LANGUAGE_SETTINGS_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and str(data.get("language", "")).casefold() == "en":
+                return "en"
+    except Exception:
+        pass
+    return "ru"
+
+
+def save_language_setting(language):
+    value = "en" if str(language or "").casefold() == "en" else "ru"
+    _write_json_atomically(LANGUAGE_SETTINGS_PATH, {"language": value})
+    return value
+
+
 def load_theme_setting():
     try:
         if THEME_SETTINGS_PATH.exists():
@@ -411,10 +430,11 @@ def save_voice_settings(settings):
 __all__ = [
     "APP_VERSION", "OLLAMA_URL", "DEFAULT_MODEL", "VOSK_MODEL_DIR",
     "SYSTEM_PROMPT", "APP_DIR", "DATA_DIR", "USER_FILES_DIR", "DB_PATH",
-    "VOICE_SETTINGS_PATH", "PERSONALITY_SETTINGS_PATH", "THEME_SETTINGS_PATH", "MODEL_SETTINGS_PATH", "GENERATION_SETTINGS_PATH",
+    "VOICE_SETTINGS_PATH", "PERSONALITY_SETTINGS_PATH", "THEME_SETTINGS_PATH", "LANGUAGE_SETTINGS_PATH", "MODEL_SETTINGS_PATH", "GENERATION_SETTINGS_PATH",
     "MIGRATED_FILES", "DEFAULT_PERSONALITY",
     "legacy_directories", "migrate_legacy_user_data", "vosk_model_candidates",
-    "load_theme_setting", "save_theme_setting", "load_model_settings", "save_model_settings", "load_cloud_settings", "save_cloud_settings", "save_provider_settings",
+    "load_theme_setting", "save_theme_setting", "load_language_setting", "save_language_setting",
+    "load_model_settings", "save_model_settings", "load_cloud_settings", "save_cloud_settings", "save_provider_settings",
     "DEFAULT_GENERATION_SETTINGS", "load_generation_settings", "save_generation_settings",
     "load_personality_settings", "save_personality_settings", "build_system_prompt",
     "load_voice_settings", "save_voice_settings",

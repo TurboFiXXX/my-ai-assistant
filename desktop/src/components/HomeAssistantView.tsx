@@ -1,6 +1,7 @@
 import { useCallback, useState, type CSSProperties } from "react";
 import { useApp } from "../AppContext";
 import { apiFetch, postJson, type HAStatus } from "../api";
+import { t, translateBackendMessage } from "../i18n";
 import { useBridgeLoad } from "../useBridgeLoad";
 import { Icon } from "./Icon";
 import { ScreenHeader } from "./ScreenHeader";
@@ -19,20 +20,51 @@ interface Proposal {
   approve_token: string; entity_id: string; action: string;
   domain: string; service: string; summary: string; expires_in: number;
 }
-const ACTIONS: Record<string, { action: string; label: string }[]> = {
-  switch: [{ action: "turn_on", label: "Включить" }, { action: "turn_off", label: "Выключить" }, { action: "toggle", label: "Переключить" }],
-  light: [{ action: "turn_on", label: "Включить" }, { action: "turn_off", label: "Выключить" }, { action: "toggle", label: "Переключить" }],
-  fan: [{ action: "turn_on", label: "Включить" }, { action: "turn_off", label: "Выключить" }, { action: "toggle", label: "Переключить" }],
-  cover: [{ action: "open_cover", label: "Открыть" }, { action: "close_cover", label: "Закрыть" }, { action: "stop_cover", label: "Остановить" }],
-  lock: [{ action: "lock", label: "Запереть" }, { action: "unlock", label: "Отпереть" }],
-  climate: [{ action: "turn_on", label: "Включить" }, { action: "turn_off", label: "Выключить" }],
-  media_player: [{ action: "turn_on", label: "Включить" }, { action: "turn_off", label: "Выключить" }, { action: "toggle", label: "Переключить" }],
-  input_boolean: [{ action: "turn_on", label: "Включить" }, { action: "turn_off", label: "Выключить" }, { action: "toggle", label: "Переключить" }],
-  script: [{ action: "turn_on", label: "Запустить" }],
-  scene: [{ action: "turn_on", label: "Активировать" }],
+type Lang = "ru" | "en";
+const ACTIONS: Record<string, { action: string; en: string; ru: string }[]> = {
+  switch: [
+    { action: "turn_on", en: "Turn on", ru: "Включить" },
+    { action: "turn_off", en: "Turn off", ru: "Выключить" },
+    { action: "toggle", en: "Toggle", ru: "Переключить" },
+  ],
+  light: [
+    { action: "turn_on", en: "Turn on", ru: "Включить" },
+    { action: "turn_off", en: "Turn off", ru: "Выключить" },
+    { action: "toggle", en: "Toggle", ru: "Переключить" },
+  ],
+  fan: [
+    { action: "turn_on", en: "Turn on", ru: "Включить" },
+    { action: "turn_off", en: "Turn off", ru: "Выключить" },
+    { action: "toggle", en: "Toggle", ru: "Переключить" },
+  ],
+  cover: [
+    { action: "open_cover", en: "Open", ru: "Открыть" },
+    { action: "close_cover", en: "Close", ru: "Закрыть" },
+    { action: "stop_cover", en: "Stop", ru: "Остановить" },
+  ],
+  lock: [
+    { action: "lock", en: "Lock", ru: "Запереть" },
+    { action: "unlock", en: "Unlock", ru: "Отпереть" },
+  ],
+  climate: [
+    { action: "turn_on", en: "Turn on", ru: "Включить" },
+    { action: "turn_off", en: "Turn off", ru: "Выключить" },
+  ],
+  media_player: [
+    { action: "turn_on", en: "Turn on", ru: "Включить" },
+    { action: "turn_off", en: "Turn off", ru: "Выключить" },
+    { action: "toggle", en: "Toggle", ru: "Переключить" },
+  ],
+  input_boolean: [
+    { action: "turn_on", en: "Turn on", ru: "Включить" },
+    { action: "turn_off", en: "Turn off", ru: "Выключить" },
+    { action: "toggle", en: "Toggle", ru: "Переключить" },
+  ],
+  script: [{ action: "turn_on", en: "Run", ru: "Запустить" }],
+  scene: [{ action: "turn_on", en: "Activate", ru: "Активировать" }],
 };
 
-function EntityCard({ entity, onPropose }: { entity: HAEntity; onPropose: (e: HAEntity, action: string) => void }) {
+function EntityCard({ entity, lang, onPropose }: { entity: HAEntity; lang: Lang; onPropose: (e: HAEntity, action: string) => void }) {
   return (
     <div className="tool-row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
       <div style={{ flex: 1, minWidth: 180 }}>
@@ -46,7 +78,7 @@ function EntityCard({ entity, onPropose }: { entity: HAEntity; onPropose: (e: HA
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {(ACTIONS[entity.domain] || []).map((a) => (
             <button className="action-btn" key={a.action} style={{ padding: "5px 10px", fontSize: 11.5 }}
-              onClick={() => onPropose(entity, a.action)}>{a.label}</button>
+              onClick={() => onPropose(entity, a.action)}>{lang === "en" ? a.en : a.ru}</button>
           ))}
         </div>
       )}
@@ -55,7 +87,7 @@ function EntityCard({ entity, onPropose }: { entity: HAEntity; onPropose: (e: HA
 }
 
 export function HomeAssistantView() {
-  const { refreshDashboard } = useApp();
+  const { refreshDashboard, lang } = useApp();
   const [status, setStatus] = useState<HAStatus | null>(null);
   const [url, setUrl] = useState("");
   const [token, setToken] = useState("");
@@ -64,6 +96,7 @@ export function HomeAssistantView() {
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const en = lang === "en";
 
   const load = useCallback(async () => {
     try {
@@ -83,8 +116,8 @@ export function HomeAssistantView() {
     try {
       await postJson<HAStatus>("/api/homeassistant", { url, token });
       await load();
-      flash("Сохранено и проверено");
-    } catch (err) { console.error(err); flash("Ошибка сохранения"); }
+      flash(en ? "Saved and verified" : "Сохранено и проверено");
+    } catch (err) { console.error(err); flash(en ? "Save error" : "Ошибка сохранения"); }
     finally { setBusy(false); }
   };
 
@@ -101,7 +134,7 @@ export function HomeAssistantView() {
       const p = await postJson<Proposal>("/api/homeassistant/propose", { entity_id: entity.entity_id, action });
       setProposal(p);
     } catch (err) {
-      flash(err instanceof Error ? err.message : "Ошибка");
+      flash(translateBackendMessage(lang, err instanceof Error ? err.message : String(err)));
     }
   };
 
@@ -112,72 +145,70 @@ export function HomeAssistantView() {
       const res = await postJson<{ ok: boolean }>("/api/homeassistant/execute", {
         approve_token: proposal.approve_token, confirmed: true,
       });
-      flash(res.ok ? "Команда выполнена ✓" : "Ошибка выполнения");
+      flash(res.ok ? (en ? "Command executed ✓" : "Команда выполнена ✓") : t(lang, "common.error"));
       setProposal(null);
       await load();
       void refreshDashboard();
     } catch (err) {
-      flash(err instanceof Error ? err.message : "Ошибка выполнения");
+      flash(translateBackendMessage(lang, err instanceof Error ? err.message : String(err)));
       setProposal(null);
     } finally { setBusy(false); }
   };
 
   const mark = status?.connected ? "ok" : status?.configured ? "err" : "warn";
-  const title = status?.connected ? "Подключено" : status?.configured ? "Нет связи" : "Не настроено";
+  const title = status?.connected ? t(lang, "ha.connected") : status?.configured ? t(lang, "ha.noLink") : t(lang, "ha.notConfigured");
   const visible = (entities?.entities || []).filter((e) =>
     !search.trim() || `${e.entity_id} ${e.friendly_name}`.toLowerCase().includes(search.trim().toLowerCase()));
 
   return (
     <div className="view" id="homeassistantView">
-      <ScreenHeader title="Home Assistant" pill={title}>
-        <button className="action-btn" onClick={() => void load()}>Обновить</button>
+      <ScreenHeader title={t(lang, "ha.title")} pill={title}>
+        <button className="action-btn" onClick={() => void load()}>{t(lang, "ha.refresh")}</button>
       </ScreenHeader>
       <div className="glass panel-scroll">
         <div className="panel-card">
-          <h3>Подключение</h3>
+          <h3>{t(lang, "ha.connection")}</h3>
           <div className="diag-row" style={{ marginBottom: 14 }}>
             <span className={`diag-mark ${mark}`}>{status?.connected ? "✓" : "!"}</span>
             <div>
               <div className="diag-name">{title}</div>
               <div className="diag-desc">{status?.error || status?.note || ""}</div>
-              {entities?.connected && <div className="diag-rec">Сущностей: {entities.entities.length} · Разрешено к управлению: {entities.allowed.length}</div>}
+              {entities?.connected && <div className="diag-rec">{t(lang, "ha.entitiesCount", { n: entities.entities.length, allowed: entities.allowed.length })}</div>}
             </div>
           </div>
           <div className="form-grid">
-            <label className="field full">Адрес Home Assistant
+            <label className="field full">{t(lang, "ha.address")}
               <input placeholder="http://homeassistant.local:8123" value={url} onChange={(e) => setUrl(e.target.value)} />
             </label>
-            <label className="field full">Длинный токен доступа
-              <input type="password" placeholder={status?.has_token ? "•••••••• (уже сохранён)" : "Вставьте Long-Lived Access Token"}
+            <label className="field full">{t(lang, "ha.token")}
+              <input type="password" placeholder={status?.has_token ? t(lang, "ha.tokenSaved") : t(lang, "ha.tokenPlaceholder")}
                 value={token} onChange={(e) => setToken(e.target.value)} />
             </label>
           </div>
           <div style={{ marginTop: 14, display: "flex", gap: 9, justifyContent: "flex-end" }}>
-            <button className="action-btn" disabled={busy} onClick={() => void save()}>{message || "Сохранить и проверить"}</button>
+            <button className="action-btn" disabled={busy} onClick={() => void save()}>{message || t(lang, "ha.saveCheck")}</button>
           </div>
         </div>
 
         {entities?.connected && (
           <div className="panel-card">
-            <h3>Сущности и разрешения</h3>
-            <div className="diag-rec" style={{ marginBottom: 10 }}>
-              Управление доступно только для сущностей, отмеченных галочкой. Каждая команда требует отдельного подтверждения. Журнал: %APPDATA%\MyAIAssistant\ha_audit.jsonl
-            </div>
-            <input placeholder="Поиск по сущностям..." value={search} onChange={(e) => setSearch(e.target.value)}
+            <h3>{t(lang, "ha.entities")}</h3>
+            <div className="diag-rec" style={{ marginBottom: 10 }}>{t(lang, "ha.entitiesNote")}</div>
+            <input placeholder={t(lang, "ha.search")} value={search} onChange={(e) => setSearch(e.target.value)}
               style={{ width: "100%", background: "var(--status-bg)", border: "1px solid var(--chip-border)", borderRadius: 10, color: "var(--text)", font: "inherit", fontSize: 13.5, padding: "8px 10px", outline: "none", marginBottom: 10 }} />
             <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
               {visible.map((e) => (
                 <div key={e.entity_id} style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   {e.controllable && (
-                    <span className={`check ${e.allowed ? "done" : ""}`} title={e.allowed ? "Запретить управление" : "Разрешить управление"}
+                    <span className={`check ${e.allowed ? "done" : ""}`} title={e.allowed ? t(lang, "ha.toggleAllow") : t(lang, "ha.toggleDeny")}
                       onClick={() => void toggleAllowed(e.entity_id)} style={{ cursor: "pointer" } as CSSProperties}>
                       <Icon name="check" />
                     </span>
                   )}
-                  <div style={{ flex: 1 }}><EntityCard entity={e} onPropose={(ent, act) => void propose(ent, act)} /></div>
+                  <div style={{ flex: 1 }}><EntityCard entity={e} lang={lang} onPropose={(ent, act) => void propose(ent, act)} /></div>
                 </div>
               ))}
-              {!visible.length && <div className="empty-note">Сущности не найдены</div>}
+              {!visible.length && <div className="empty-note">{t(lang, "ha.notFound")}</div>}
             </div>
           </div>
         )}
@@ -186,18 +217,18 @@ export function HomeAssistantView() {
       {proposal && (
         <div className="overlay">
           <div className="glass overlay-card">
-            <div className="card-title" style={{ marginBottom: 12 }}><Icon name="pulse" />Подтверждение действия</div>
+            <div className="card-title" style={{ marginBottom: 12 }}><Icon name="pulse" />{t(lang, "ha.confirmTitle")}</div>
             <div className="diag-row" style={{ marginBottom: 14 }}>
               <span className="diag-mark warn">!</span>
               <div>
                 <div className="diag-name">{proposal.service}</div>
                 <div className="diag-desc">{proposal.entity_id}</div>
-                <div className="diag-rec">Сущность разрешена вами в whitelist. Действие будет записано в журнал аудита.</div>
+                <div className="diag-rec">{t(lang, "ha.confirmNote")}</div>
               </div>
             </div>
             <div style={{ display: "flex", gap: 9, justifyContent: "flex-end" }}>
-              <button className="action-btn" onClick={() => setProposal(null)}>Отмена</button>
-              <button className="action-btn" disabled={busy} onClick={() => void confirm()}>Подтвердить и выполнить</button>
+              <button className="action-btn" onClick={() => setProposal(null)}>{t(lang, "common.cancel")}</button>
+              <button className="action-btn" disabled={busy} onClick={() => void confirm()}>{t(lang, "ha.confirmRun")}</button>
             </div>
           </div>
         </div>

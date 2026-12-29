@@ -160,7 +160,7 @@ def propose(command, *, program_name=""):
         target = url
         summary = "Открыть ссылку в системном браузере"
     else:
-        match = re.match(r"(?i)^(?:открой|запусти)\s+(?:программу|приложение)?\s*(.+)$", raw)
+        match = re.match(r"(?i)^(?:открой|запусти|open|launch|start)\s+(?:программу|приложение|program|app)?\s*(.+)$", raw)
         candidate_name = " ".join((match.group(1) if match else raw).split()).strip().strip('"')
         if not candidate_name or len(candidate_name) > MAX_NAME_CHARS:
             raise ValueError("Не удалось распознать название программы")

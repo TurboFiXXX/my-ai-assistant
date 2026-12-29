@@ -1,40 +1,42 @@
 import { useApp } from "../AppContext";
+import { t } from "../i18n";
 import type { ViewName } from "../api";
 import { Icon } from "./Icon";
 
-const NAV: { label: string; icon: string }[] = [
-  { label: "Главная", icon: "home" },
-  { label: "Новый чат", icon: "plus-chat" },
-  { label: "Диалоги", icon: "chat" },
-  { label: "Память", icon: "brain" },
-  { label: "Файлы", icon: "folder" },
-  { label: "Инструменты", icon: "tools" },
-  { label: "Компьютер", icon: "monitor" },
-  { label: "Home Assistant", icon: "hass" },
-  { label: "Безопасные действия", icon: "monitor" },
-  { label: "Напоминания", icon: "pulse" },
-  { label: "Диагностика", icon: "pulse" },
+const NAV: { key: string; icon: string }[] = [
+  { key: "nav.home", icon: "home" },
+  { key: "nav.newChat", icon: "plus-chat" },
+  { key: "nav.history", icon: "chat" },
+  { key: "nav.memory", icon: "brain" },
+  { key: "nav.files", icon: "folder" },
+  { key: "nav.tools", icon: "tools" },
+  { key: "nav.computer", icon: "monitor" },
+  { key: "nav.homeassistant", icon: "hass" },
+  { key: "nav.systemActions", icon: "monitor" },
+  { key: "nav.reminders", icon: "pulse" },
+  { key: "nav.diagnostics", icon: "pulse" },
 ];
-const NAV_BOTTOM: { label: string; icon: string }[] = [
-  { label: "Модели (Ollama)", icon: "cube" },
-  { label: "Настройки", icon: "gear" },
+const NAV_BOTTOM: { key: string; icon: string }[] = [
+  { key: "nav.models", icon: "cube" },
+  { key: "nav.settings", icon: "gear" },
 ];
-export const NAV_VIEWS: Record<string, ViewName> = {
-  "Главная": "home", "Диалоги": "history", "Память": "memory",
-  "Файлы": "files", "Диагностика": "diagnostics",
-  "Модели (Ollama)": "models", "Настройки": "settings",
-  "Инструменты": "tools", "Компьютер": "computer", "Home Assistant": "homeassistant",
-  "Безопасные действия": "systemActions", "Напоминания": "reminders",
+const LABEL_VIEW: Record<string, ViewName> = {
+  "nav.home": "home", "nav.history": "history", "nav.memory": "memory",
+  "nav.files": "files", "nav.diagnostics": "diagnostics",
+  "nav.models": "models", "nav.settings": "settings",
+  "nav.tools": "tools", "nav.computer": "computer",
+  "nav.homeassistant": "homeassistant", "nav.systemActions": "systemActions",
+  "nav.reminders": "reminders",
 };
 
 export function Sidebar() {
-  const { navLabel, selectNav, showView, startNewChat, dashboard, currentModel, bridgeError } = useApp();
+  const { navLabel, selectNav, showView, startNewChat, dashboard, currentModel, bridgeError, lang } = useApp();
   const ollamaOk = !bridgeError && Boolean(dashboard?.ollama.ok);
 
-  const handle = (label: string) => {
+  const handle = (key: string, label: string) => {
     selectNav(label);
-    if (label === "Новый чат") startNewChat();
-    else if (NAV_VIEWS[label]) showView(NAV_VIEWS[label]);
+    if (key === "nav.newChat") startNewChat();
+    else if (LABEL_VIEW[key]) showView(LABEL_VIEW[key]);
   };
 
   return (
@@ -43,34 +45,42 @@ export function Sidebar() {
         <div className="orb orb--sm" />
         <div>
           <div className="profile-name">Алекс <span className="dot-online" /></div>
-          <div className="profile-sub">Ваш ИИ-помощник</div>
+          <div className="profile-sub">{t(lang, "brand.sub")}</div>
         </div>
       </div>
 
       <nav className="nav">
-        {NAV.map((item) => (
-          <button key={item.label} className={`nav-item ${navLabel === item.label ? "active" : ""}`}
-            onClick={() => handle(item.label)}>
-            <Icon name={item.icon} />{item.label}
-          </button>
-        ))}
+        {NAV.map((item) => {
+          const label = t(lang, item.key);
+          return (
+            <button key={item.key} className={`nav-item ${navLabel === label ? "active" : ""}`}
+              onClick={() => handle(item.key, label)}>
+              <Icon name={item.icon} />{label}
+            </button>
+          );
+        })}
       </nav>
 
       <div className="nav-divider" />
       <nav className="nav">
-        {NAV_BOTTOM.map((item) => (
-          <button key={item.label} className={`nav-item ${navLabel === item.label ? "active" : ""}`}
-            onClick={() => handle(item.label)}>
-            <Icon name={item.icon} />{item.label}
-          </button>
-        ))}
+        {NAV_BOTTOM.map((item) => {
+          const label = t(lang, item.key);
+          return (
+            <button key={item.key} className={`nav-item ${navLabel === label ? "active" : ""}`}
+              onClick={() => handle(item.key, label)}>
+              <Icon name={item.icon} />{label}
+            </button>
+          );
+        })}
       </nav>
 
       <div className="spacer" />
-      <div className="model-card" title="Выбрать модель Ollama" onClick={() => handle("Модели (Ollama)")}>
+      <div className="model-card" title={t(lang, "nav.models")} onClick={() => handle("nav.models", t(lang, "nav.models"))}>
         <div className="model-status">
           <span className="dot-online" style={ollamaOk ? undefined : { background: "#e06b6b", boxShadow: "0 0 8px #e06b6b" }} />
-          {bridgeError ? "Мост не запущен" : ollamaOk ? "Ollama: подключено" : "Ollama: не запущена"}
+          {bridgeError ? (lang === "en" ? "Bridge offline" : "Мост не запущен")
+            : ollamaOk ? (lang === "en" ? "Ollama: connected" : "Ollama: подключено")
+              : (lang === "en" ? "Ollama: not running" : "Ollama: не запущена")}
         </div>
         <div className="model-name">
           <span><Icon name="db" style={{ width: 15, height: 15, verticalAlign: -2, marginRight: 6 }} />{currentModel}</span>
