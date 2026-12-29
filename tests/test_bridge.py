@@ -465,6 +465,41 @@ class BridgeHttpTests(unittest.TestCase):
         self.assertEqual(data["files"], ["note.txt"])
         picker.assert_called_once_with(12345)
 
+    def test_english_backend_payloads_and_metrics(self):
+        def get(path, lang="en"):
+            req = urllib.request.Request(
+                self.base + path, headers={"X-Bridge-Token": "test-token", "X-App-Language": lang},
+                method="GET",
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+
+        code, tools = get("/api/tools", "en")
+        self.assertEqual(code, 200)
+        self.assertIn("CAPABILITY PROFILE", tools["capabilities"])
+        self.assertNotIn("КАРТА ФАКТИЧЕСКИХ", tools["capabilities"])
+
+        code, status = get("/api/homeassistant", "en")
+        self.assertEqual(code, 200)
+        self.assertIn("Enter your Home Assistant address", status["note"])
+
+        code, actions = get("/api/system/actions", "en")
+        self.assertEqual(code, 200)
+        labels = [b["label"] for b in actions["builtin"]]
+        self.assertIn("Open user files folder in Explorer", labels)
+        self.assertNotIn("Открыть папку пользовательских файлов в Проводнике", labels)
+
+        code, diag = get("/api/diagnostics", "en")
+        self.assertEqual(code, 200)
+        names = [r["name"] for r in diag["results"]]
+        self.assertIn("SQLite database", names)
+        self.assertNotIn("База SQLite", names)
+
+        code, metrics = get("/api/metrics", "en")
+        self.assertEqual(code, 200)
+        self.assertIn("cpu", metrics["system"])
+        self.assertIn("ram", metrics["system"])
+
     def test_english_chat_commands(self):
         from unittest.mock import patch
         with patch("webbrowser.open", return_value=True) as opened:

@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { useApp } from "../AppContext";
-import { apiFetch, postJson } from "../api";
+import { apiFetch, pickerOwnerHwnd, postJson } from "../api";
 import { t, translateBackendMessage } from "../i18n";
 import { useBridgeLoad } from "../useBridgeLoad";
 import { Icon } from "./Icon";
@@ -65,8 +65,9 @@ export function SystemActionsView() {
 
   const quickAction = async (command: string) => {
     try {
+      const owner_hwnd = await pickerOwnerHwnd().catch(() => 0);
       const proposal = await postJson<{ approve_token: string; summary: string; target: string; expires_in: number }>(
-        "/api/system/actions/propose", { command },
+        "/api/system/actions/propose", { command, owner_hwnd },
       );
       if (!window.confirm(`${proposal.summary}\n${t(lang, "chat.systemTarget", { target: proposal.target })}\n\n${t(lang, "common.confirm")}?`)) {
         await postJson("/api/system/actions/confirm", { approve_token: proposal.approve_token, confirmed: false });

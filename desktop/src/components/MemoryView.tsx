@@ -24,7 +24,8 @@ export function MemoryView() {
 
   useBridgeLoad(load);
 
-  const cats = [...new Set([...ALL_CATS, ...rows.map((r) => r.category || "Общее")])];
+  const CATS_EN = ["About me", "Preferences", "Projects", "Technology", "Education", "Work", "General", "From conversation"];
+  const cats = [...new Set([...(lang === "en" ? CATS_EN : ALL_CATS), ...rows.map((r) => r.category || "Общее")])];
   const visible = rows.map((r, i) => ({ r, i })).filter(({ r }) =>
     (!category || r.category === category) &&
     (!search.trim() || `${r.content} ${r.category}`.toLowerCase().includes(search.trim().toLowerCase())));

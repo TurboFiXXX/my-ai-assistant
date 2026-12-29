@@ -129,7 +129,7 @@ def _safe_url(value):
     return url if len(url) <= 2000 else None
 
 
-def propose(command, *, program_name=""):
+def propose(command, *, program_name="", owner_hwnd=0):
     """Готовит действие и возвращает предложение с одноразовым токеном.
 
     `command` — строка из чата или идентификатор встроенного действия.
@@ -188,7 +188,7 @@ def propose(command, *, program_name=""):
     with _lock:
         _pending[token] = {
             "kind": kind, "target": target, "summary": summary,
-            "argv": argv, "at": time.time(),
+            "argv": argv, "at": time.time(), "owner_hwnd": int(owner_hwnd or 0),
         }
     audit("system_action_proposed", kind=kind, target=_display_target(kind, target), program=program_name)
     return {
@@ -198,6 +198,49 @@ def propose(command, *, program_name=""):
         "target": _display_target(kind, target),
         "expires_in": PENDING_TTL,
     }
+
+
+def open_folder_on_top(folder, owner_hwnd=0):
+    """Открывает папку в Проводнике поверх окна приложения."""
+    import ctypes
+    from ctypes import wintypes
+
+    target = Path(folder)
+    target.mkdir(parents=True, exist_ok=True)
+    if os.name != "nt":
+        raise RuntimeError("Доступно только в Windows")
+    os.startfile(str(target))
+    try:
+        user32 = ctypes.windll.user32
+        EnumWindowsProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        found = []
+
+        def enum_cb(hwnd, _lparam):
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            cls = ctypes.create_unicode_buffer(256)
+            user32.GetClassNameW(hwnd, cls, 256)
+            if cls.value == "CabinetWClass":
+                found.append(hwnd)
+            return True
+
+        for _ in range(20):
+            found.clear()
+            user32.EnumWindows(EnumWindowsProc(enum_cb), 0)
+            if found:
+                hwnd = found[0]
+                user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+                user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040)
+                user32.SetWindowPos(hwnd, -2, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040)
+                try:
+                    user32.SetForegroundWindow(hwnd)
+                except Exception:
+                    pass
+                break
+            time.sleep(0.1)
+    except Exception:
+        pass
+    return True
 
 
 def _display_target(kind, target):
@@ -228,10 +271,9 @@ def confirm(approve_token, confirmed=False):
             import webbrowser
             webbrowser.open(url)
         elif kind == "open_files":
-            USER_FILES_DIR.mkdir(parents=True, exist_ok=True)
             if os.name != "nt":
                 raise RuntimeError("Действие доступно только в Windows")
-            os.startfile(str(USER_FILES_DIR))
+            open_folder_on_top(USER_FILES_DIR, proposal.get("owner_hwnd", 0))
         elif kind == "open_taskmgr":
             if os.name != "nt":
                 raise RuntimeError("Действие доступно только в Windows")

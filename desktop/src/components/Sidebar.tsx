@@ -44,7 +44,7 @@ export function Sidebar() {
       <div className="profile">
         <div className="orb orb--sm" />
         <div>
-          <div className="profile-name">Алекс <span className="dot-online" /></div>
+          <div className="profile-name">{lang === "en" ? "Alex" : "Алекс"} <span className="dot-online" /></div>
           <div className="profile-sub">{t(lang, "brand.sub")}</div>
         </div>
       </div>
