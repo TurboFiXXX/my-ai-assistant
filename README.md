@@ -3,7 +3,6 @@
 </div>
 
 <br>
-# My AI Assistant
 <p align="center">
   <img src="https://img.shields.io/badge/Version-6.0.0--beta1-blueviolet">
   <img src="https://img.shields.io/badge/Platform-Windows-blue">
