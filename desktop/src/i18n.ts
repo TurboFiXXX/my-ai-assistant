@@ -330,6 +330,10 @@ const RU: Record<string, string> = {
   "computer.taskmgr": "Диспетчер задач",
   "diagnostics.title": "Диагностика",
   "diagnostics.refresh": "Обновить",
+  "diagnostics.copy": "Скопировать отчёт",
+  "diagnostics.download": "Скачать TXT",
+  "diagnostics.copied": "Отчёт скопирован",
+  "diagnostics.reportError": "Не удалось сформировать отчёт",
 
   /* Search overlay */
   "search.title": "Поиск в интернете",
@@ -666,6 +670,10 @@ const EN_EXTRA: Record<string, string> = {
   "computer.taskmgr": "Task Manager",
   "diagnostics.title": "Diagnostics",
   "diagnostics.refresh": "Refresh",
+  "diagnostics.copy": "Copy report",
+  "diagnostics.download": "Download TXT",
+  "diagnostics.copied": "Report copied",
+  "diagnostics.reportError": "Could not generate report",
 
   /* Search overlay */
   "search.title": "Web search",

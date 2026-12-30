@@ -139,8 +139,8 @@ class BridgeHttpTests(unittest.TestCase):
         cls.srv.USER_FILES_DIR = cls.prev_user_files
         cls.tmp.cleanup()
 
-    def request(self, path, method="GET", payload=None, token="test-token", raw=False):
-        headers = {"X-Bridge-Token": token}
+    def request(self, path, method="GET", payload=None, token="test-token", raw=False, lang="ru"):
+        headers = {"X-Bridge-Token": token, "X-App-Language": lang}
         data = None
         if payload is not None:
             data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -464,6 +464,21 @@ class BridgeHttpTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(data["files"], ["note.txt"])
         picker.assert_called_once_with(12345)
+
+    def test_diagnostics_report_endpoint(self):
+        code, report = self.request("/api/diagnostics/report", raw=True)
+        self.assertEqual(code, 200)
+        self.assertIn("My AI Assistant", report)
+        self.assertIn("Ollama", report)
+        self.assertIn("Облачный провайдер", report)
+        self.assertIn("Версия приложения", report)
+        self.assertNotIn("api_key", report.lower())
+
+        code, report_en = self.request("/api/diagnostics/report", raw=True, lang="en")
+        self.assertEqual(code, 200)
+        self.assertIn("Diagnostic report", report_en)
+        self.assertIn("Cloud provider", report_en)
+        self.assertIn("Voice model (Vosk)", report_en)
 
     def test_onboarding_state_and_checks(self):
         from unittest.mock import patch

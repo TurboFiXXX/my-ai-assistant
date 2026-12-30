@@ -139,6 +139,23 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   return (await res.json()) as T;
 }
 
+export async function apiText(path: string): Promise<string> {
+  const b = await connectBridge();
+  const res = await fetch(`http://127.0.0.1:${b.port}${path}`, {
+    signal: AbortSignal.timeout(15000),
+    headers: { "X-Bridge-Token": b.token, "X-App-Language": activeLanguage },
+  });
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const body = await res.json() as { error?: string };
+      if (body.error) detail = body.error;
+    } catch { /* keep status */ }
+    throw new Error(detail);
+  }
+  return await res.text();
+}
+
 export function postJson<T>(path: string, payload: unknown): Promise<T> {
   return apiFetch<T>(path, {
     method: "POST",

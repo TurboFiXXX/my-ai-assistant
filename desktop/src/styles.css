@@ -626,6 +626,11 @@
   }
   .onboarding-choice:hover { transform: translateY(-1px); border-color: var(--glass-highlight); background: var(--chip-bg); }
   .onboarding-choice.selected { border-color: var(--accent); background: rgba(138,184,232,.14); box-shadow: 0 0 0 1px rgba(138,184,232,.25), 0 8px 24px rgba(138,184,232,.12); }
+  .toast-flash {
+    margin: 8px 0; padding: 9px 14px; border-radius: 10px; font-size: 13px;
+    color: var(--accent-light); background: rgba(138,184,232,.12);
+    border: 1px solid rgba(138,184,232,.28); animation: onbFadeIn .25s ease both;
+  }
   .onboarding-card .action-btn { margin-top: 14px; }
   .onboarding-models { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
   .onboarding-diag { display: flex; flex-direction: column; gap: 7px; margin-bottom: 16px; max-height: 280px; overflow-y: auto; }

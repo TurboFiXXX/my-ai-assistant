@@ -253,6 +253,64 @@ DIAGNOSTIC_EN = {
 }
 
 
+def _diagnostic_extra_checks(lang):
+    """Дополнительные проверки для отчёта: облачный провайдер, ключ, Vosk, версия."""
+    en = lang == "en"
+    rows = []
+    cloud = load_cloud_settings()
+    provider = str(cloud.get("service") or "—")
+    base_url = str(cloud.get("base_url") or "—")
+    has_key = bool(load_api_key())
+    rows.append({
+        "name": "Cloud provider" if en else "Облачный провайдер",
+        "status": "OK" if has_key else "WARNING",
+        "description": (
+            f"Service: {provider}; endpoint: {base_url}; API key: {'saved' if has_key else 'not saved'}."
+            if en else f"Сервис: {provider}; адрес: {base_url}; API-ключ: {'сохранён' if has_key else 'не сохранён'}."
+        ),
+        "recommendation": "" if has_key else (
+            "Add an API key in Models if you want to use a cloud model."
+            if en else "Добавьте API-ключ в разделе «Модели», если хотите использовать облачную модель."
+        ),
+    })
+    vosk_path = next((p for p in vosk_model_candidates() if p.is_dir()), None)
+    rows.append({
+        "name": "Voice model (Vosk)" if en else "Голосовая модель (Vosk)",
+        "status": "OK" if vosk_path else "WARNING",
+        "description": ("Vosk model found." if en else "Модель Vosk найдена.") if vosk_path
+        else ("Vosk model not found; voice input unavailable." if en else "Модель Vosk не найдена; голосовой ввод недоступен."),
+        "recommendation": "" if vosk_path else (
+            "Install the Vosk model to enable offline voice input."
+            if en else "Установите модель Vosk для офлайн-голосового ввода."
+        ),
+    })
+    rows.append({
+        "name": "Application version" if en else "Версия приложения",
+        "status": "OK",
+        "description": f"My AI Assistant {APP_VERSION}",
+        "recommendation": "",
+    })
+    return rows
+
+
+def format_diagnostic_report(results, extra, lang="ru"):
+    """Формирует безопасный текстовый отчёт: без токенов, ключей и путей к секретам."""
+    en = lang == "en"
+    lines = [
+        "My AI Assistant — Diagnostic report" if en else "My AI Assistant — диагностический отчёт",
+        f"{'Date' if en else 'Дата'}: {datetime.now().astimezone().isoformat(timespec='seconds')}",
+        "",
+    ]
+    for item in list(results) + list(extra):
+        lines.extend([
+            f"[{item.get('status', 'UNKNOWN')}] {item.get('name', '')}",
+            f"{'Description' if en else 'Описание'}: {item.get('description', '')}",
+            f"{'Recommendation' if en else 'Рекомендация'}: {item.get('recommendation') or ('None.' if en else 'Не требуется.')}",
+            "",
+        ])
+    return "\n".join(lines)
+
+
 def localize_diagnostic(row):
     """Переводит название и описание проверки на английский по известным шаблонам."""
     if not isinstance(row, dict):
@@ -1210,6 +1268,25 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 if request_language(self) == "en":
                     results = [localize_diagnostic(r) for r in results]
                 self._json(200, {"results": results})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+        if path == "/api/diagnostics/report":
+            try:
+                lang = request_language(self)
+                results = run_diagnostics(
+                    OLLAMA_URL,
+                    load_model_settings().get("local_model", DEFAULT_MODEL),
+                    DB_PATH,
+                    DATA_DIR.parent,
+                    DATA_DIR,
+                    APP_DIR,
+                )
+                if lang == "en":
+                    results = [localize_diagnostic(r) for r in results]
+                extra = _diagnostic_extra_checks(lang)
+                report = format_diagnostic_report(results, extra, lang)
+                self._text(200, report, "my-ai-assistant-diagnostics.txt")
             except Exception as exc:
                 self._json(500, {"error": str(exc)})
             return
