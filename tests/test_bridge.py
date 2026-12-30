@@ -465,6 +465,28 @@ class BridgeHttpTests(unittest.TestCase):
         self.assertEqual(data["files"], ["note.txt"])
         picker.assert_called_once_with(12345)
 
+    def test_onboarding_state_and_checks(self):
+        from unittest.mock import patch
+        code, data = self.request("/api/onboarding")
+        self.assertEqual(code, 200)
+        self.assertIn("state", data)
+        self.assertIn("checks", data)
+        for key in ("bridge", "ollama", "model", "database", "voice", "models"):
+            self.assertIn(key, data["checks"])
+
+        from myai import config
+        state = {"v": "not_started"}
+        def fake_load(): return state["v"]
+        def fake_save(v): state["v"] = "completed" if v == "completed" else "skipped"; return state["v"]
+        with patch.object(self.srv, "load_onboarding_state", side_effect=fake_load), patch.object(
+            self.srv, "save_onboarding_state", side_effect=fake_save
+        ):
+            code, data = self.request("/api/onboarding", method="POST", payload={"state": "completed"})
+            self.assertEqual(code, 200)
+            self.assertEqual(data["state"], "completed")
+            code, data = self.request("/api/onboarding")
+            self.assertEqual(data["state"], "completed")
+
     def test_cors_allows_language_header(self):
         req = urllib.request.Request(
             self.base + "/api/settings", method="OPTIONS",

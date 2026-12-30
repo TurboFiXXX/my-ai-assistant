@@ -9,6 +9,7 @@ import { HomeAssistantView } from "./components/HomeAssistantView";
 import { HomeView } from "./components/HomeView";
 import { MemoryView } from "./components/MemoryView";
 import { ModelsView } from "./components/ModelsView";
+import { OnboardingView } from "./components/OnboardingView";
 import { RemindersView } from "./components/RemindersView";
 import { RightColumn } from "./components/RightColumn";
 import { SearchOverlay } from "./components/SearchOverlay";
@@ -19,7 +20,7 @@ import { ToolsView } from "./components/ToolsView";
 import { TopBar } from "./components/TopBar";
 
 function Shell() {
-  const { view } = useApp();
+  const { view, showOnboarding, setShowOnboarding } = useApp();
   const [searchOpen, setSearchOpen] = useState(false);
 
   return (
@@ -47,6 +48,7 @@ function Shell() {
         </div>
       </div>
       {searchOpen && <SearchOverlay onClose={() => setSearchOpen(false)} />}
+      {showOnboarding && <OnboardingView onClose={() => setShowOnboarding(false)} />}
     </>
   );
 }

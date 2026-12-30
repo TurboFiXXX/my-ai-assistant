@@ -16,6 +16,8 @@ interface AppContextValue {
   setEnvMode: (mode: EnvMode) => void;
   lang: Lang;
   setLang: (lang: Lang) => Promise<void>;
+  showOnboarding: boolean;
+  setShowOnboarding: (v: boolean) => void;
   bridgeReady: boolean;
   bridgeError: boolean;
   dashboard: Dashboard | null;
@@ -59,6 +61,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [navLabel, setNavLabel] = useState("Главная");
   const [env, setEnv] = useState<EnvMode>("warm");
   const [lang, setLangState] = useState<Lang>("ru");
+  const [showOnboarding, setShowOnboarding] = useState(false);
   const [bridgeReady, setBridgeReady] = useState(false);
   const [bridgeError, setBridgeError] = useState(false);
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
@@ -151,6 +154,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await connectBridge();
         if (!alive) return;
         setBridgeReady(true);
+        try {
+          const onboarding = await apiFetch<{ state: string }>("/api/onboarding");
+          if (onboarding.state === "not_started") setShowOnboarding(true);
+        } catch (err) { console.error("[onboarding]", err); }
         await Promise.all([refreshDashboard(), refreshModelSelection()]);
         if (!alive) return;
         const checkDue = async () => {
@@ -358,14 +365,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AppContext.Provider value={{
-      view, navLabel, env, setEnvMode, lang, setLang, bridgeReady, bridgeError, dashboard, currentModel, currentProvider, generating,
+      view, navLabel, env, setEnvMode, lang, setLang, showOnboarding, bridgeReady, bridgeError, dashboard, currentModel, currentProvider, generating,
       activeConversationId, chatTitle, messages, setMessages, setGenerating,
       setStreamingText, setActiveConversationId, setChatTitle,
       attachments, setAttachments, attachFiles,
       pinnedSnippets, setPinnedSnippets, pullSnippetToChat,
       wakeListening, toggleWakeListening,
       streamingText, notice,
-      showView, selectNav, toggleEnv, refreshDashboard, refreshModelSelection, setCurrentModel,
+      showView, selectNav, toggleEnv, refreshDashboard, refreshModelSelection, setCurrentModel, setShowOnboarding,
       startNewChat, openConversation, sendMessage, stopGeneration,
     }}>
       {children}
