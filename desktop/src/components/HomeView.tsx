@@ -64,7 +64,7 @@ function ActivityChart({ series, dayMode }: { series: ActivityPoint[]; dayMode: 
 }
 
 export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
-  const { dashboard, bridgeError, generating, sendMessage, showView, selectNav, attachFiles, lang } = useApp();
+  const { dashboard, bridgeError, bridgeErrorDetail, bridgeRetrying, retryBridge, generating, sendMessage, showView, selectNav, attachFiles, lang } = useApp();
   const [tasks, setTasks] = useState<TaskItem[]>(DEFAULT_TASKS);
   const [input, setInput] = useState("");
   const [hint, setHint] = useState("");
@@ -284,7 +284,20 @@ export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
           onClick={() => { selectNav("Настройки"); showView("settings"); }}><Icon name="sliders" /></button>
         <button className="send-btn" title="Отправить в чат" onClick={handleSend}><Icon name="send" /></button>
       </div>
-      {bridgeError && <div className="diag-rec" style={{ textAlign: "center" }}>Локальный мост не запущен</div>}
+      {bridgeError && <div className="bridge-down" role="alert">
+        <div className="bridge-down-title">⚠ {t(lang, "bridge.downTitle")}</div>
+        <div className="bridge-down-desc">
+          {/bridge\.exe|Python 3\.10|модулем myai/i.test(bridgeErrorDetail)
+            ? t(lang, "bridge.missing")
+            : /не ответил|7,5/i.test(bridgeErrorDetail)
+              ? t(lang, "bridge.timeout")
+              : t(lang, "bridge.downHint")}
+        </div>
+        {bridgeErrorDetail && <div className="bridge-down-detail">{bridgeErrorDetail}</div>}
+        <button className="action-btn" disabled={bridgeRetrying} onClick={() => void retryBridge()}>
+          {bridgeRetrying ? t(lang, "bridge.connecting") : t(lang, "bridge.retry")}
+        </button>
+      </div>}
     </div>
   );
 }

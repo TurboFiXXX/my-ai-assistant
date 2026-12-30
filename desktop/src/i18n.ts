@@ -334,6 +334,13 @@ const RU: Record<string, string> = {
   "diagnostics.download": "Скачать TXT",
   "diagnostics.copied": "Отчёт скопирован",
   "diagnostics.reportError": "Не удалось сформировать отчёт",
+  "bridge.downTitle": "Локальный мост не запущен",
+  "bridge.downHint": "Перезапустите приложение. Если проблема повторится, проверьте антивирус и папку установки bridge.",
+  "bridge.missing": "Не найден bridge.exe или Python 3.10+ — переустановите приложение из официального релиза.",
+  "bridge.timeout": "Мост не ответил за 7,5 с — проверьте, не блокирует ли антивирус bridge.exe.",
+  "bridge.retry": "Повторить подключение",
+  "bridge.connecting": "Подключение…",
+  "bridge.reconnected": "Мост подключён",
 
   /* Search overlay */
   "search.title": "Поиск в интернете",
@@ -674,6 +681,13 @@ const EN_EXTRA: Record<string, string> = {
   "diagnostics.download": "Download TXT",
   "diagnostics.copied": "Report copied",
   "diagnostics.reportError": "Could not generate report",
+  "bridge.downTitle": "Local bridge is not running",
+  "bridge.downHint": "Restart the app. If it happens again, check your antivirus and the bridge installation folder.",
+  "bridge.missing": "bridge.exe or Python 3.10+ was not found — reinstall from the official release.",
+  "bridge.timeout": "The bridge did not respond within 7.5 s — check whether your antivirus blocks bridge.exe.",
+  "bridge.retry": "Retry connection",
+  "bridge.connecting": "Connecting…",
+  "bridge.reconnected": "Bridge connected",
 
   /* Search overlay */
   "search.title": "Web search",

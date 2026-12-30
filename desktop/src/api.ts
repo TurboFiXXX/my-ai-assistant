@@ -103,6 +103,10 @@ export function setBridgeLanguage(lang: "ru" | "en") {
   activeLanguage = lang;
 }
 
+export function resetBridgeConnection() {
+  bridgePromise = null;
+}
+
 export function connectBridge(): Promise<BridgeInfo> {
   if (!bridgePromise) {
     bridgePromise = invoke<BridgeInfo>("start_bridge").catch((err) => {
