@@ -2,7 +2,7 @@
 
 ![Демонстрация](../assets/demo-file-actions.png)
 
-**Версия:** My AI Assistant 6.0.0-alpha1 (релиз `v6.0.0-alpha1`)  
+**Запись демонстрации:** My AI Assistant 6.0.0-alpha1 (исторический ролик). Описанный сценарий безопасной работы с файлами также входит в 6.0.0-beta1.  
 **Что показываем:** Алекс создаёт текстовый файл по запросу из чата, но **не записывает его без явного подтверждения пользователя**.
 
 ## Воспроизведение (30 секунд)
@@ -23,11 +23,11 @@
 - Пути ограничены `%APPDATA%\MyAIAssistant\Files\`; попытки выхода (`../`) и нетекстовые расширения отклоняются.
 - Журнал: `%APPDATA%\MyAIAssistant\file_actions_audit.jsonl`.
 
-Тесты: `tests/test_file_actions.py` (4/4) и `tests/test_bridge.py::test_safe_file_actions_http`.
+Проверки, перечисленные выше, относятся к реализации сценария на момент записи alpha1. Актуальный статус beta1 см. в `myai/capabilities.py` и текущих тестах репозитория.
 
 ## Вторая проверяемая возможность: Home Assistant
 
-Раздел «Home Assistant»: адрес + Long-Lived Access Token → список сущностей → галочка разрешения → действие **только после подтверждения** с одноразовым токеном и журналом `%APPDATA%\MyAIAssistant\ha_audit.jsonl`. Тесты: `tests/test_homeassistant.py` (3/3) и HTTP-тест в `test_bridge.py`.
+Раздел «Home Assistant»: адрес + Long-Lived Access Token → список сущностей → галочка разрешения → действие **только после подтверждения** с одноразовым токеном и журналом `%APPDATA%\MyAIAssistant\ha_audit.jsonl`. Актуальные ограничения и статус Home Assistant в beta1 см. в `myai/capabilities.py`.
 
 ## Принцип демонстрации
 
