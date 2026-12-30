@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useApp } from "../AppContext";
 import { apiFetch, postJson, type ActivityPoint, type TaskItem } from "../api";
 import { useBridgeLoad } from "../useBridgeLoad";
@@ -137,12 +137,17 @@ export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
     } catch (err) { console.error("[attach]", err); }
   };
 
-  const handleMic = async () => {
-    try {
-      const res = await postJson<{ text: string; error: string }>("/api/voice/transcribe", {});
-      if (res.text) setInput(res.text);
-      else if (res.error) flash(t(lang, "home.voiceMissing"));
-    } catch (err) { console.error("[mic]", err); }
+  useEffect(() => {
+    const onText = (e: Event) => {
+      const value = (e as CustomEvent<string>).detail;
+      if (value) setInput(value);
+    };
+    window.addEventListener("voice-overlay-text", onText);
+    return () => window.removeEventListener("voice-overlay-text", onText);
+  }, []);
+
+  const handleMic = () => {
+    window.dispatchEvent(new Event("voice-overlay-open"));
   };
 
   const goTo = (label: string, view: Parameters<typeof showView>[0]) => {

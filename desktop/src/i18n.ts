@@ -346,6 +346,13 @@ const RU: Record<string, string> = {
   "bridge.retry": "Повторить подключение",
   "bridge.connecting": "Подключение…",
   "bridge.reconnected": "Мост подключён",
+  "voice.overlayTitle": "Голосовой ввод",
+  "voice.listening": "Слушаю…",
+  "voice.transcribing": "Распознаю…",
+  "voice.stop": "Остановить",
+  "voice.close": "Закрыть",
+  "voice.micIndicator": "Микрофон активен · ключевое слово",
+  "voice.micStop": "Выключить микрофон",
 
   /* Search overlay */
   "search.title": "Поиск в интернете",
@@ -698,6 +705,13 @@ const EN_EXTRA: Record<string, string> = {
   "bridge.retry": "Retry connection",
   "bridge.connecting": "Connecting…",
   "bridge.reconnected": "Bridge connected",
+  "voice.overlayTitle": "Voice input",
+  "voice.listening": "Listening…",
+  "voice.transcribing": "Transcribing…",
+  "voice.stop": "Stop",
+  "voice.close": "Close",
+  "voice.micIndicator": "Mic active · wake word",
+  "voice.micStop": "Turn off microphone",
 
   /* Search overlay */
   "search.title": "Web search",
