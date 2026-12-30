@@ -169,6 +169,11 @@ const RU: Record<string, string> = {
   "memory.delete": "Удалить запись",
   "memory.empty": "Записей пока нет",
   "memory.notFound": "Ничего не найдено",
+  "memory.enabled": "Использовать память в чате",
+  "memory.enabledHint": "Записи сохраняются, но не подставляются в запрос к модели",
+  "memory.dedupe": "Объединить дубликаты",
+  "memory.dedupeNone": "Дубликатов нет",
+  "memory.dedupeDone": "Объединено дубликатов: {n}",
 
   /* Settings */
   "settings.title": "Настройки",
@@ -516,6 +521,11 @@ const EN_EXTRA: Record<string, string> = {
   "memory.delete": "Delete entry",
   "memory.empty": "No entries yet",
   "memory.notFound": "Nothing found",
+  "memory.enabled": "Use memory in chat",
+  "memory.enabledHint": "Entries are kept but not included in model prompts",
+  "memory.dedupe": "Merge duplicates",
+  "memory.dedupeNone": "No duplicates",
+  "memory.dedupeDone": "Merged duplicates: {n}",
 
   /* Settings */
   "settings.title": "Settings",

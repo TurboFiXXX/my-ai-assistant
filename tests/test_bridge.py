@@ -465,6 +465,29 @@ class BridgeHttpTests(unittest.TestCase):
         self.assertEqual(data["files"], ["note.txt"])
         picker.assert_called_once_with(12345)
 
+    def test_memory_toggle_and_dedupe(self):
+        from unittest.mock import patch
+        code, data = self.request("/api/memory")
+        self.assertEqual(code, 200)
+        self.assertIn("rows", data)
+        self.assertIn("enabled", data)
+        self.assertIn("duplicate_groups", data)
+
+        state = {"enabled": True}
+        with patch.object(self.srv, "load_memory_enabled", side_effect=lambda: state["enabled"]), \
+             patch.object(self.srv, "save_memory_enabled", side_effect=lambda v: state.update(enabled=bool(v)) or bool(v)):
+            code, data = self.request("/api/settings", method="POST", payload={"memory_enabled": False})
+            self.assertEqual(code, 200)
+            self.assertFalse(data["memory_enabled"])
+            code, data = self.request("/api/memory")
+            self.assertFalse(data["enabled"])
+
+        # Дедупликация не падает и возвращает список записей + счётчик удалённых
+        code, data = self.request("/api/memory/dedupe", method="POST", payload={})
+        self.assertEqual(code, 200)
+        self.assertIn("rows", data)
+        self.assertIsInstance(data["removed"], int)
+
     def test_diagnostics_report_endpoint(self):
         code, report = self.request("/api/diagnostics/report", raw=True)
         self.assertEqual(code, 200)

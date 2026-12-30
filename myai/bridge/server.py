@@ -35,6 +35,7 @@ from ..config import (
     load_generation_settings,
     load_language_setting,
     load_onboarding_state,
+    load_memory_enabled,
     load_model_settings,
     load_personality_settings,
     load_theme_setting,
@@ -42,6 +43,7 @@ from ..config import (
     save_generation_settings,
     save_language_setting,
     save_onboarding_state,
+    save_memory_enabled,
     save_model_settings,
     save_provider_settings,
     save_personality_settings,
@@ -62,6 +64,8 @@ from ..core import reminders as rem
 from ..core.updater import check_latest_release
 from ..core.memory import (
     context_char_budget,
+    dedupe_memory_rows,
+    find_duplicate_groups,
     history_context,
     limit_chat_messages,
     maybe_remember_explicitly,
@@ -507,7 +511,7 @@ def build_chat_messages(db, conv_id, prompt):
     settings = load_model_settings()
     generation = load_generation_settings()
     personality = load_personality_settings()
-    rows = db.get_memory_rows()
+    rows = db.get_memory_rows() if load_memory_enabled() else []
     memory = memory_context(rows, prompt)
     related = related_memory_context(db, rows) if memory else ""
     past = history_context(db, prompt, conv_id)
@@ -552,6 +556,7 @@ def read_settings():
         "personality": load_personality_settings(),
         "theme": load_theme_setting(),
         "language": load_language_setting(),
+        "memory_enabled": load_memory_enabled(),
         "voice": load_voice_settings(),
         "models": models,
         "ollama_ok": ollama_ok,
@@ -616,6 +621,8 @@ def apply_settings(body):
         save_theme_setting(body["theme"])
     if "language" in body and str(body["language"]).casefold() in ("ru", "en"):
         save_language_setting(body["language"])
+    if "memory_enabled" in body:
+        save_memory_enabled(body["memory_enabled"])
     if "voice" in body and isinstance(body["voice"], dict):
         current = load_voice_settings()
         v = body["voice"]
@@ -1242,10 +1249,16 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/memory":
             try:
-                rows = Database(DB_PATH).get_memory_rows()
+                raw = Database(DB_PATH).get_memory_rows()
+                groups = find_duplicate_groups(raw)
+                rows = raw
                 if request_language(self) == "en":
                     rows = [localize_memory_row(row) for row in rows]
-                self._json(200, {"rows": rows})
+                self._json(200, {
+                    "rows": rows,
+                    "enabled": load_memory_enabled(),
+                    "duplicate_groups": len(groups),
+                })
             except Exception as exc:
                 self._json(500, {"error": str(exc)})
             return
@@ -1470,6 +1483,17 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._json(400, {"error": str(exc)})
             except Exception as exc:
                 self._json(502, {"error": str(exc)})
+            return
+
+        if path == "/api/memory/dedupe":
+            try:
+                db = Database(DB_PATH)
+                rows, removed = dedupe_memory_rows(db.get_memory_rows())
+                if removed:
+                    db.save_memory_rows(rows)
+                self._json(200, {"rows": db.get_memory_rows(), "removed": removed})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
             return
 
         if path == "/api/tasks":

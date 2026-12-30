@@ -14,11 +14,15 @@ export function MemoryView() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [message, setMessage] = useState("");
+  const [enabled, setEnabled] = useState(true);
+  const [duplicateGroups, setDuplicateGroups] = useState(0);
 
   const load = useCallback(async () => {
     try {
-      const data = await apiFetch<{ rows: MemoryRow[] }>("/api/memory");
+      const data = await apiFetch<{ rows: MemoryRow[]; enabled?: boolean; duplicate_groups?: number }>("/api/memory");
       setRows(data.rows);
+      if (typeof data.enabled === "boolean") setEnabled(data.enabled);
+      setDuplicateGroups(data.duplicate_groups ?? 0);
     } catch (err) { console.error("[memory]", err); }
   }, []);
 
@@ -31,6 +35,19 @@ export function MemoryView() {
     (!search.trim() || `${r.content} ${r.category}`.toLowerCase().includes(search.trim().toLowerCase())));
 
   const flash = (text: string) => { setMessage(text); setTimeout(() => setMessage(""), 1600); };
+  const toggleMemory = async (next: boolean) => {
+    setEnabled(next);
+    try { await postJson("/api/settings", { memory_enabled: next }); }
+    catch (err) { console.error(err); flash(t(lang, "common.error")); }
+  };
+  const dedupe = async () => {
+    try {
+      const data = await postJson<{ rows: MemoryRow[]; removed: number }>("/api/memory/dedupe", {});
+      setRows(data.rows);
+      setDuplicateGroups(0);
+      flash(data.removed ? t(lang, "memory.dedupeDone", { n: data.removed }) : t(lang, "memory.dedupeNone"));
+    } catch (err) { console.error(err); flash(t(lang, "common.error")); }
+  };
   const save = async () => {
     try {
       const data = await postJson<{ rows: MemoryRow[] }>("/api/memory", { rows });
@@ -42,10 +59,17 @@ export function MemoryView() {
   return (
     <div className="view" id="memoryView">
       <ScreenHeader title={t(lang, "memory.title")} pill={t(lang, "memory.records", { n: rows.length })}>
+        <button className="action-btn" onClick={() => void dedupe()} title={duplicateGroups ? t(lang, "memory.dedupe") : t(lang, "memory.dedupeNone")}>
+          {t(lang, "memory.dedupe")}{duplicateGroups ? ` (${duplicateGroups})` : ""}
+        </button>
         <button className="action-btn" onClick={() => setRows([{ category: "Общее", content: "", source: "manual" }, ...rows])}>{t(lang, "memory.add")}</button>
         <button className="action-btn" onClick={() => void save()}>{message || t(lang, "common.save")}</button>
       </ScreenHeader>
       <div className="glass panel-scroll" style={{ flex: "none", flexDirection: "row", alignItems: "center", gap: 10, padding: "10px 14px" }}>
+        <label className="mem-toggle" title={t(lang, "memory.enabledHint")}>
+          <input type="checkbox" checked={enabled} onChange={(e) => void toggleMemory(e.target.checked)} />
+          <span>{t(lang, "memory.enabled")}</span>
+        </label>
         <input placeholder={t(lang, "memory.search")} value={search} onChange={(e) => setSearch(e.target.value)}
           style={{ flex: 1, background: "var(--status-bg)", border: "1px solid var(--chip-border)", borderRadius: 10, color: "var(--text)", font: "inherit", fontSize: 13.5, padding: "8px 11px", outline: "none" }} />
         <select value={category} onChange={(e) => setCategory(e.target.value)}
