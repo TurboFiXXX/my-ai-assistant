@@ -34,12 +34,14 @@ from ..config import (
     load_cloud_settings,
     load_generation_settings,
     load_language_setting,
+    load_onboarding_state,
     load_model_settings,
     load_personality_settings,
     load_theme_setting,
     load_voice_settings,
     save_generation_settings,
     save_language_setting,
+    save_onboarding_state,
     save_model_settings,
     save_provider_settings,
     save_personality_settings,
@@ -1084,6 +1086,34 @@ class BridgeHandler(BaseHTTPRequestHandler):
             except Exception as exc:
                 self._json(500, {"error": str(exc)})
             return
+        if path == "/api/onboarding":
+            try:
+                ollama_ok = check_ollama(OLLAMA_URL, timeout=2)["status"] == "OK"
+                models = []
+                if ollama_ok:
+                    try:
+                        models = fetch_models(OLLAMA_URL, timeout=2)
+                    except Exception:
+                        models = []
+                cloud_cfg = load_cloud_settings()
+                voice_ok = next((p for p in vosk_model_candidates() if p.is_dir()), None) is not None
+                db_ok = check_sqlite(DB_PATH)["status"] == "OK"
+                self._json(200, {
+                    "state": load_onboarding_state(),
+                    "checks": {
+                        "bridge": True,
+                        "ollama": ollama_ok,
+                        "model": bool(models),
+                        "models": models,
+                        "cloud_configured": bool(cloud_cfg.get("base_url")),
+                        "has_api_key": bool(load_api_key()),
+                        "database": db_ok,
+                        "voice": voice_ok,
+                    },
+                })
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
         if path == "/api/health":
             self._json(200, {"ok": True, "uptime": round(time.time() - STARTED_AT)})
             return
@@ -1291,6 +1321,13 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         path = urllib.parse.urlparse(self.path).path
         body = self._body()
+
+        if path == "/api/onboarding":
+            try:
+                self._json(200, {"state": save_onboarding_state(body.get("state"))})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
 
         if path == "/api/conversations":
             try:

@@ -549,6 +549,109 @@
   .history-snippet-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .history-snippet-head .action-btn { padding: 5px 10px; font-size: 12px; }
   .history-snippet-text { font-size: 13px; line-height: 1.5; color: var(--text-dim); white-space: pre-wrap; }
+
+  /* --- Мастер первого запуска (палитра Алекса + плавные анимации) --- */
+  @keyframes onbFadeIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes onbPop { 0% { opacity: 0; transform: scale(.88); } 60% { transform: scale(1.04); } 100% { opacity: 1; transform: scale(1); } }
+  @keyframes onbLine { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  @keyframes onbGlow { 0%,100% { box-shadow: 0 0 0 0 rgba(138,184,232,.28); } 50% { box-shadow: 0 0 0 9px rgba(138,184,232,0); } }
+  @keyframes onbAmbient { 0%,100% { opacity: .55; transform: translate(0,0) scale(1); } 50% { opacity: .85; transform: translate(-2%,2%) scale(1.06); } }
+  @keyframes onbShimmer { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
+
+  .onboarding {
+    position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column;
+    background: radial-gradient(ellipse at 50% 30%, #182238 0%, #0d1322 62%, #080c16 100%);
+    color: var(--text); overflow: hidden; animation: onbFadeIn .45s ease both;
+  }
+  .onboarding--leaving { animation: onbFadeIn .3s ease reverse both; }
+  .onboarding-ambient {
+    position: absolute; inset: -20%; pointer-events: none;
+    background:
+      radial-gradient(circle at 22% 28%, rgba(138,184,232,.16), transparent 34%),
+      radial-gradient(circle at 78% 72%, rgba(224,140,90,.10), transparent 32%),
+      radial-gradient(circle at 50% 50%, rgba(138,184,232,.05), transparent 50%);
+    animation: onbAmbient 14s ease-in-out infinite;
+  }
+  .onboarding-top { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; padding: 18px 26px; }
+  .onboarding-skip {
+    background: transparent; border: 1px solid var(--chip-border); border-radius: 10px;
+    color: var(--text-dim); font: inherit; font-size: 13px; padding: 7px 14px; cursor: pointer;
+    transition: background .2s, color .2s, border-color .2s;
+  }
+  .onboarding-skip:hover { background: var(--chip-bg); color: var(--text); border-color: var(--glass-highlight); }
+
+  .onboarding-steps { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; padding: 10px 60px 26px; border-bottom: 1px solid var(--divider); }
+  .onboarding-step-wrap { display: flex; align-items: center; flex: 1; max-width: 150px; }
+  .onboarding-step-wrap:last-child { flex: 0; }
+  .onboarding-step {
+    width: 38px; height: 38px; flex: none; border-radius: 50%; display: grid; place-items: center;
+    background: rgba(255,255,255,.10); border: 1px solid rgba(255,255,255,.14); color: var(--text-faint);
+    cursor: pointer; transition: transform .25s, background .3s, border-color .3s, color .3s, box-shadow .3s;
+  }
+  .onboarding-step.active { background: var(--accent); border-color: var(--accent-light); color: #0d1322; animation: onbGlow 2.4s ease-in-out infinite; transform: scale(1.08); }
+  .onboarding-step.done { background: #e8834a; border-color: #f3a172; color: #fff; }
+  .onboarding-step:hover:not(.done) { transform: scale(1.1); border-color: var(--glass-highlight); }
+  .onboarding-line { flex: 1; height: 2px; margin: 0 8px; background: rgba(255,255,255,.12); border-radius: 2px; position: relative; overflow: hidden; }
+  .onboarding-line.filled::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg,#e8834a,#f3a172); transform-origin: left; animation: onbLine .5s ease both; }
+
+  .onboarding-body { position: relative; z-index: 2; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px 24px 16px; animation: onbFadeIn .45s cubic-bezier(.2,.8,.2,1) both; }
+  .onboarding-emblem { width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; margin-bottom: 12px; color: var(--accent-light); background: linear-gradient(145deg, rgba(138,184,232,.22), rgba(138,184,232,.06)); border: 1px solid rgba(138,184,232,.28); box-shadow: 0 12px 36px rgba(138,184,232,.18); animation: onbPop .6s cubic-bezier(.2,.9,.2,1) both; }
+  .onboarding-title { font-size: 26px; font-weight: 720; letter-spacing: -.02em; text-align: center; animation: onbFadeIn .5s .05s ease both; }
+  .onboarding-subtitle { font-size: 14px; color: var(--text-dim); margin-top: 6px; text-align: center; animation: onbFadeIn .5s .12s ease both; }
+  .onboarding-card {
+    width: min(640px, 100%); max-height: 100%; overflow-y: auto; margin-top: 20px; padding: 20px 24px; border-radius: 22px;
+    background: linear-gradient(155deg, rgba(255,255,255,.09), rgba(255,255,255,.035));
+    border: 1px solid var(--chip-border); box-shadow: var(--glass-shadow), inset 0 1px 0 rgba(255,255,255,.14);
+    backdrop-filter: blur(24px); animation: onbPop .5s .1s cubic-bezier(.2,.9,.2,1) both;
+  }
+  .onboarding-card h2 { font-size: 18px; font-weight: 680; margin-bottom: 8px; }
+  .onboarding-desc { font-size: 13.5px; line-height: 1.55; color: var(--text-dim); margin-bottom: 18px; }
+  .onboarding-checklist { display: flex; flex-direction: column; gap: 6px; }
+  .onboarding-list-item {
+    display: flex; align-items: center; gap: 14px; padding: 12px 10px; border-radius: 14px;
+    border-bottom: 1px solid var(--divider); animation: onbFadeIn .45s ease both;
+    transition: background .2s, transform .2s;
+  }
+  .onboarding-list-item:last-child { border-bottom: none; }
+  .onboarding-list-item:hover { background: rgba(255,255,255,.05); transform: translateX(3px); }
+  .onboarding-num { width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 650; color: var(--accent-light); border: 1px solid rgba(138,184,232,.35); background: rgba(138,184,232,.10); }
+  .onboarding-item-title { font-size: 14px; font-weight: 600; }
+  .onboarding-item-sub { font-size: 12px; color: var(--text-faint); margin-top: 3px; }
+  .onboarding-choices { display: flex; flex-direction: column; gap: 10px; }
+  .onboarding-choice {
+    display: flex; align-items: center; gap: 14px; width: 100%; text-align: left;
+    padding: 14px 16px; border-radius: 14px; background: var(--status-bg);
+    border: 1px solid var(--chip-border); color: var(--text); font: inherit; cursor: pointer;
+    transition: border-color .25s, background .25s, transform .2s, box-shadow .25s;
+  }
+  .onboarding-choice:hover { transform: translateY(-1px); border-color: var(--glass-highlight); background: var(--chip-bg); }
+  .onboarding-choice.selected { border-color: var(--accent); background: rgba(138,184,232,.14); box-shadow: 0 0 0 1px rgba(138,184,232,.25), 0 8px 24px rgba(138,184,232,.12); }
+  .onboarding-card .action-btn { margin-top: 14px; }
+  .onboarding-models { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+  .onboarding-diag { display: flex; flex-direction: column; gap: 7px; margin-bottom: 16px; max-height: 280px; overflow-y: auto; }
+  .onboarding-diag-row { display: flex; gap: 10px; align-items: flex-start; padding: 9px 11px; border-radius: 12px; background: var(--status-bg); animation: onbFadeIn .4s ease both; }
+  .onboarding-ready-icon { width: 66px; height: 66px; border-radius: 50%; display: grid; place-items: center; margin: 0 auto 16px; color: #fff; background: linear-gradient(145deg,#5ec48b,#3a9c69); box-shadow: 0 12px 34px rgba(94,196,139,.28); animation: onbPop .6s cubic-bezier(.2,.9,.2,1) both; }
+  .onboarding-tip { padding: 12px 14px; border-radius: 12px; background: rgba(138,184,232,.10); border: 1px solid rgba(138,184,232,.22); font-size: 13px; color: var(--accent-light); animation: onbFadeIn .5s .15s ease both; }
+  .onboarding-summary { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .onboarding-summary .pill.ok { border-color: rgba(94,196,139,.4); color: var(--green); }
+  .speaking { animation: onbGlow 1.2s ease-in-out infinite; }
+
+  .onboarding-bottom { position: relative; z-index: 2; display: flex; justify-content: flex-end; gap: 10px; padding: 18px 28px; border-top: 1px solid var(--divider); }
+  .onboarding-primary {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 11px 22px; border-radius: 13px; border: none; cursor: pointer;
+    font: inherit; font-size: 14px; font-weight: 640; color: #0d1322;
+    background: linear-gradient(100deg, #e8834a, #f3a172, #e8834a);
+    background-size: 200% 100%; animation: onbShimmer 6s linear infinite;
+    box-shadow: 0 10px 28px rgba(232,131,74,.28); transition: transform .2s, box-shadow .2s;
+  }
+  .onboarding-primary:hover { transform: translateY(-2px); box-shadow: 0 14px 34px rgba(232,131,74,.40); }
+  .onboarding-secondary {
+    padding: 11px 18px; border-radius: 13px; border: 1px solid var(--chip-border);
+    background: var(--chip-bg); color: var(--text-dim); font: inherit; font-size: 14px; cursor: pointer;
+    transition: background .2s, color .2s;
+  }
+  .onboarding-secondary:hover { background: var(--active-bg); color: var(--text); }
   .kv-row { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--divider); font-size: 13px; }
   .kv-row:last-child { border-bottom: none; }
   .kv-row span:first-child { color: var(--text-dim); width: 160px; flex: none; }
