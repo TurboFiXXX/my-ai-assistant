@@ -16,7 +16,7 @@
 
 Ollama is the default local mode. Cloud providers are optional: you choose the provider and model, and decide whether conversation content should be sent to that external service.
 
-> **Current version:** 6.0.0-beta1 · **[Download release](https://github.com/TurboFiXXX/my-ai-assistant/releases/tag/v6.0.0-beta1)** · [Changelog](CHANGELOG.md) · [Apache 2.0 license](LICENSE) · [Support the project](https://boosty.to/alexnexus)
+> **Current public release:** 6.0.0-beta1 · **[Download release](https://github.com/TurboFiXXX/my-ai-assistant/releases/tag/v6.0.0-beta1)** · **In development: 6.0.1** · [Changelog](CHANGELOG.md) · [Apache 2.0 license](LICENSE) · [Support the project](https://boosty.to/alexnexus)
 
 ## Meet Alex
 

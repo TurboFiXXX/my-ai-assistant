@@ -78,7 +78,7 @@ export function Sidebar() {
       <div className="model-card" title={t(lang, "nav.models")} onClick={() => handle("nav.models", t(lang, "nav.models"))}>
         <div className="model-status">
           <span className="dot-online" style={ollamaOk ? undefined : { background: "#e06b6b", boxShadow: "0 0 8px #e06b6b" }} />
-          {bridgeError ? (lang === "en" ? "Bridge offline" : "Мост не запущен")
+          {bridgeError ? t(lang, "bridge.downTitle")
             : ollamaOk ? (lang === "en" ? "Ollama: connected" : "Ollama: подключено")
               : (lang === "en" ? "Ollama: not running" : "Ollama: не запущена")}
         </div>

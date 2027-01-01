@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 
 echo ==========================================
-echo My AI Assistant 6.0.0-beta1
+echo My AI Assistant 6.0.1
 echo Modular build
 echo ==========================================
 

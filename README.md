@@ -20,7 +20,7 @@
 
 Локальная модель Ollama — стандартный режим. При необходимости можно подключить облачного провайдера. Пользователь сам выбирает модель и решает, какие данные отправлять внешнему сервису.
 
-> **Текущая версия:** 6.0.0-beta1 · **[Скачать релиз](https://github.com/TurboFiXXX/my-ai-assistant/releases/tag/v6.0.0-beta1)** · [История изменений](CHANGELOG.md) · [Лицензия Apache 2.0](LICENSE) · [Поддержать проект](https://boosty.to/alexnexus)
+> **Текущий публичный релиз:** 6.0.0-beta1 · **[Скачать релиз](https://github.com/TurboFiXXX/my-ai-assistant/releases/tag/v6.0.0-beta1)** · **В разработке: 6.0.1** · [История изменений](CHANGELOG.md) · [Лицензия Apache 2.0](LICENSE) · [Поддержать проект](https://boosty.to/alexnexus)
 
 ## Знакомство с Алексом
 

@@ -2,7 +2,7 @@
 
 import re
 
-APP_VERSION = "6.0.0-beta1"
+APP_VERSION = "6.0.1"
 GITHUB_REPO = "TurboFiXXX/my-ai-assistant"
 GITHUB_LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 UPDATE_USER_AGENT = f"MyAIAssistant-Updater/{APP_VERSION}"

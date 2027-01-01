@@ -306,7 +306,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (res.error) setNotice(`⚠️ ${res.error}`);
         else {
           setWakeListening(true);
-          setNotice(`🎙 Слушаю ключевое слово «${res.wake_word}»…`);
+          setNotice(langRef.current === "en"
+            ? `🎙 Listening for wake word "${res.wake_word}"…`
+            : `🎙 Слушаю ключевое слово «${res.wake_word}»…`);
         }
       }
     } catch (err) {
@@ -322,8 +324,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (!res.active) setWakeListening(false);
           if (res.error) setNotice(`⚠️ ${res.error}`);
           if (res.text) {
-            setNotice(`🎙 Распознано: ${res.text}`);
-            void postJson("/api/voice/speak", { text: "Слушаю вас." }).catch(() => {});
+            setNotice(langRef.current === "en" ? `🎙 Recognized: ${res.text}` : `🎙 Распознано: ${res.text}`);
+            void postJson("/api/voice/speak", {
+              text: langRef.current === "en" ? "I'm listening." : "Слушаю вас.",
+            }).catch(() => {});
             setView("chat");
             setNavLabel("Новый чат");
             setMessages((prev) => [...prev, { role: "user", content: res.text }]);
