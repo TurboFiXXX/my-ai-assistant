@@ -1,4 +1,5 @@
 import { useApp } from "../AppContext";
+import alexIcon from "../alex-icon.png";
 import { t } from "../i18n";
 import type { ViewName } from "../api";
 import { Icon } from "./Icon";
@@ -42,7 +43,7 @@ export function Sidebar() {
   return (
     <aside className="glass sidebar">
       <div className="profile">
-        <div className="orb orb--sm" />
+        <div className="orb orb--sm"><img src={alexIcon} alt="" /></div>
         <div>
           <div className="profile-name">{lang === "en" ? "Alex" : "Алекс"} <span className="dot-online" /></div>
           <div className="profile-sub">{t(lang, "brand.sub")}</div>

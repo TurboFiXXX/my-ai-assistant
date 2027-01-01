@@ -157,8 +157,9 @@
   .topbar { height: 46px; display: flex; align-items: center; justify-content: space-between; padding: 0 4px; flex: none; }
   .brand { display: flex; align-items: center; gap: 12px; }
   .brand-logo {
-    width: 34px; height: 34px; border-radius: 50%; object-fit: cover; flex: none;
-    box-shadow: 0 2px 12px rgba(0,0,0,.35);
+    width: 34px; height: 34px; border-radius: 10px; object-fit: cover; flex: none;
+    box-shadow: 0 2px 12px rgba(0,0,0,.35), 0 0 12px rgba(138,184,232,.22);
+    animation: onbGlow 4s ease-in-out infinite;
   }
   .brand-name { font-size: 20px; font-weight: 640; letter-spacing: -.25px; text-shadow: 0 1px 10px rgba(255,255,255,.22); }
   html[data-env="cool"] .brand-name { text-shadow: 0 1px 12px rgba(0,0,0,.25); }
@@ -182,43 +183,39 @@
   /* Левая панель */
   .sidebar { padding: 18px 14px 16px; display: flex; flex-direction: column; gap: 10px; border-radius: var(--radius-lg); }
   .profile { display: flex; align-items: center; gap: 12px; padding: 2px 6px 12px; }
-  /* Живая стеклянная сфера Алекса: вращающийся блик, лёгкое парение и мягкое свечение */
+  /* Новый логотип Алекса: мягкое парение, переливающийся блик и свечение */
   .orb {
-    position: relative; width: 108px; height: 108px; border-radius: 50%; flex: none; overflow: hidden;
-    background:
-      radial-gradient(circle at 28% 22%, rgba(255,255,255,.98) 0%, rgba(220,235,255,.58) 14%, transparent 42%),
-      radial-gradient(circle at 76% 78%, rgba(120,165,230,.55), transparent 55%),
-      conic-gradient(from 200deg, #e7e1fb, #9fc5ee, #f4e9dc, #b9cee8, #e7e1fb);
-    box-shadow: inset -10px -12px 26px rgba(40,52,80,.42), inset 7px 9px 20px rgba(255,255,255,.72),
-                0 0 34px rgba(130,175,235,.48), 0 14px 30px rgba(0,0,0,.24);
+    position: relative; width: 108px; height: 108px; border-radius: 24%; flex: none;
+    display: grid; place-items: center; overflow: hidden;
+    box-shadow: 0 0 34px rgba(138,184,232,.32), 0 14px 30px rgba(0,0,0,.24);
     animation: orbFloat 7s ease-in-out infinite;
   }
+  .orb img {
+    width: 100%; height: 100%; object-fit: cover; border-radius: inherit;
+    transition: transform .5s cubic-bezier(.2,.8,.2,1);
+  }
+  .orb:hover img { transform: scale(1.045); }
   .orb::before {
-    content: ""; position: absolute; inset: -28%;
-    background: conic-gradient(from 0deg, transparent 0deg, rgba(255,255,255,.42) 55deg, transparent 120deg,
-                               rgba(150,200,255,.35) 220deg, transparent 290deg);
+    content: ""; position: absolute; inset: -30%; pointer-events: none;
+    background: conic-gradient(from 0deg, transparent 0deg, rgba(255,255,255,.24) 55deg, transparent 120deg,
+                               rgba(138,184,232,.22) 220deg, transparent 290deg);
     animation: orbSpin 16s linear infinite;
   }
   .orb::after {
-    content: ""; position: absolute; left: -18%; top: 20%; width: 136%; height: 34%;
-    border-radius: 50%; transform: rotate(-24deg);
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,.70), rgba(160,205,255,.32), transparent);
-    animation: orbShimmer 7s ease-in-out infinite;
+    content: ""; position: absolute; left: -18%; top: 18%; width: 136%; height: 30%;
+    border-radius: 50%; transform: rotate(-24deg); pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.42), rgba(160,205,255,.20), transparent);
+    animation: orbShimmer 6s ease-in-out infinite;
   }
-  .orb--sm {
-    width: 46px; height: 46px;
-    box-shadow: inset -4px -5px 12px rgba(40,52,80,.40), inset 3px 4px 9px rgba(255,255,255,.72),
-                0 0 16px rgba(130,175,235,.45);
-    animation-duration: 9s;
-  }
+  .orb--sm { width: 46px; height: 46px; box-shadow: 0 0 16px rgba(138,184,232,.35); animation-duration: 9s; }
   @keyframes orbSpin { to { transform: rotate(360deg); } }
   @keyframes orbFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
   @keyframes orbShimmer {
-    0%, 100% { opacity: .72; transform: rotate(-24deg) translateX(-3%); }
-    50% { opacity: 1; transform: rotate(-20deg) translateX(3%); }
+    0%, 100% { opacity: .45; transform: rotate(-24deg) translateX(-6%); }
+    50% { opacity: .85; transform: rotate(-18deg) translateX(6%); }
   }
   @media (prefers-reduced-motion: reduce) {
-    .orb, .orb::before, .orb::after { animation: none; }
+    .orb, .orb::before, .orb::after, .brand-logo { animation: none; }
   }
   .profile-name { font-size: 16px; font-weight: 650; display: flex; align-items: center; gap: 7px; }
   .dot-online { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }

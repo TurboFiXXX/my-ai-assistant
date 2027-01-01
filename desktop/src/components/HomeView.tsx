@@ -4,6 +4,7 @@ import { apiFetch, postJson, type ActivityPoint, type TaskItem } from "../api";
 import { useBridgeLoad } from "../useBridgeLoad";
 import { t } from "../i18n";
 import { Icon } from "./Icon";
+import alexIcon from "../alex-icon.png";
 
 type RangeKey = "day" | "week" | "month";
 
@@ -166,7 +167,7 @@ export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
   return (
     <div className="view" id="homeView">
       <section className="glass hero">
-        <div className="orb" />
+        <div className="orb"><img src={alexIcon} alt="" /></div>
         <div className="hero-text">
           <div className="hero-title">{greeting}, {lang === "en" ? "Mikhail" : "Михаил"} 👋</div>
           <div className="hero-sub" style={{ whiteSpace: "pre-line" }}>{t(lang, "home.sub")}</div>
