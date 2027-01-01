@@ -1894,12 +1894,21 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 r"(?i)^(?:напомни(?:\s+мне)?|поставь\s+напоминание|remind(?:\s+me)?|set\s+(?:a\s+)?reminder)\s*[: ]\s*(.+)$",
                 prompt,
             )
+            # Не создаём напоминание на любую фразу «remind me to ...» без явного времени:
+            # такие запросы должны идти модели как обычный диалог, а не заполнять список.
             if reminder_match:
                 raw = reminder_match.group(1).strip()
                 minutes_match = re.search(
                     r"(?i)\b(?:через\s+|in\s+)\s*(\d{1,4})\s*(?:мин|минут|минуты|ч|час|часа|часов|дн|день|дня|дней|min(?:ute|utes)?|h(?:our|ours)?|d(?:ay|ays)?)\b",
                     raw,
                 )
+                clock_match = re.search(
+                    r"(?i)\b(?:в\s+|at\s+)?(\d{1,2})[:.](\d{2})\b|\b(?:завтра|tomorrow)\b",
+                    raw,
+                )
+                if not minutes_match and not clock_match:
+                    reminder_match = None
+            if reminder_match:
                 snooze = 0
                 text = raw
                 if minutes_match:
@@ -1912,11 +1921,32 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     else:
                         snooze = amount
                     text = (raw[:minutes_match.start()] + " " + raw[minutes_match.end():]).strip(" ,.:;-")
-                try:
-                    entry = rem.create_reminder(text, None, snooze_minutes=snooze)
-                except ValueError as exc:
-                    self._json(400, {"error": str(exc)})
-                    return
+                else:
+                    due_at = None
+                    if clock_match and clock_match.group(1) is not None:
+                        hour, minute = int(clock_match.group(1)), int(clock_match.group(2))
+                        if 0 <= hour <= 23 and 0 <= minute <= 59:
+                            due = datetime.now().replace(hour=hour, minute=minute, second=0, microsecond=0)
+                            if due <= datetime.now():
+                                due += timedelta(days=1)
+                            due_at = due.isoformat(timespec="seconds")
+                    elif clock_match:
+                        due = (datetime.now() + timedelta(days=1)).replace(hour=9, minute=0, second=0, microsecond=0)
+                        due_at = due.isoformat(timespec="seconds")
+                    text = (raw[:clock_match.start()] + " " + raw[clock_match.end():]).strip(" ,.:;-")
+                # Не плодить идентичные активные напоминания при повторных фразах.
+                existing = [
+                    r for r in rem.load_reminders()
+                    if not r.get("done") and " ".join(str(r.get("text") or "").split()).casefold() == text.casefold()
+                ]
+                if existing:
+                    entry = existing[0]
+                else:
+                    try:
+                        entry = rem.create_reminder(text, due_at if 'due_at' in locals() else None, snooze_minutes=snooze)
+                    except ValueError as exc:
+                        self._json(400, {"error": str(exc)})
+                        return
                 when = entry["due_at"].replace("T", " ")
                 is_en = bool(re.match(r"(?i)^(?:remind|set\s+)", prompt))
                 self._json(200, {

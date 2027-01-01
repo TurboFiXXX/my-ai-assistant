@@ -588,6 +588,16 @@ class BridgeHttpTests(unittest.TestCase):
         self.assertTrue(data["reminder_created"])
         self.assertIn("Saved reminder", data["message"])
 
+    def test_chat_does_not_create_reminder_without_explicit_time(self):
+        from unittest.mock import patch
+        with patch("myai.bridge.server.rem.create_reminder") as create, \
+             patch.object(self.srv, "OLLAMA_URL", "http://127.0.0.1:1"):
+            try:
+                self.request("/api/chat", method="POST", payload={"message": "remind me to call mom"})
+            except Exception:
+                pass
+            create.assert_not_called()
+
     def test_chat_opens_browser_search_without_backend_http(self):
         from unittest.mock import patch
         with patch("webbrowser.open", return_value=True) as opened:
