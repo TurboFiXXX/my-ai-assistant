@@ -454,7 +454,7 @@ export function ChatView() {
               setTimeout(() => setActionNotice(""), 4000);
             }
             if (res.error) setActionNotice(`⚠️ ${res.error}`);
-            if (res.status === "ignored" && res.text) {
+            if ((res.status === "ignored" || res.status === "needs_button") && res.text) {
               setInput((prev) => (prev ? prev + " " : "") + res.text);
             }
           } catch (err) { console.error(err); }
