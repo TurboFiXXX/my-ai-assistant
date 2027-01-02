@@ -532,8 +532,19 @@ class BridgeHttpTests(unittest.TestCase):
         )
         with urllib.request.urlopen(req, timeout=10) as resp:
             allowed = resp.headers.get("Access-Control-Allow-Headers", "")
+            origin = resp.headers.get("Access-Control-Allow-Origin", "")
+            vary = resp.headers.get("Vary", "")
+        self.assertEqual(origin, "http://tauri.localhost")
+        self.assertIn("Origin", vary)
         self.assertIn("X-App-Language", allowed)
         self.assertIn("X-Bridge-Token", allowed)
+
+        foreign = urllib.request.Request(
+            self.base + "/api/settings", method="OPTIONS",
+            headers={"Origin": "https://evil.example", "Access-Control-Request-Headers": "x-bridge-token"},
+        )
+        with urllib.request.urlopen(foreign, timeout=10) as resp:
+            self.assertNotIn("Access-Control-Allow-Origin", resp.headers)
 
     def test_english_backend_payloads_and_metrics(self):
         def get(path, lang="en"):

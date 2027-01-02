@@ -1669,6 +1669,7 @@ dependencies = [
 name = "my-ai-assistant-desktop"
 version = "6.0.1"
 dependencies = [
+ "getrandom 0.3.4",
  "serde",
  "tauri",
  "tauri-build",

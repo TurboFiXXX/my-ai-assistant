@@ -59,6 +59,7 @@ from ..core.diagnostics import check_ollama, check_sqlite, run_diagnostics
 from ..core import file_actions
 from ..core.documents import build_attached_document_context, extract_document_text
 from ..core import homeassistant as ha
+from ..core import integrations_store
 from ..core import system_actions as sys_actions
 from ..core import reminders as rem
 from ..core.updater import check_latest_release
@@ -795,32 +796,11 @@ def tools_info(lang="ru"):
 
 
 def load_integrations():
-    try:
-        if INTEGRATIONS_PATH.is_file():
-            data = json.loads(INTEGRATIONS_PATH.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                return {
-                    "url": str(data.get("ha_url") or ""),
-                    "token": str(data.get("ha_token") or ""),
-                    "allowed_entities": data.get("allowed_entities") or [],
-                }
-    except Exception:
-        pass
-    return {"url": "", "token": "", "allowed_entities": []}
+    return integrations_store.load(INTEGRATIONS_PATH)
 
 
 def save_integrations(data):
-    import os
-    import tempfile
-    INTEGRATIONS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=str(INTEGRATIONS_PATH.parent), prefix=".integrations.", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(data, handle, ensure_ascii=False, indent=2)
-        os.replace(tmp, INTEGRATIONS_PATH)
-    finally:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
+    integrations_store.save(INTEGRATIONS_PATH, data)
 
 
 def homeassistant_status():
@@ -903,7 +883,8 @@ def transcribe_voice(timeout=None):
         return {"text": final, "error": "" if not final else "Речь слишком тихая или не распознана"}
 
 
-VOICE_SAFE_DOMAINS = {"switch", "light", "fan", "cover", "input_boolean", "scene", "script"}
+# cover (ворота), script и scene могут открыть доступ в дом: только кнопкой.
+VOICE_SAFE_DOMAINS = {"switch", "light", "fan", "input_boolean"}
 
 
 def handle_voice_command(timeout=8, name=None):
@@ -965,7 +946,7 @@ def handle_voice_command(timeout=8, name=None):
     domain = entity_id.split(".", 1)[0]
     if domain not in VOICE_SAFE_DOMAINS:
         return {
-            "heard": text, "status": "needs_button", "text": text,
+            "heard": text, "status": "needs_button", "text": clean,
             "spoken": "Эту команду подтверди кнопкой в окне проверки.",
         }
     proposal = ha.propose_action(load_integrations(), entity_id, action)
@@ -1087,11 +1068,17 @@ def take_screenshot():
     return {"path": str(path), "name": path.name, "size_kb": round(path.stat().st_size / 1024, 1)}
 
 
+ALLOWED_BRIDGE_ORIGINS = frozenset({"http://tauri.localhost", "https://tauri.localhost"})
+
+
 class BridgeHandler(BaseHTTPRequestHandler):
     def _cors(self):
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "X-Bridge-Token, Content-Type, X-App-Language")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+        origin = str(self.headers.get("Origin") or "").strip().rstrip("/")
+        if origin in ALLOWED_BRIDGE_ORIGINS:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Headers", "X-Bridge-Token, Content-Type, X-App-Language")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
 
     def _json(self, code, payload):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
