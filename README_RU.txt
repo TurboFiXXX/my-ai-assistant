@@ -1,4 +1,4 @@
-MY AI ASSISTANT 6.0.0-beta1 — АЛЕКС
+MY AI ASSISTANT 6.0.1 — АЛЕКС
 Твой компьютер. Твой ИИ. Твои правила.
 
 ПЕРСОНАЛЬНАЯ ИИ-СРЕДА ДЛЯ WINDOWS
@@ -7,7 +7,7 @@ MY AI ASSISTANT 6.0.0-beta1 — АЛЕКС
 Проект с открытым исходным кодом. Лицензия Apache 2.0.
 
 РЕЛИЗ И ИСХОДНЫЙ КОД
-Скачать: https://github.com/TurboFiXXX/my-ai-assistant/releases/tag/v6.0.0-beta1
+Скачать: https://github.com/TurboFiXXX/my-ai-assistant/releases/tag/v6.0.1
 Репозиторий: https://github.com/TurboFiXXX/my-ai-assistant
 Обсуждения и обратная связь: https://github.com/TurboFiXXX/my-ai-assistant/discussions
 Поддержать проект: https://boosty.to/alexnexus

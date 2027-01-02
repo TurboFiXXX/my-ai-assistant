@@ -38,6 +38,9 @@ config.local.*
 .vscode/
 .idea/
 .DS_Store
+
+# Knowledge graph artifacts (local analysis, contain absolute paths)
+graphify-out/
 Thumbs.db
 
 # Rollback copies
