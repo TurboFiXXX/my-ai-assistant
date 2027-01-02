@@ -157,8 +157,9 @@
   .topbar { height: 46px; display: flex; align-items: center; justify-content: space-between; padding: 0 4px; flex: none; }
   .brand { display: flex; align-items: center; gap: 12px; }
   .brand-logo {
-    width: 34px; height: 34px; border-radius: 50%; object-fit: cover; flex: none;
-    box-shadow: 0 2px 12px rgba(0,0,0,.35);
+    width: 34px; height: 34px; border-radius: 10px; object-fit: cover; flex: none;
+    box-shadow: 0 2px 12px rgba(0,0,0,.35), 0 0 12px rgba(138,184,232,.22);
+    animation: onbGlow 4s ease-in-out infinite;
   }
   .brand-name { font-size: 20px; font-weight: 640; letter-spacing: -.25px; text-shadow: 0 1px 10px rgba(255,255,255,.22); }
   html[data-env="cool"] .brand-name { text-shadow: 0 1px 12px rgba(0,0,0,.25); }
@@ -182,43 +183,35 @@
   /* Левая панель */
   .sidebar { padding: 18px 14px 16px; display: flex; flex-direction: column; gap: 10px; border-radius: var(--radius-lg); }
   .profile { display: flex; align-items: center; gap: 12px; padding: 2px 6px 12px; }
-  /* Живая стеклянная сфера Алекса: вращающийся блик, лёгкое парение и мягкое свечение */
+  /* Новый логотип Алекса: мягкое парение, переливающийся блик и свечение */
   .orb {
-    position: relative; width: 108px; height: 108px; border-radius: 50%; flex: none; overflow: hidden;
-    background:
-      radial-gradient(circle at 28% 22%, rgba(255,255,255,.98) 0%, rgba(220,235,255,.58) 14%, transparent 42%),
-      radial-gradient(circle at 76% 78%, rgba(120,165,230,.55), transparent 55%),
-      conic-gradient(from 200deg, #e7e1fb, #9fc5ee, #f4e9dc, #b9cee8, #e7e1fb);
-    box-shadow: inset -10px -12px 26px rgba(40,52,80,.42), inset 7px 9px 20px rgba(255,255,255,.72),
-                0 0 34px rgba(130,175,235,.48), 0 14px 30px rgba(0,0,0,.24);
+    position: relative; width: 108px; height: 108px; border-radius: 24%; flex: none;
+    display: grid; place-items: center; overflow: hidden;
+    box-shadow: 0 0 28px rgba(138,184,232,.22);
     animation: orbFloat 7s ease-in-out infinite;
   }
-  .orb::before {
-    content: ""; position: absolute; inset: -28%;
-    background: conic-gradient(from 0deg, transparent 0deg, rgba(255,255,255,.42) 55deg, transparent 120deg,
-                               rgba(150,200,255,.35) 220deg, transparent 290deg);
-    animation: orbSpin 16s linear infinite;
+  .orb img {
+    width: 100%; height: 100%; object-fit: cover; border-radius: inherit;
+    transition: transform .5s cubic-bezier(.2,.8,.2,1);
   }
+  .orb:hover img { transform: scale(1.045); }
+  .orb::before { content: none; }
   .orb::after {
-    content: ""; position: absolute; left: -18%; top: 20%; width: 136%; height: 34%;
-    border-radius: 50%; transform: rotate(-24deg);
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,.70), rgba(160,205,255,.32), transparent);
-    animation: orbShimmer 7s ease-in-out infinite;
+    content: ""; position: absolute; inset: 2%; border-radius: 24%; pointer-events: none;
+    background: linear-gradient(115deg, transparent 34%, rgba(255,255,255,.16) 48%, rgba(150,200,255,.08) 54%, transparent 66%);
+    background-size: 220% 220%;
+    mix-blend-mode: screen;
+    animation: orbShimmer 5s ease-in-out infinite;
   }
-  .orb--sm {
-    width: 46px; height: 46px;
-    box-shadow: inset -4px -5px 12px rgba(40,52,80,.40), inset 3px 4px 9px rgba(255,255,255,.72),
-                0 0 16px rgba(130,175,235,.45);
-    animation-duration: 9s;
-  }
+  .orb--sm { width: 46px; height: 46px; animation-duration: 9s; }
   @keyframes orbSpin { to { transform: rotate(360deg); } }
   @keyframes orbFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
   @keyframes orbShimmer {
-    0%, 100% { opacity: .72; transform: rotate(-24deg) translateX(-3%); }
-    50% { opacity: 1; transform: rotate(-20deg) translateX(3%); }
+    0%, 100% { background-position: 0% 50%; opacity: .5; }
+    50% { background-position: 100% 50%; opacity: .95; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .orb, .orb::before, .orb::after { animation: none; }
+    .orb, .orb::before, .orb::after, .brand-logo { animation: none; }
   }
   .profile-name { font-size: 16px; font-weight: 650; display: flex; align-items: center; gap: 7px; }
   .dot-online { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
@@ -626,6 +619,64 @@
   }
   .onboarding-choice:hover { transform: translateY(-1px); border-color: var(--glass-highlight); background: var(--chip-bg); }
   .onboarding-choice.selected { border-color: var(--accent); background: rgba(138,184,232,.14); box-shadow: 0 0 0 1px rgba(138,184,232,.25), 0 8px 24px rgba(138,184,232,.12); }
+  @keyframes voiceBar { 0%,100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
+  @keyframes voiceDot { 0%,100% { box-shadow: 0 0 0 0 rgba(232,131,74,.55); } 50% { box-shadow: 0 0 0 7px rgba(232,131,74,0); } }
+  .mic-indicator {
+    display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 10px;
+    background: rgba(232,131,74,.14); border: 1px solid rgba(232,131,74,.38);
+    color: #f3a172; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap;
+    transition: background .2s, transform .2s;
+  }
+  .mic-indicator:hover { background: rgba(232,131,74,.22); transform: translateY(-1px); }
+  .mic-pulse { width: 8px; height: 8px; border-radius: 50%; background: #e8834a; animation: voiceDot 1.6s ease-in-out infinite; }
+  .voice-backdrop {
+    position: fixed; inset: 0; z-index: 60; display: grid; place-items: center;
+    background: rgba(6,10,20,.68); backdrop-filter: blur(8px); animation: onbFadeIn .25s ease both;
+  }
+  .voice-overlay {
+    width: min(420px, calc(100vw - 40px)); padding: 22px 24px; border-radius: 22px;
+    background: linear-gradient(155deg, rgba(30,42,66,.97), rgba(13,19,34,.98));
+    border: 1px solid rgba(138,184,232,.28); box-shadow: 0 24px 70px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.10);
+    display: flex; flex-direction: column; align-items: center; gap: 14px;
+    animation: onbPop .35s cubic-bezier(.2,.9,.2,1) both;
+  }
+  .voice-overlay-top {
+    width: 100%; display: flex; align-items: center; gap: 10px;
+    font-size: 14px; font-weight: 650; color: var(--text);
+  }
+  .voice-overlay-top .icon-btn { margin-left: auto; }
+  .voice-dot { width: 9px; height: 9px; border-radius: 50%; background: #e8834a; animation: voiceDot 1.6s ease-in-out infinite; }
+  .voice-wave { display: flex; align-items: center; justify-content: center; gap: 5px; height: 62px; }
+  .voice-wave span {
+    width: 5px; height: 44px; border-radius: 4px; background: linear-gradient(180deg, var(--accent-light), #e8834a);
+    transform: scaleY(.25); transform-origin: center;
+  }
+  .voice-wave.active span { animation: voiceBar 1s ease-in-out infinite; }
+  .voice-phase { font-size: 13.5px; color: var(--text-dim); }
+  .voice-result { max-width: 100%; text-align: center; }
+  .voice-text { font-size: 15px; line-height: 1.5; color: var(--text); word-break: break-word; }
+  .voice-error { font-size: 13px; color: #f3a172; }
+  .voice-overlay-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: 100%; }
+  .mem-toggle {
+    display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
+    font-size: 13px; color: var(--text); cursor: pointer; padding: 6px 10px;
+    border-radius: 10px; background: var(--status-bg); border: 1px solid var(--chip-border);
+  }
+  .mem-toggle input { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
+  .bridge-down {
+    max-width: 560px; margin: 12px auto 0; padding: 14px 16px; border-radius: 14px;
+    background: rgba(232,131,74,.10); border: 1px solid rgba(232,131,74,.32);
+    display: flex; flex-direction: column; gap: 8px; align-items: center; text-align: center;
+    animation: onbFadeIn .3s ease both;
+  }
+  .bridge-down-title { font-size: 14px; font-weight: 650; color: #f3a172; }
+  .bridge-down-desc { font-size: 12.5px; line-height: 1.5; color: var(--text-dim); }
+  .bridge-down-detail { font-size: 11px; color: var(--text-faint); opacity: .8; word-break: break-word; }
+  .toast-flash {
+    margin: 8px 0; padding: 9px 14px; border-radius: 10px; font-size: 13px;
+    color: var(--accent-light); background: rgba(138,184,232,.12);
+    border: 1px solid rgba(138,184,232,.28); animation: onbFadeIn .25s ease both;
+  }
   .onboarding-card .action-btn { margin-top: 14px; }
   .onboarding-models { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
   .onboarding-diag { display: flex; flex-direction: column; gap: 7px; margin-bottom: 16px; max-height: 280px; overflow-y: auto; }

@@ -1,9 +1,10 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useApp } from "../AppContext";
 import { apiFetch, postJson, type ActivityPoint, type TaskItem } from "../api";
 import { useBridgeLoad } from "../useBridgeLoad";
 import { t } from "../i18n";
 import { Icon } from "./Icon";
+import alexIcon from "../alex-icon.png";
 
 type RangeKey = "day" | "week" | "month";
 
@@ -64,7 +65,7 @@ function ActivityChart({ series, dayMode }: { series: ActivityPoint[]; dayMode: 
 }
 
 export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
-  const { dashboard, bridgeError, generating, sendMessage, showView, selectNav, attachFiles, lang } = useApp();
+  const { dashboard, bridgeError, bridgeErrorDetail, bridgeRetrying, retryBridge, generating, sendMessage, showView, selectNav, attachFiles, lang } = useApp();
   const [tasks, setTasks] = useState<TaskItem[]>(DEFAULT_TASKS);
   const [input, setInput] = useState("");
   const [hint, setHint] = useState("");
@@ -137,12 +138,17 @@ export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
     } catch (err) { console.error("[attach]", err); }
   };
 
-  const handleMic = async () => {
-    try {
-      const res = await postJson<{ text: string; error: string }>("/api/voice/transcribe", {});
-      if (res.text) setInput(res.text);
-      else if (res.error) flash(t(lang, "home.voiceMissing"));
-    } catch (err) { console.error("[mic]", err); }
+  useEffect(() => {
+    const onText = (e: Event) => {
+      const value = (e as CustomEvent<string>).detail;
+      if (value) setInput(value);
+    };
+    window.addEventListener("voice-overlay-text", onText);
+    return () => window.removeEventListener("voice-overlay-text", onText);
+  }, []);
+
+  const handleMic = () => {
+    window.dispatchEvent(new Event("voice-overlay-open"));
   };
 
   const goTo = (label: string, view: Parameters<typeof showView>[0]) => {
@@ -161,7 +167,7 @@ export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
   return (
     <div className="view" id="homeView">
       <section className="glass hero">
-        <div className="orb" />
+        <div className="orb"><img src={alexIcon} alt="" /></div>
         <div className="hero-text">
           <div className="hero-title">{greeting}, {lang === "en" ? "Mikhail" : "Михаил"} 👋</div>
           <div className="hero-sub" style={{ whiteSpace: "pre-line" }}>{t(lang, "home.sub")}</div>
@@ -284,7 +290,20 @@ export function HomeView({ onOpenSearch }: { onOpenSearch: () => void }) {
           onClick={() => { selectNav("Настройки"); showView("settings"); }}><Icon name="sliders" /></button>
         <button className="send-btn" title="Отправить в чат" onClick={handleSend}><Icon name="send" /></button>
       </div>
-      {bridgeError && <div className="diag-rec" style={{ textAlign: "center" }}>Локальный мост не запущен</div>}
+      {bridgeError && <div className="bridge-down" role="alert">
+        <div className="bridge-down-title">⚠ {t(lang, "bridge.downTitle")}</div>
+        <div className="bridge-down-desc">
+          {/bridge\.exe|Python 3\.10|модулем myai/i.test(bridgeErrorDetail)
+            ? t(lang, "bridge.missing")
+            : /не ответил|7,5/i.test(bridgeErrorDetail)
+              ? t(lang, "bridge.timeout")
+              : t(lang, "bridge.downHint")}
+        </div>
+        {bridgeErrorDetail && <div className="bridge-down-detail">{bridgeErrorDetail}</div>}
+        <button className="action-btn" disabled={bridgeRetrying} onClick={() => void retryBridge()}>
+          {bridgeRetrying ? t(lang, "bridge.connecting") : t(lang, "bridge.retry")}
+        </button>
+      </div>}
     </div>
   );
 }

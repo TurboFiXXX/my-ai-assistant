@@ -1,4 +1,5 @@
 import { useApp } from "../AppContext";
+import alexIcon from "../alex-icon.png";
 import { t } from "../i18n";
 import type { ViewName } from "../api";
 import { Icon } from "./Icon";
@@ -42,7 +43,7 @@ export function Sidebar() {
   return (
     <aside className="glass sidebar">
       <div className="profile">
-        <div className="orb orb--sm" />
+        <div className="orb orb--sm"><img src={alexIcon} alt="" /></div>
         <div>
           <div className="profile-name">{lang === "en" ? "Alex" : "Алекс"} <span className="dot-online" /></div>
           <div className="profile-sub">{t(lang, "brand.sub")}</div>
@@ -78,7 +79,7 @@ export function Sidebar() {
       <div className="model-card" title={t(lang, "nav.models")} onClick={() => handle("nav.models", t(lang, "nav.models"))}>
         <div className="model-status">
           <span className="dot-online" style={ollamaOk ? undefined : { background: "#e06b6b", boxShadow: "0 0 8px #e06b6b" }} />
-          {bridgeError ? (lang === "en" ? "Bridge offline" : "Мост не запущен")
+          {bridgeError ? t(lang, "bridge.downTitle")
             : ollamaOk ? (lang === "en" ? "Ollama: connected" : "Ollama: подключено")
               : (lang === "en" ? "Ollama: not running" : "Ollama: не запущена")}
         </div>

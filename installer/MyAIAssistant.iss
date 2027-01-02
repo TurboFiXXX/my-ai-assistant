@@ -1,5 +1,5 @@
 ﻿#define MyAppName "My AI Assistant"
-#define MyAppVersion "6.0.0-beta1"
+#define MyAppVersion "6.0.1"
 #define MyAppPublisher "MyAI"
 #define MyAppExeName "MyAIAssistant.exe"
 
@@ -12,8 +12,8 @@ DefaultDirName={localappdata}\Programs\MyAIAssistant
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-OutputDir=..\release_6_0_0_beta1
-OutputBaseFilename=MyAIAssistant_Setup_6.0.0-beta1
+OutputDir=..\release_6_0_1
+OutputBaseFilename=MyAIAssistant_Setup_6.0.1
 SetupIconFile=..\assets\alex.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 ArchitecturesInstallIn64BitMode=x64
@@ -31,7 +31,7 @@ Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "desktopicon"; Description: "Создать ярлык на рабочем столе"; GroupDescription: "Дополнительные значки:"; Flags: unchecked
 
 [Files]
-Source: "..\dist_6_0_0_beta1\MyAIAssistant\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist_6_0_1\MyAIAssistant\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\My AI Assistant"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\_internal\assets\alex.ico"

@@ -10,7 +10,7 @@ import { Icon } from "./Icon";
 interface Notice { kind: "ok" | "warn" | "err"; title: string; detail: string }
 
 export function TopBar() {
-  const { toggleEnv, showView, selectNav, lang, setLang } = useApp();
+  const { toggleEnv, showView, selectNav, lang, setLang, wakeListening, toggleWakeListening } = useApp();
   const win = getCurrentWindow();
   const [open, setOpen] = useState(false);
   const [notices, setNotices] = useState<Notice[]>([]);
@@ -57,6 +57,13 @@ export function TopBar() {
           <button className={`lang-btn ${lang === "en" ? "active" : ""}`}
             onClick={() => void setLang("en")}>EN</button>
         </div>
+        {wakeListening && (
+          <button className="mic-indicator" title={t(lang, "voice.micStop")} onClick={() => void toggleWakeListening()}>
+            <span className="mic-pulse" />
+            <Icon name="mic" style={{ width: 14, height: 14 }} />
+            <span>{t(lang, "voice.micIndicator")}</span>
+          </button>
+        )}
         <button className="icon-btn" title={t(lang, "top.env")} onClick={toggleEnv}><Icon name="env" /></button>
         <button className="icon-btn" title={t(lang, "top.notifications")} onClick={() => setOpen((v) => !v)}>
           <Icon name="bell" />{hasAlerts && <span className="badge" />}

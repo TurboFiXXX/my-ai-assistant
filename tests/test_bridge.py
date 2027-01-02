@@ -139,8 +139,8 @@ class BridgeHttpTests(unittest.TestCase):
         cls.srv.USER_FILES_DIR = cls.prev_user_files
         cls.tmp.cleanup()
 
-    def request(self, path, method="GET", payload=None, token="test-token", raw=False):
-        headers = {"X-Bridge-Token": token}
+    def request(self, path, method="GET", payload=None, token="test-token", raw=False, lang="ru"):
+        headers = {"X-Bridge-Token": token, "X-App-Language": lang}
         data = None
         if payload is not None:
             data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -465,6 +465,44 @@ class BridgeHttpTests(unittest.TestCase):
         self.assertEqual(data["files"], ["note.txt"])
         picker.assert_called_once_with(12345)
 
+    def test_memory_toggle_and_dedupe(self):
+        from unittest.mock import patch
+        code, data = self.request("/api/memory")
+        self.assertEqual(code, 200)
+        self.assertIn("rows", data)
+        self.assertIn("enabled", data)
+        self.assertIn("duplicate_groups", data)
+
+        state = {"enabled": True}
+        with patch.object(self.srv, "load_memory_enabled", side_effect=lambda: state["enabled"]), \
+             patch.object(self.srv, "save_memory_enabled", side_effect=lambda v: state.update(enabled=bool(v)) or bool(v)):
+            code, data = self.request("/api/settings", method="POST", payload={"memory_enabled": False})
+            self.assertEqual(code, 200)
+            self.assertFalse(data["memory_enabled"])
+            code, data = self.request("/api/memory")
+            self.assertFalse(data["enabled"])
+
+        # Дедупликация не падает и возвращает список записей + счётчик удалённых
+        code, data = self.request("/api/memory/dedupe", method="POST", payload={})
+        self.assertEqual(code, 200)
+        self.assertIn("rows", data)
+        self.assertIsInstance(data["removed"], int)
+
+    def test_diagnostics_report_endpoint(self):
+        code, report = self.request("/api/diagnostics/report", raw=True)
+        self.assertEqual(code, 200)
+        self.assertIn("My AI Assistant", report)
+        self.assertIn("Ollama", report)
+        self.assertIn("Облачный провайдер", report)
+        self.assertIn("Версия приложения", report)
+        self.assertNotIn("api_key", report.lower())
+
+        code, report_en = self.request("/api/diagnostics/report", raw=True, lang="en")
+        self.assertEqual(code, 200)
+        self.assertIn("Diagnostic report", report_en)
+        self.assertIn("Cloud provider", report_en)
+        self.assertIn("Voice model (Vosk)", report_en)
+
     def test_onboarding_state_and_checks(self):
         from unittest.mock import patch
         code, data = self.request("/api/onboarding")
@@ -494,8 +532,19 @@ class BridgeHttpTests(unittest.TestCase):
         )
         with urllib.request.urlopen(req, timeout=10) as resp:
             allowed = resp.headers.get("Access-Control-Allow-Headers", "")
+            origin = resp.headers.get("Access-Control-Allow-Origin", "")
+            vary = resp.headers.get("Vary", "")
+        self.assertEqual(origin, "http://tauri.localhost")
+        self.assertIn("Origin", vary)
         self.assertIn("X-App-Language", allowed)
         self.assertIn("X-Bridge-Token", allowed)
+
+        foreign = urllib.request.Request(
+            self.base + "/api/settings", method="OPTIONS",
+            headers={"Origin": "https://evil.example", "Access-Control-Request-Headers": "x-bridge-token"},
+        )
+        with urllib.request.urlopen(foreign, timeout=10) as resp:
+            self.assertNotIn("Access-Control-Allow-Origin", resp.headers)
 
     def test_english_backend_payloads_and_metrics(self):
         def get(path, lang="en"):
@@ -549,6 +598,16 @@ class BridgeHttpTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertTrue(data["reminder_created"])
         self.assertIn("Saved reminder", data["message"])
+
+    def test_chat_does_not_create_reminder_without_explicit_time(self):
+        from unittest.mock import patch
+        with patch("myai.bridge.server.rem.create_reminder") as create, \
+             patch.object(self.srv, "OLLAMA_URL", "http://127.0.0.1:1"):
+            try:
+                self.request("/api/chat", method="POST", payload={"message": "remind me to call mom"})
+            except Exception:
+                pass
+            create.assert_not_called()
 
     def test_chat_opens_browser_search_without_backend_http(self):
         from unittest.mock import patch

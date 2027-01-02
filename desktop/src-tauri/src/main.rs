@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -224,11 +224,9 @@ fn start_bridge(app: tauri::AppHandle, state: tauri::State<'_, BridgeState>) -> 
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     drop(listener);
 
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|e| e.to_string())?
-        .as_nanos();
-    let token = format!("{:x}{:x}", nanos, std::process::id());
+    let mut random = [0u8; 32];
+    getrandom::fill(&mut random).map_err(|e| e.to_string())?;
+    let token: String = random.iter().map(|b| format!("{b:02x}")).collect();
 
     let mut cmd = match bundled_bridge {
         Some(exe) => {

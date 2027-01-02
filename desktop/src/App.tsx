@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AppProvider, useApp } from "./AppContext";
 import { ChatView } from "./components/ChatView";
 import { ComputerView } from "./components/ComputerView";
@@ -18,10 +18,18 @@ import { SystemActionsView } from "./components/SystemActionsView";
 import { Sidebar } from "./components/Sidebar";
 import { ToolsView } from "./components/ToolsView";
 import { TopBar } from "./components/TopBar";
+import { VoiceOverlay } from "./components/VoiceOverlay";
 
 function Shell() {
   const { view, showOnboarding, setShowOnboarding } = useApp();
   const [searchOpen, setSearchOpen] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+
+  useEffect(() => {
+    const onOpen = () => setVoiceOpen(true);
+    window.addEventListener("voice-overlay-open", onOpen);
+    return () => window.removeEventListener("voice-overlay-open", onOpen);
+  }, []);
 
   return (
     <>
@@ -48,6 +56,7 @@ function Shell() {
         </div>
       </div>
       {searchOpen && <SearchOverlay onClose={() => setSearchOpen(false)} />}
+      {voiceOpen && <VoiceOverlay onClose={() => setVoiceOpen(false)} />}
       {showOnboarding && <OnboardingView onClose={() => setShowOnboarding(false)} />}
     </>
   );

@@ -6,6 +6,7 @@ import { t, translateBackendMessage } from "../i18n";
 import { Icon } from "./Icon";
 import { Markdown } from "./Markdown";
 import { ScreenHeader } from "./ScreenHeader";
+import alexIcon from "../alex-icon.png";
 
 interface SystemActionProposal {
   approve_token: string; kind: string; summary: string; target: string; expires_in: number;
@@ -274,7 +275,7 @@ export function ChatView() {
       <div className="glass chat-messages" id="chatMessages">
         {!messages.length && !generating ? (
           <div className="welcome">
-            <div className="orb" style={{ width: 104, height: 104 }} />
+            <div className="orb" style={{ width: 104, height: 104 }}><img src={alexIcon} alt="" /></div>
             <h2>{t(lang, "chat.welcome")}</h2>
             <p>{t(lang, currentProvider === "openai_compatible" ? "chat.welcomeCloud" : "chat.welcomeLocal", { model: currentModel })}</p>
             <div className="suggestions">
@@ -453,7 +454,7 @@ export function ChatView() {
               setTimeout(() => setActionNotice(""), 4000);
             }
             if (res.error) setActionNotice(`⚠️ ${res.error}`);
-            if (res.status === "ignored" && res.text) {
+            if ((res.status === "ignored" || res.status === "needs_button") && res.text) {
               setInput((prev) => (prev ? prev + " " : "") + res.text);
             }
           } catch (err) { console.error(err); }

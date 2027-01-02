@@ -35,6 +35,7 @@ from ..config import (
     load_generation_settings,
     load_language_setting,
     load_onboarding_state,
+    load_memory_enabled,
     load_model_settings,
     load_personality_settings,
     load_theme_setting,
@@ -42,6 +43,7 @@ from ..config import (
     save_generation_settings,
     save_language_setting,
     save_onboarding_state,
+    save_memory_enabled,
     save_model_settings,
     save_provider_settings,
     save_personality_settings,
@@ -57,11 +59,14 @@ from ..core.diagnostics import check_ollama, check_sqlite, run_diagnostics
 from ..core import file_actions
 from ..core.documents import build_attached_document_context, extract_document_text
 from ..core import homeassistant as ha
+from ..core import integrations_store
 from ..core import system_actions as sys_actions
 from ..core import reminders as rem
 from ..core.updater import check_latest_release
 from ..core.memory import (
     context_char_budget,
+    dedupe_memory_rows,
+    find_duplicate_groups,
     history_context,
     limit_chat_messages,
     maybe_remember_explicitly,
@@ -251,6 +256,64 @@ DIAGNOSTIC_EN = {
     "Свободное место (данные)": ("Free space (user data)", "Free: {free} MB."),
     "Свободное место (приложение)": ("Free space (application)", "Free: {free} MB."),
 }
+
+
+def _diagnostic_extra_checks(lang):
+    """Дополнительные проверки для отчёта: облачный провайдер, ключ, Vosk, версия."""
+    en = lang == "en"
+    rows = []
+    cloud = load_cloud_settings()
+    provider = str(cloud.get("service") or "—")
+    base_url = str(cloud.get("base_url") or "—")
+    has_key = bool(load_api_key())
+    rows.append({
+        "name": "Cloud provider" if en else "Облачный провайдер",
+        "status": "OK" if has_key else "WARNING",
+        "description": (
+            f"Service: {provider}; endpoint: {base_url}; API key: {'saved' if has_key else 'not saved'}."
+            if en else f"Сервис: {provider}; адрес: {base_url}; API-ключ: {'сохранён' if has_key else 'не сохранён'}."
+        ),
+        "recommendation": "" if has_key else (
+            "Add an API key in Models if you want to use a cloud model."
+            if en else "Добавьте API-ключ в разделе «Модели», если хотите использовать облачную модель."
+        ),
+    })
+    vosk_path = next((p for p in vosk_model_candidates() if p.is_dir()), None)
+    rows.append({
+        "name": "Voice model (Vosk)" if en else "Голосовая модель (Vosk)",
+        "status": "OK" if vosk_path else "WARNING",
+        "description": ("Vosk model found." if en else "Модель Vosk найдена.") if vosk_path
+        else ("Vosk model not found; voice input unavailable." if en else "Модель Vosk не найдена; голосовой ввод недоступен."),
+        "recommendation": "" if vosk_path else (
+            "Install the Vosk model to enable offline voice input."
+            if en else "Установите модель Vosk для офлайн-голосового ввода."
+        ),
+    })
+    rows.append({
+        "name": "Application version" if en else "Версия приложения",
+        "status": "OK",
+        "description": f"My AI Assistant {APP_VERSION}",
+        "recommendation": "",
+    })
+    return rows
+
+
+def format_diagnostic_report(results, extra, lang="ru"):
+    """Формирует безопасный текстовый отчёт: без токенов, ключей и путей к секретам."""
+    en = lang == "en"
+    lines = [
+        "My AI Assistant — Diagnostic report" if en else "My AI Assistant — диагностический отчёт",
+        f"{'Date' if en else 'Дата'}: {datetime.now().astimezone().isoformat(timespec='seconds')}",
+        "",
+    ]
+    for item in list(results) + list(extra):
+        lines.extend([
+            f"[{item.get('status', 'UNKNOWN')}] {item.get('name', '')}",
+            f"{'Description' if en else 'Описание'}: {item.get('description', '')}",
+            f"{'Recommendation' if en else 'Рекомендация'}: {item.get('recommendation') or ('None.' if en else 'Не требуется.')}",
+            "",
+        ])
+    return "\n".join(lines)
 
 
 def localize_diagnostic(row):
@@ -449,7 +512,7 @@ def build_chat_messages(db, conv_id, prompt):
     settings = load_model_settings()
     generation = load_generation_settings()
     personality = load_personality_settings()
-    rows = db.get_memory_rows()
+    rows = db.get_memory_rows() if load_memory_enabled() else []
     memory = memory_context(rows, prompt)
     related = related_memory_context(db, rows) if memory else ""
     past = history_context(db, prompt, conv_id)
@@ -494,6 +557,7 @@ def read_settings():
         "personality": load_personality_settings(),
         "theme": load_theme_setting(),
         "language": load_language_setting(),
+        "memory_enabled": load_memory_enabled(),
         "voice": load_voice_settings(),
         "models": models,
         "ollama_ok": ollama_ok,
@@ -558,6 +622,8 @@ def apply_settings(body):
         save_theme_setting(body["theme"])
     if "language" in body and str(body["language"]).casefold() in ("ru", "en"):
         save_language_setting(body["language"])
+    if "memory_enabled" in body:
+        save_memory_enabled(body["memory_enabled"])
     if "voice" in body and isinstance(body["voice"], dict):
         current = load_voice_settings()
         v = body["voice"]
@@ -730,32 +796,11 @@ def tools_info(lang="ru"):
 
 
 def load_integrations():
-    try:
-        if INTEGRATIONS_PATH.is_file():
-            data = json.loads(INTEGRATIONS_PATH.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                return {
-                    "url": str(data.get("ha_url") or ""),
-                    "token": str(data.get("ha_token") or ""),
-                    "allowed_entities": data.get("allowed_entities") or [],
-                }
-    except Exception:
-        pass
-    return {"url": "", "token": "", "allowed_entities": []}
+    return integrations_store.load(INTEGRATIONS_PATH)
 
 
 def save_integrations(data):
-    import os
-    import tempfile
-    INTEGRATIONS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=str(INTEGRATIONS_PATH.parent), prefix=".integrations.", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(data, handle, ensure_ascii=False, indent=2)
-        os.replace(tmp, INTEGRATIONS_PATH)
-    finally:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
+    integrations_store.save(INTEGRATIONS_PATH, data)
 
 
 def homeassistant_status():
@@ -838,7 +883,8 @@ def transcribe_voice(timeout=None):
         return {"text": final, "error": "" if not final else "Речь слишком тихая или не распознана"}
 
 
-VOICE_SAFE_DOMAINS = {"switch", "light", "fan", "cover", "input_boolean", "scene", "script"}
+# cover (ворота), script и scene могут открыть доступ в дом: только кнопкой.
+VOICE_SAFE_DOMAINS = {"switch", "light", "fan", "input_boolean"}
 
 
 def handle_voice_command(timeout=8, name=None):
@@ -900,7 +946,7 @@ def handle_voice_command(timeout=8, name=None):
     domain = entity_id.split(".", 1)[0]
     if domain not in VOICE_SAFE_DOMAINS:
         return {
-            "heard": text, "status": "needs_button", "text": text,
+            "heard": text, "status": "needs_button", "text": clean,
             "spoken": "Эту команду подтверди кнопкой в окне проверки.",
         }
     proposal = ha.propose_action(load_integrations(), entity_id, action)
@@ -1022,11 +1068,17 @@ def take_screenshot():
     return {"path": str(path), "name": path.name, "size_kb": round(path.stat().st_size / 1024, 1)}
 
 
+ALLOWED_BRIDGE_ORIGINS = frozenset({"http://tauri.localhost", "https://tauri.localhost"})
+
+
 class BridgeHandler(BaseHTTPRequestHandler):
     def _cors(self):
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "X-Bridge-Token, Content-Type, X-App-Language")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+        origin = str(self.headers.get("Origin") or "").strip().rstrip("/")
+        if origin in ALLOWED_BRIDGE_ORIGINS:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Headers", "X-Bridge-Token, Content-Type, X-App-Language")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
 
     def _json(self, code, payload):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -1184,10 +1236,16 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/memory":
             try:
-                rows = Database(DB_PATH).get_memory_rows()
+                raw = Database(DB_PATH).get_memory_rows()
+                groups = find_duplicate_groups(raw)
+                rows = raw
                 if request_language(self) == "en":
                     rows = [localize_memory_row(row) for row in rows]
-                self._json(200, {"rows": rows})
+                self._json(200, {
+                    "rows": rows,
+                    "enabled": load_memory_enabled(),
+                    "duplicate_groups": len(groups),
+                })
             except Exception as exc:
                 self._json(500, {"error": str(exc)})
             return
@@ -1210,6 +1268,25 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 if request_language(self) == "en":
                     results = [localize_diagnostic(r) for r in results]
                 self._json(200, {"results": results})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+            return
+        if path == "/api/diagnostics/report":
+            try:
+                lang = request_language(self)
+                results = run_diagnostics(
+                    OLLAMA_URL,
+                    load_model_settings().get("local_model", DEFAULT_MODEL),
+                    DB_PATH,
+                    DATA_DIR.parent,
+                    DATA_DIR,
+                    APP_DIR,
+                )
+                if lang == "en":
+                    results = [localize_diagnostic(r) for r in results]
+                extra = _diagnostic_extra_checks(lang)
+                report = format_diagnostic_report(results, extra, lang)
+                self._text(200, report, "my-ai-assistant-diagnostics.txt")
             except Exception as exc:
                 self._json(500, {"error": str(exc)})
             return
@@ -1393,6 +1470,17 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._json(400, {"error": str(exc)})
             except Exception as exc:
                 self._json(502, {"error": str(exc)})
+            return
+
+        if path == "/api/memory/dedupe":
+            try:
+                db = Database(DB_PATH)
+                rows, removed = dedupe_memory_rows(db.get_memory_rows())
+                if removed:
+                    db.save_memory_rows(rows)
+                self._json(200, {"rows": db.get_memory_rows(), "removed": removed})
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
             return
 
         if path == "/api/tasks":
@@ -1793,12 +1881,21 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 r"(?i)^(?:напомни(?:\s+мне)?|поставь\s+напоминание|remind(?:\s+me)?|set\s+(?:a\s+)?reminder)\s*[: ]\s*(.+)$",
                 prompt,
             )
+            # Не создаём напоминание на любую фразу «remind me to ...» без явного времени:
+            # такие запросы должны идти модели как обычный диалог, а не заполнять список.
             if reminder_match:
                 raw = reminder_match.group(1).strip()
                 minutes_match = re.search(
                     r"(?i)\b(?:через\s+|in\s+)\s*(\d{1,4})\s*(?:мин|минут|минуты|ч|час|часа|часов|дн|день|дня|дней|min(?:ute|utes)?|h(?:our|ours)?|d(?:ay|ays)?)\b",
                     raw,
                 )
+                clock_match = re.search(
+                    r"(?i)\b(?:в\s+|at\s+)?(\d{1,2})[:.](\d{2})\b|\b(?:завтра|tomorrow)\b",
+                    raw,
+                )
+                if not minutes_match and not clock_match:
+                    reminder_match = None
+            if reminder_match:
                 snooze = 0
                 text = raw
                 if minutes_match:
@@ -1811,11 +1908,32 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     else:
                         snooze = amount
                     text = (raw[:minutes_match.start()] + " " + raw[minutes_match.end():]).strip(" ,.:;-")
-                try:
-                    entry = rem.create_reminder(text, None, snooze_minutes=snooze)
-                except ValueError as exc:
-                    self._json(400, {"error": str(exc)})
-                    return
+                else:
+                    due_at = None
+                    if clock_match and clock_match.group(1) is not None:
+                        hour, minute = int(clock_match.group(1)), int(clock_match.group(2))
+                        if 0 <= hour <= 23 and 0 <= minute <= 59:
+                            due = datetime.now().replace(hour=hour, minute=minute, second=0, microsecond=0)
+                            if due <= datetime.now():
+                                due += timedelta(days=1)
+                            due_at = due.isoformat(timespec="seconds")
+                    elif clock_match:
+                        due = (datetime.now() + timedelta(days=1)).replace(hour=9, minute=0, second=0, microsecond=0)
+                        due_at = due.isoformat(timespec="seconds")
+                    text = (raw[:clock_match.start()] + " " + raw[clock_match.end():]).strip(" ,.:;-")
+                # Не плодить идентичные активные напоминания при повторных фразах.
+                existing = [
+                    r for r in rem.load_reminders()
+                    if not r.get("done") and " ".join(str(r.get("text") or "").split()).casefold() == text.casefold()
+                ]
+                if existing:
+                    entry = existing[0]
+                else:
+                    try:
+                        entry = rem.create_reminder(text, due_at if 'due_at' in locals() else None, snooze_minutes=snooze)
+                    except ValueError as exc:
+                        self._json(400, {"error": str(exc)})
+                        return
                 when = entry["due_at"].replace("T", " ")
                 is_en = bool(re.match(r"(?i)^(?:remind|set\s+)", prompt))
                 self._json(200, {

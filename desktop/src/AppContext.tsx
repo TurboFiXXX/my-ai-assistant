@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { invoke } from "@tauri-apps/api/core";
 import type { Lang } from "./i18n";
 import {
-  apiFetch, connectBridge, enableAcrylic, pickerOwnerHwnd, postJson, setBridgeLanguage, streamChat,
+  apiFetch, connectBridge, enableAcrylic, pickerOwnerHwnd, postJson, resetBridgeConnection, setBridgeLanguage, streamChat,
   type ChatMessage, type Dashboard, type HistorySnippet, type SSEEvent,
   type SettingsData, type ViewName,
 } from "./api";
@@ -20,6 +20,9 @@ interface AppContextValue {
   setShowOnboarding: (v: boolean) => void;
   bridgeReady: boolean;
   bridgeError: boolean;
+  bridgeErrorDetail: string;
+  bridgeRetrying: boolean;
+  retryBridge: () => Promise<void>;
   dashboard: Dashboard | null;
   currentModel: string;
   currentProvider: string;
@@ -64,6 +67,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [bridgeReady, setBridgeReady] = useState(false);
   const [bridgeError, setBridgeError] = useState(false);
+  const [bridgeErrorDetail, setBridgeErrorDetail] = useState("");
+  const [bridgeRetrying, setBridgeRetrying] = useState(false);
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [currentModel, setCurrentModelState] = useState("qwen3:8b");
   const [currentProvider, setCurrentProvider] = useState("ollama");
@@ -154,6 +159,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await connectBridge();
         if (!alive) return;
         setBridgeReady(true);
+        setBridgeError(false);
+        setBridgeErrorDetail("");
         try {
           const onboarding = await apiFetch<{ state: string }>("/api/onboarding");
           if (onboarding.state === "not_started") setShowOnboarding(true);
@@ -192,7 +199,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }, 8000);
       } catch (err) {
         console.error("[myai-bridge]", err);
-        if (alive) setBridgeError(true);
+        if (alive) {
+          setBridgeError(true);
+          setBridgeErrorDetail(err instanceof Error ? err.message : String(err));
+        }
       }
     })();
     const onKey = (e: KeyboardEvent) => {
@@ -206,6 +216,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("keydown", onKey);
     };
   }, [refreshDashboard, refreshModelSelection, toggleEnv]);
+
+  const retryBridge = useCallback(async () => {
+    if (bridgeRetrying) return;
+    setBridgeRetrying(true);
+    resetBridgeConnection();
+    try {
+      await connectBridge();
+      setBridgeError(false);
+      setBridgeErrorDetail("");
+      setBridgeReady(true);
+      await Promise.all([refreshDashboard(), refreshModelSelection()]);
+      setNotice(langRef.current === "en" ? "Bridge connected" : "Мост подключён");
+    } catch (err) {
+      setBridgeError(true);
+      setBridgeErrorDetail(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBridgeRetrying(false);
+    }
+  }, [bridgeRetrying, refreshDashboard, refreshModelSelection]);
+
+  useEffect(() => {
+    if (!bridgeError || bridgeRetrying) return;
+    const timer = window.setInterval(() => { void retryBridge(); }, 8000);
+    return () => window.clearInterval(timer);
+  }, [bridgeError, bridgeRetrying, retryBridge]);
 
   const selectNav = useCallback((label: string) => setNavLabel(label), []);
   const showView = useCallback((next: ViewName, label?: string) => {
@@ -271,7 +306,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (res.error) setNotice(`⚠️ ${res.error}`);
         else {
           setWakeListening(true);
-          setNotice(`🎙 Слушаю ключевое слово «${res.wake_word}»…`);
+          setNotice(langRef.current === "en"
+            ? `🎙 Listening for wake word "${res.wake_word}"…`
+            : `🎙 Слушаю ключевое слово «${res.wake_word}»…`);
         }
       }
     } catch (err) {
@@ -287,8 +324,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (!res.active) setWakeListening(false);
           if (res.error) setNotice(`⚠️ ${res.error}`);
           if (res.text) {
-            setNotice(`🎙 Распознано: ${res.text}`);
-            void postJson("/api/voice/speak", { text: "Слушаю вас." }).catch(() => {});
+            setNotice(langRef.current === "en" ? `🎙 Recognized: ${res.text}` : `🎙 Распознано: ${res.text}`);
+            void postJson("/api/voice/speak", {
+              text: langRef.current === "en" ? "I'm listening." : "Слушаю вас.",
+            }).catch(() => {});
             setView("chat");
             setNavLabel("Новый чат");
             setMessages((prev) => [...prev, { role: "user", content: res.text }]);
@@ -365,7 +404,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AppContext.Provider value={{
-      view, navLabel, env, setEnvMode, lang, setLang, showOnboarding, bridgeReady, bridgeError, dashboard, currentModel, currentProvider, generating,
+      view, navLabel, env, setEnvMode, lang, setLang, showOnboarding, bridgeReady, bridgeError, bridgeErrorDetail, bridgeRetrying, retryBridge, dashboard, currentModel, currentProvider, generating,
       activeConversationId, chatTitle, messages, setMessages, setGenerating,
       setStreamingText, setActiveConversationId, setChatTitle,
       attachments, setAttachments, attachFiles,

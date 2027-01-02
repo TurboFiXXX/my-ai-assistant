@@ -19,6 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ..config import DATA_DIR
+from . import integrations_store
 
 ENTITY_ID_RE = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")
 ALLOWED_DOMAINS = {
@@ -47,15 +48,7 @@ _lock = threading.Lock()
 def _load_config(integrations):
     integr = integrations
     if integr is None:
-        try:
-            raw = json.loads(INTEGRATIONS_PATH.read_text(encoding="utf-8"))
-            integr = {
-                "url": str(raw.get("ha_url") or ""),
-                "token": str(raw.get("ha_token") or ""),
-                "allowed_entities": raw.get("allowed_entities") or [],
-            }
-        except Exception:
-            integr = {"url": "", "token": "", "allowed_entities": []}
+        integr = integrations_store.load(INTEGRATIONS_PATH)
     url = str(integr.get("url") or "").strip().rstrip("/")
     token = str(integr.get("token") or "").strip()
     allowed = integr.get("allowed_entities") or []

@@ -16,16 +16,16 @@
 
 Ollama is the default local mode. Cloud providers are optional: you choose the provider and model, and decide whether conversation content should be sent to that external service.
 
-> **Current version:** 6.0.0-beta1 · **[Download release](https://github.com/TurboFiXXX/my-ai-assistant/releases/tag/v6.0.0-beta1)** · [Changelog](CHANGELOG.md) · [Apache 2.0 license](LICENSE) · [Support the project](https://boosty.to/alexnexus)
+> **Current version:** 6.0.1 · **[Download release](https://github.com/TurboFiXXX/my-ai-assistant/releases/tag/v6.0.1)** · [Changelog](CHANGELOG.md) · [Apache 2.0 license](LICENSE) · [Support the project](https://boosty.to/alexnexus)
 
 ## Meet Alex
 
 Alex is more than a chat window. It is a desktop environment that combines AI models, memory, documents, voice features, and practical tools while keeping the user in control.
 
 <p align="center">
-  <img src="assets/screenshot-main.png" alt="My AI Assistant 6.0.0-beta1 main interface" width="100%">
+  <img src="assets/screenshot-main.png" alt="My AI Assistant 6.0.1 main interface" width="100%">
 </p>
-<p align="center"><em>My AI Assistant 6.0.0-beta1 main interface</em></p>
+<p align="center"><em>My AI Assistant 6.0.1 main interface</em></p>
 
 ## Features
 
@@ -66,7 +66,7 @@ Alex is more than a chat window. It is a desktop environment that combines AI mo
 </p>
 <p align="center"><em>High-level system components and connections</em></p>
 
-The primary 6.0.0-beta1 interface uses **Tauri 2, Rust, and React/TypeScript** and communicates with the Python backend through a local bridge. The classic **PySide6** build is maintained and built separately.
+The primary 6.0.1 interface uses **Tauri 2, Rust, and React/TypeScript** and communicates with the Python backend through a local bridge. The classic **PySide6** build is maintained and built separately.
 
 ## Installation
 
@@ -75,7 +75,7 @@ The primary 6.0.0-beta1 interface uses **Tauri 2, Rust, and React/TypeScript** a
    ```powershell
    ollama pull qwen3:8b
    ```
-3. Open the [6.0.0-beta1 release page](https://github.com/TurboFiXXX/my-ai-assistant/releases/tag/v6.0.0-beta1) and download a Windows x64 installer.
+3. Open the [6.0.1 release page](https://github.com/TurboFiXXX/my-ai-assistant/releases/tag/v6.0.1) and download a Windows x64 installer.
 4. Install and launch My AI Assistant.
 
 **Note:** `qwen3:8b` is downloaded separately and is not bundled with the installer. The local mode requires Ollama to be running. Python is not required on the user's machine when using a packaged build.
@@ -90,7 +90,7 @@ The primary 6.0.0-beta1 interface uses **Tauri 2, Rust, and React/TypeScript** a
 
 ### Current limitations
 
-Version 6.0.0-beta1 does not support arbitrary commands, PowerShell/CMD or scripts, Windows settings control, arbitrary Home Assistant services or automations, MQTT or inverter control, built-in web search with results returned to chat, autonomous operation while the app is closed, or cloud sync.
+Version 6.0.1 does not support arbitrary commands, PowerShell/CMD or scripts, Windows settings control, arbitrary Home Assistant services or automations, MQTT or inverter control, built-in web search with results returned to chat, autonomous operation while the app is closed, or cloud sync.
 
 Web search opens in the system browser: Alex does not read pages or automatically receive search results. The complete capability map is maintained in [myai/capabilities.py](myai/capabilities.py) and inside **Tools → Capability report**.
 

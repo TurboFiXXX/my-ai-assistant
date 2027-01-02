@@ -85,6 +85,11 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m unittest discover -s tests -p "test_compatibility_511.py" -v
 
+      - name: Run Home Assistant and token storage tests
+        run: |
+          python -m unittest discover -s tests -p "test_homeassistant.py" -v
+          python -m unittest discover -s tests -p "test_integrations_store.py" -v
+
       - name: Run desktop bridge tests
         env:
           QT_QPA_PLATFORM: offscreen
@@ -119,7 +124,7 @@ jobs:
         shell: pwsh
         run: |
           $source = "dist_ci/MyAIAssistant"
-          $destination = "dist_6_0_0_beta1/MyAIAssistant"
+          $destination = "dist_6_0_1/MyAIAssistant"
           if (!(Test-Path "$source/MyAIAssistant.exe")) { throw "Packaged executable missing: $source" }
           New-Item -ItemType Directory -Force -Path $destination | Out-Null
           Copy-Item -Path "$source/*" -Destination $destination -Recurse -Force
@@ -138,15 +143,15 @@ jobs:
           if (!$iscc) { throw "Inno Setup compiler (ISCC.exe) was not found." }
           & $iscc.FullName "installer\MyAIAssistant.iss"
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed with exit code $LASTEXITCODE." }
-          $setup = "release_6_0_0_beta1\MyAIAssistant_Setup_6.0.0-beta1.exe"
+          $setup = "release_6_0_1\MyAIAssistant_Setup_6.0.1.exe"
           if (!(Test-Path $setup)) { throw "Installer output missing: $setup" }
           Write-Host "Verified installer: $setup"
 
       - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MyAIAssistant-6.0.0-beta1-Windows-Setup
-          path: release_6_0_0_beta1/MyAIAssistant_Setup_6.0.0-beta1.exe
+          name: MyAIAssistant-6.0.1-Windows-Setup
+          path: release_6_0_1/MyAIAssistant_Setup_6.0.1.exe
           if-no-files-found: error
           retention-days: 14
 
@@ -225,9 +230,9 @@ jobs:
           $before = @{}
           foreach ($item in $protected) { $before[$item] = (Get-FileHash -Path $item -Algorithm SHA256).Hash }
 
-          $newSetup = "release_6_0_0_beta1/MyAIAssistant_Setup_6.0.0-beta1.exe"
+          $newSetup = "release_6_0_1/MyAIAssistant_Setup_6.0.1.exe"
           $newInstall = Start-Process -FilePath (Resolve-Path $newSetup) -ArgumentList $silentArgs -Wait -PassThru
-          if ($newInstall.ExitCode -ne 0) { throw "6.0.0-beta1 installer failed: $($newInstall.ExitCode)" }
+          if ($newInstall.ExitCode -ne 0) { throw "6.0.1 installer failed: $($newInstall.ExitCode)" }
           foreach ($item in $protected) {
             if (!(Test-Path $item)) { throw "User data disappeared during upgrade: $item" }
             $after = (Get-FileHash -Path $item -Algorithm SHA256).Hash
@@ -246,7 +251,7 @@ jobs:
               throw "Pre-upgrade backup content mismatch for $name"
             }
           }
-          Write-Host "Verified real 5.1.1 first-start schema/data, in-place 6.0.0-beta1 upgrade, byte-for-byte data preservation, and all four pre-upgrade backups."
+          Write-Host "Verified real 5.1.1 first-start schema/data, in-place 6.0.1 upgrade, byte-for-byte data preservation, and all four pre-upgrade backups."
 
   tauri-installer:
     name: Tauri 2 / Windows installer
@@ -305,7 +310,7 @@ jobs:
       - name: Upload Tauri Windows installer
         uses: actions/upload-artifact@v4
         with:
-          name: MyAIAssistant-6.0.0-beta1-Tauri-Windows
+          name: MyAIAssistant-6.0.1-Tauri-Windows
           path: desktop/src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
           retention-days: 14

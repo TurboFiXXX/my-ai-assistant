@@ -89,6 +89,20 @@ class VoiceCommandFlowTests(unittest.TestCase):
         self.assertIsNone(srv.VOICE_PENDING)
         propose.assert_not_called()
 
+    def test_cover_script_scene_require_button(self):
+        for entity_id in ("cover.gate", "script.open_all", "scene.leaving"):
+            with self.subTest(entity_id=entity_id), patch.object(
+                srv, "transcribe_voice", return_value=self._voice("Алекс, включи устройство")
+            ), patch.object(srv, "homeassistant_status", return_value={"configured": True}), patch.object(
+                srv, "load_integrations", return_value=self.integrations
+            ), patch.object(srv.ha, "parse_chat_command", return_value=(entity_id, "turn_on")), patch.object(
+                srv.ha, "propose_action"
+            ) as propose:
+                result = srv.handle_voice_command()
+            self.assertEqual(result["status"], "needs_button")
+            self.assertEqual(result["text"], "включи устройство")
+            propose.assert_not_called()
+
     def test_voice_settings_are_bounded_and_apply_to_transcribe(self):
         from myai import config
         with tempfile.TemporaryDirectory() as d:
